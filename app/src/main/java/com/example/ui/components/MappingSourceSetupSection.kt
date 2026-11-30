@@ -81,14 +81,15 @@ fun CompareModeSelector(
             .clip(RoundedCornerShape(8.dp))
             .background(AmoledBackground)
             .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+            .horizontalScroll(rememberScrollState())
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         CompareMode.entries.forEach { mode ->
             val selected = selectedMode == mode
             Box(
                 modifier = Modifier
-                    .weight(1f)
+                    .height(36.dp)
                     .clip(RoundedCornerShape(6.dp))
                     .background(if (selected) AccentGreenContainer else Color.Transparent)
                     .border(
@@ -97,7 +98,7 @@ fun CompareModeSelector(
                         RoundedCornerShape(6.dp)
                     )
                     .clickable { onModeSelected(mode) }
-                    .padding(vertical = 7.dp, horizontal = 6.dp)
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
                     .testTag("compare_mode_${mode.name.lowercase()}"),
                 contentAlignment = Alignment.Center
             ) {

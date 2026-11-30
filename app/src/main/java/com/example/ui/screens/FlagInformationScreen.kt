@@ -2,8 +2,11 @@ package com.example.ui.screens
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,11 +41,14 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -62,10 +68,12 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,10 +88,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.example.data.FlagInfoAdvancedEngine
 import com.example.data.FlagInformationParser
+import com.example.data.MetaToolsSharedUtils
+import com.example.data.RecentFileEntry
+import com.example.data.RecentOperationEntry
+import com.example.model.CustomFlagField
 import com.example.model.DetectedFlagType
+import com.example.model.FlagInfoFormatPreset
+import com.example.model.FlagInfoTemplate
 import com.example.model.FlagParameter
 import com.example.model.ParsedFlagItem
+import com.example.ui.components.FlagInfoEnhancedToolboxCard
+import com.example.ui.components.FlagInfoSideBySideCompareDialog
+import com.example.ui.components.RecentActivityDrawerCard
+import com.example.ui.components.ToolEmptyStateCard
+import com.example.ui.components.ToolSubTabItem
+import com.example.ui.components.ToolSubTabStrip
 import com.example.ui.theme.AccentGreen
 import com.example.ui.theme.AccentGreenContainer
 import com.example.ui.theme.AmoledBackground
@@ -91,11 +112,23 @@ import com.example.ui.theme.AmoledBorder
 import com.example.ui.theme.AmoledCard
 import com.example.ui.theme.AmoledCardHover
 import com.example.ui.theme.DangerRed
+import com.example.ui.theme.InfoBlue
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
 import com.example.ui.theme.WarningYellow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.BufferedReader
+import java.io.InputStreamReader
 import java.util.UUID
+
+enum class FlagInfoSubTab {
+    FIELDS,
+    TOOLBOX,
+    RAW_ACTIVITY
+}
 
 @Composable
 fun FlagInformationScreen(
@@ -103,21 +136,172 @@ fun FlagInformationScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     val clipboardManager = LocalClipboardManager.current
 
+    var activeSubTab by remember { mutableStateOf(FlagInfoSubTab.FIELDS) }
     var inputText by remember { mutableStateOf("") }
     var parsedFlags by remember { mutableStateOf<List<ParsedFlagItem>>(emptyList()) }
     var selectedIndex by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
+    var rawTextSearchQuery by remember { mutableStateOf("") }
     var showOriginalPreview by remember { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
     var showJsonDialog by remember { mutableStateOf(false) }
+    var showCompareDialog by remember { mutableStateOf(false) }
+    var compareIndexA by remember { mutableIntStateOf(0) }
+    var compareIndexB by remember { mutableIntStateOf(1) }
+
+    // Advanced Feature State
+    var customFieldsMap by remember { mutableStateOf<Map<String, List<CustomFlagField>>>(emptyMap()) }
+    var selectedPreset by remember { mutableStateOf(FlagInfoFormatPreset.STANDARD) }
+    var savedTemplates by remember { mutableStateOf<List<FlagInfoTemplate>>(emptyList()) }
+    var activeTemplate by remember { mutableStateOf<FlagInfoTemplate?>(null) }
+    var recentFiles by remember { mutableStateOf<List<RecentFileEntry>>(emptyList()) }
+    var recentOps by remember { mutableStateOf<List<RecentOperationEntry>>(emptyList()) }
 
     // Dialog for editing the selected flag
     var flagToEdit by remember { mutableStateOf<ParsedFlagItem?>(null) }
 
     BackHandler {
         onBack()
+    }
+
+    fun refreshRecentActivity() {
+        recentFiles = MetaToolsSharedUtils.getRecentFiles(context, "flag_info")
+        recentOps = MetaToolsSharedUtils.getRecentOperations(context, "flag_info")
+    }
+
+    LaunchedEffect(Unit) {
+        savedTemplates = FlagInfoAdvancedEngine.loadTemplates(context)
+        refreshRecentActivity()
+    }
+
+    // SAF Launchers
+    val importTxtLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            coroutineScope.launch {
+                try {
+                    val name = MetaToolsSharedUtils.queryDisplayName(context, uri) ?: "flag_info.txt"
+                    val content = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.use { s ->
+                            BufferedReader(InputStreamReader(s)).readText()
+                        } ?: ""
+                    }
+                    inputText = content
+                    MetaToolsSharedUtils.recordRecentFile(
+                        context,
+                        RecentFileEntry("flag_info", name, uri.toString(), "${content.lines().size} lines")
+                    )
+                    refreshRecentActivity()
+                    Toast.makeText(context, "Imported $name", Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Import failed: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    val exportAllTxtLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri: Uri? ->
+        if (uri != null && parsedFlags.isNotEmpty()) {
+            coroutineScope.launch {
+                try {
+                    val content = FlagInfoAdvancedEngine.exportFlagsAsTxt(parsedFlags)
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(content.toByteArray(Charsets.UTF_8))
+                            out.flush()
+                        }
+                    }
+                    MetaToolsSharedUtils.recordOperation(
+                        context,
+                        RecentOperationEntry("flag_info", "Exported TXT", "${parsedFlags.size} flags exported")
+                    )
+                    refreshRecentActivity()
+                    Toast.makeText(context, "Saved TXT export!", Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Save failed: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    val exportAllJsonLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        if (uri != null && parsedFlags.isNotEmpty()) {
+            coroutineScope.launch {
+                try {
+                    val content = FlagInformationParser.exportToJson(parsedFlags)
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(content.toByteArray(Charsets.UTF_8))
+                            out.flush()
+                        }
+                    }
+                    MetaToolsSharedUtils.recordOperation(
+                        context,
+                        RecentOperationEntry("flag_info", "Exported JSON", "${parsedFlags.size} flags exported")
+                    )
+                    refreshRecentActivity()
+                    Toast.makeText(context, "Saved JSON export!", Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Save failed: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    val exportTemplatesLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        if (uri != null && savedTemplates.isNotEmpty()) {
+            coroutineScope.launch {
+                try {
+                    val json = FlagInfoAdvancedEngine.exportTemplatesJson(savedTemplates)
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(json.toByteArray(Charsets.UTF_8))
+                            out.flush()
+                        }
+                    }
+                    Toast.makeText(context, "Exported ${savedTemplates.size} template(s)", Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Template export failed: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    val importTemplatesLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            coroutineScope.launch {
+                try {
+                    val raw = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.use { s ->
+                            BufferedReader(InputStreamReader(s)).readText()
+                        } ?: ""
+                    }
+                    val imported = FlagInfoAdvancedEngine.parseTemplatesJson(raw)
+                    if (imported.isEmpty()) {
+                        Toast.makeText(context, "No valid templates found in file", Toast.LENGTH_SHORT).show()
+                    } else {
+                        val merged = (savedTemplates + imported).distinctBy { it.name }
+                        savedTemplates = merged
+                        FlagInfoAdvancedEngine.saveTemplates(context, merged)
+                        Toast.makeText(context, "Imported ${imported.size} template(s)", Toast.LENGTH_SHORT).show()
+                    }
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Template import failed: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
 
     fun copyToClipboard(text: String, label: String) {
@@ -130,7 +314,12 @@ fun FlagInformationScreen(
     }
 
     fun shareFlag(flag: ParsedFlagItem) {
-        val shareText = flag.toStandardTextFormat()
+        val shareText = FlagInfoAdvancedEngine.formatWithPreset(
+            item = flag,
+            preset = selectedPreset,
+            customFields = customFieldsMap[flag.id].orEmpty(),
+            customTemplate = activeTemplate
+        )
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, shareText)
@@ -150,11 +339,20 @@ fun FlagInformationScreen(
         } else {
             parsedFlags = result
             selectedIndex = 0
+            // Populate preserved unknown fields map
+            customFieldsMap = result.associate { f ->
+                val analyzed = FlagInfoAdvancedEngine.analyzeParsedItem(f)
+                f.id to analyzed.unknownPreservedFields
+            }
+            MetaToolsSharedUtils.recordOperation(
+                context,
+                RecentOperationEntry("flag_info", "Parsed ${result.size} flag(s)", result.joinToString(", ") { it.universe.ifBlank { "Flag" } }.take(60))
+            )
+            refreshRecentActivity()
             Toast.makeText(context, "Successfully parsed ${result.size} flag${if (result.size > 1) "s" else ""}!", Toast.LENGTH_SHORT).show()
         }
     }
 
-    // Filter flags if search query is entered
     val filteredFlags = remember(parsedFlags, searchQuery) {
         if (searchQuery.isBlank()) {
             parsedFlags
@@ -173,6 +371,9 @@ fun FlagInformationScreen(
     }
 
     val activeFlag = filteredFlags.getOrNull(selectedIndex) ?: filteredFlags.firstOrNull()
+    val enhancedData = remember(activeFlag) {
+        activeFlag?.let { FlagInfoAdvancedEngine.analyzeParsedItem(it) }
+    }
 
     Column(
         modifier = modifier
@@ -227,12 +428,37 @@ fun FlagInformationScreen(
             }
         }
 
+        ToolSubTabStrip(
+            tabs = listOf(
+                ToolSubTabItem(FlagInfoSubTab.FIELDS, "Parsed Fields", testTag = "flag_info_subtab_fields"),
+                ToolSubTabItem(
+                    FlagInfoSubTab.TOOLBOX,
+                    "Templates & Tools",
+                    badge = if (parsedFlags.isNotEmpty()) "${parsedFlags.size}" else null,
+                    accent = InfoBlue,
+                    testTag = "flag_info_subtab_toolbox"
+                ),
+                ToolSubTabItem(
+                    FlagInfoSubTab.RAW_ACTIVITY,
+                    "Search & Recent",
+                    badge = if (recentOps.isNotEmpty()) "${recentOps.size}" else null,
+                    testTag = "flag_info_subtab_recent"
+                )
+            ),
+            selectedTab = activeSubTab,
+            onSelectTab = { activeSubTab = it },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            if (activeSubTab == FlagInfoSubTab.FIELDS) {
             // Section 1: Paste Input Card
             item {
                 Card(
@@ -258,7 +484,16 @@ fun FlagInformationScreen(
                                 letterSpacing = 0.5.sp
                             )
 
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(
+                                    onClick = { importTxtLauncher.launch(arrayOf("text/plain", "*/*")) },
+                                    modifier = Modifier.height(30.dp)
+                                ) {
+                                    Icon(Icons.Default.FileUpload, contentDescription = null, tint = InfoBlue, modifier = Modifier.size(14.dp))
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text("File", color = InfoBlue, fontSize = 11.sp)
+                                }
+
                                 TextButton(
                                     onClick = {
                                         val clip = clipboardManager.getText()
@@ -288,7 +523,7 @@ fun FlagInformationScreen(
                                     },
                                     modifier = Modifier.height(30.dp)
                                 ) {
-                                    Text("Load Example", color = Color(0xFF64B5F6), fontSize = 11.5.sp)
+                                    Text("Example", color = Color(0xFF64B5F6), fontSize = 11.5.sp)
                                 }
                             }
                         }
@@ -854,8 +1089,221 @@ fun FlagInformationScreen(
                     )
                 }
 
+                // 7. Custom / Unknown Preserved Fields for Active Flag
+                val activeCustomFields = customFieldsMap[activeFlag.id].orEmpty()
+                if (activeCustomFields.isNotEmpty()) {
+                    itemsIndexed(activeCustomFields) { _, field ->
+                        InformationFieldBox(
+                            label = field.label,
+                            value = field.value,
+                            isMissing = field.value.isBlank(),
+                            onCopy = { copyToClipboard("${field.label}: ${field.value}", field.label) }
+                        )
+                    }
+                }
+
                 item {
                     Spacer(modifier = Modifier.height(24.dp))
+                }
+            }
+            } else if (activeSubTab == FlagInfoSubTab.TOOLBOX) {
+                if (activeFlag == null || enhancedData == null) {
+                    item {
+                        ToolEmptyStateCard(
+                            icon = Icons.Default.Tune,
+                            title = "No Parsed Flag Active",
+                            subtitle = "Paste and parse flag information first to unlock format presets, custom fields, templates, parameter type tools, merge, and side-by-side comparison.",
+                            actionLabel = "Go to Parsed Fields",
+                            onAction = { activeSubTab = FlagInfoSubTab.FIELDS },
+                            testTag = "flag_info_toolbox_empty"
+                        )
+                    }
+                } else {
+                    item {
+                        FlagInfoEnhancedToolboxCard(
+                            activeFlag = activeFlag,
+                            allFlags = parsedFlags,
+                            enhancedData = enhancedData,
+                            customFields = customFieldsMap[activeFlag.id].orEmpty(),
+                            selectedPreset = selectedPreset,
+                            savedTemplates = savedTemplates,
+                            activeTemplate = activeTemplate,
+                            onSelectPreset = { selectedPreset = it },
+                            onSelectTemplate = { activeTemplate = it },
+                            onAddCustomField = { field ->
+                                val list = customFieldsMap[activeFlag.id].orEmpty() + field
+                                customFieldsMap = customFieldsMap + (activeFlag.id to list)
+                            },
+                            onDeleteCustomField = { id ->
+                                val list = customFieldsMap[activeFlag.id].orEmpty().filterNot { it.id == id }
+                                customFieldsMap = customFieldsMap + (activeFlag.id to list)
+                            },
+                            onMoveCustomField = { index, delta ->
+                                val next = FlagInfoAdvancedEngine.moveListItem(customFieldsMap[activeFlag.id].orEmpty(), index, delta)
+                                customFieldsMap = customFieldsMap + (activeFlag.id to next)
+                            },
+                            onMoveParameter = { index, delta ->
+                                val reordered = FlagInfoAdvancedEngine.moveListItem(activeFlag.parameters, index, delta)
+                                parsedFlags = parsedFlags.map { if (it.id == activeFlag.id) it.copy(parameters = reordered) else it }
+                            },
+                            onBulkSetParameters = { newValue, isSubFlag ->
+                                val updatedParams = FlagInfoAdvancedEngine.bulkUpdateParameters(
+                                    parameters = activeFlag.parameters,
+                                    selectedIds = activeFlag.parameters.map { it.id }.toSet(),
+                                    newValue = newValue,
+                                    setSubFlagTag = isSubFlag
+                                )
+                                parsedFlags = parsedFlags.map { if (it.id == activeFlag.id) it.copy(parameters = updatedParams) else it }
+                                Toast.makeText(context, "Updated ${updatedParams.size} parameters", Toast.LENGTH_SHORT).show()
+                            },
+                            onRestoreOriginal = {
+                                val restored = FlagInfoAdvancedEngine.restoreOriginalFromRaw(activeFlag)
+                                parsedFlags = parsedFlags.map { if (it.id == activeFlag.id) restored else it }
+                                MetaToolsSharedUtils.recordOperation(
+                                    context,
+                                    RecentOperationEntry("flag_info", "Restored original formatting", restored.universe.ifBlank { "Flag" })
+                                )
+                                refreshRecentActivity()
+                                Toast.makeText(context, "Restored original formatting", Toast.LENGTH_SHORT).show()
+                            },
+                            onCopyFormatted = { txt, label -> copyToClipboard(txt, label) },
+                            onSaveTemplate = { tpl ->
+                                val next = savedTemplates.filterNot { it.id == tpl.id } + tpl
+                                savedTemplates = next
+                                activeTemplate = tpl
+                                FlagInfoAdvancedEngine.saveTemplates(context, next)
+                                Toast.makeText(context, "Saved template '${tpl.name}'", Toast.LENGTH_SHORT).show()
+                            },
+                            onDeleteTemplate = { id ->
+                                val next = savedTemplates.filterNot { it.id == id }
+                                savedTemplates = next
+                                if (activeTemplate?.id == id) activeTemplate = null
+                                FlagInfoAdvancedEngine.saveTemplates(context, next)
+                            },
+                            onOpenCompareModal = {
+                                compareIndexA = 0
+                                compareIndexB = if (parsedFlags.size > 1) 1 else 0
+                                showCompareDialog = true
+                            },
+                            onMergeSelectedFlags = {
+                                val merged = FlagInfoAdvancedEngine.mergeFlags(parsedFlags)
+                                if (merged != null) {
+                                    parsedFlags = listOf(merged) + parsedFlags
+                                    selectedIndex = 0
+                                    MetaToolsSharedUtils.recordOperation(
+                                        context,
+                                        RecentOperationEntry("flag_info", "Merged ${parsedFlags.size - 1} flags", merged.universe.ifBlank { "Merged Flag" })
+                                    )
+                                    refreshRecentActivity()
+                                    Toast.makeText(context, "Merged into top flag item", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            onExportAllTxt = {
+                                val base = activeFlag.universe.ifBlank { "flag_info" }
+                                exportAllTxtLauncher.launch("${base}_flags.txt")
+                            },
+                            onExportAllJson = {
+                                val base = activeFlag.universe.ifBlank { "flag_info" }
+                                exportAllJsonLauncher.launch("${base}_flags.json")
+                            }
+                        )
+                    }
+
+                    // Template JSON Import / Export Card
+                    item {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp)),
+                            colors = CardDefaults.cardColors(containerColor = AmoledCard)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Templates (${savedTemplates.size})",
+                                    color = TextSecondary,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedButton(onClick = { importTemplatesLauncher.launch(arrayOf("application/json", "*/*")) }) {
+                                    Text("Import", fontSize = 11.5.sp, color = AccentGreen)
+                                }
+                                OutlinedButton(
+                                    onClick = { exportTemplatesLauncher.launch("metatools_flag_templates.json") },
+                                    enabled = savedTemplates.isNotEmpty()
+                                ) {
+                                    Text("Export", fontSize = 11.5.sp, color = InfoBlue)
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                // RAW SEARCH & RECENT ACTIVITY
+                item {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp))
+                            .testTag("flag_info_raw_search_card"),
+                        colors = CardDefaults.cardColors(containerColor = AmoledCard)
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = "SEARCH WITHIN RAW PASTED TEXT",
+                                color = TextTertiary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            OutlinedTextField(
+                                value = rawTextSearchQuery,
+                                onValueChange = { rawTextSearchQuery = it },
+                                placeholder = { Text("Search any raw line, keyword, or param...", fontSize = 12.sp) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = Color(0xFF161616),
+                                    unfocusedContainerColor = Color(0xFF161616),
+                                    focusedBorderColor = AccentGreen,
+                                    unfocusedBorderColor = AmoledBorder,
+                                    focusedTextColor = TextPrimary,
+                                    unfocusedTextColor = TextPrimary
+                                ),
+                                shape = RoundedCornerShape(8.dp)
+                            )
+                            val hits = remember(inputText, rawTextSearchQuery) {
+                                FlagInfoAdvancedEngine.searchInRawPastedText(inputText, rawTextSearchQuery)
+                            }
+                            if (rawTextSearchQuery.isNotBlank()) {
+                                if (hits.isEmpty()) {
+                                    Text("No matching lines in raw text.", color = TextTertiary, fontSize = 11.5.sp)
+                                } else {
+                                    Text("${hits.size} matching line(s):", color = AccentGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    hits.take(30).forEach { hit ->
+                                        Text(
+                                            text = "L${hit.lineNumber}: ${hit.lineText}",
+                                            color = TextSecondary,
+                                            fontSize = 11.sp,
+                                            fontFamily = FontFamily.Monospace
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    RecentActivityDrawerCard(
+                        recentFiles = recentFiles,
+                        recentOps = recentOps,
+                        testTag = "flag_info_recent_drawer"
+                    )
                 }
             }
         }
@@ -994,6 +1442,16 @@ fun FlagInformationScreen(
             },
             containerColor = AmoledCard,
             shape = RoundedCornerShape(14.dp)
+        )
+    }
+
+    if (showCompareDialog && parsedFlags.size >= 2) {
+        val fA = parsedFlags.getOrNull(compareIndexA) ?: parsedFlags.first()
+        val fB = parsedFlags.getOrNull(compareIndexB) ?: parsedFlags.last()
+        FlagInfoSideBySideCompareDialog(
+            flagA = fA,
+            flagB = fB,
+            onDismiss = { showCompareDialog = false }
         )
     }
 }

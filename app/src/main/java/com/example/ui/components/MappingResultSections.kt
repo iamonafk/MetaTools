@@ -61,14 +61,22 @@ import com.example.model.CatalogDisplayMode
 import com.example.model.CatalogFlagItem
 import com.example.model.CatalogScopeFilter
 import com.example.model.CatalogSortOption
+import com.example.model.CategoryValidationResult
 import com.example.model.CompareFilterTab
 import com.example.model.CompareHistoryRecord
 import com.example.model.CompareQuickFilter
 import com.example.model.CompareResultSection
 import com.example.model.ComparisonReport
+import com.example.model.CustomRuleType
+import com.example.model.CustomValidationRule
 import com.example.model.ExportFileFormat
 import com.example.model.ExportReportType
+import com.example.model.FlagActivityHistoryItem
 import com.example.model.FlagChangeStatus
+import com.example.model.FrequentlyModifiedFlagItem
+import com.example.model.GrowthForecastReport
+import com.example.model.MappingGovernanceAuditReport
+import com.example.model.MappingSnapshotRecord
 import com.example.model.MultiFileComparisonReport
 import com.example.model.SessionDiffReport
 import com.example.ui.theme.AccentGreen
@@ -125,6 +133,26 @@ fun MappingResultSectionsHub(
     onToggleResultSelection: (String) -> Unit,
     onClearResultSelection: () -> Unit,
     onBulkCopySelected: () -> Unit,
+    selectedSubFlagKeys: Set<String> = emptySet(),
+    onToggleSubFlagSelection: (String) -> Unit = {},
+    governanceAudit: MappingGovernanceAuditReport? = null,
+    growthForecast: GrowthForecastReport? = null,
+    snapshots: List<MappingSnapshotRecord> = emptyList(),
+    customRules: List<CustomValidationRule> = emptyList(),
+    bulkValidationResults: List<CategoryValidationResult> = emptyList(),
+    frequentlyModified: List<FrequentlyModifiedFlagItem> = emptyList(),
+    flagActivityTimeline: List<FlagActivityHistoryItem> = emptyList(),
+    activitySearchQuery: String = "",
+    onActivitySearchQueryChange: (String) -> Unit = {},
+    onCreateSnapshot: (String) -> Unit = {},
+    onRestoreSnapshot: (String) -> Unit = {},
+    onDeleteSnapshot: (String) -> Unit = {},
+    onAddCustomRule: (String, CustomRuleType, String, String) -> Unit = { _, _, _, _ -> },
+    onToggleCustomRule: (String) -> Unit = {},
+    onDeleteCustomRule: (String) -> Unit = {},
+    onRunBulkCategoryValidation: () -> Unit = {},
+    onExportSpecialized: (String, ExportFileFormat, Boolean) -> Unit = { _, _, _ -> },
+    onResetSavedFilterPreferences: () -> Unit = {},
     onOpenExportDialog: (ExportReportType, String?) -> Unit,
     onDirectSaveReport: (ExportReportType, ExportFileFormat, String?, Boolean) -> Unit,
     onDirectCopyReport: (ExportReportType, ExportFileFormat, String?) -> Unit,
@@ -175,6 +203,9 @@ fun MappingResultSectionsHub(
         CompareResultSection.INVALID_ENTRIES -> invalidCount
         CompareResultSection.UNKNOWN_CATEGORIES -> unknownCatsCount
         CompareResultSection.MAPPING_HEALTH -> report.summary.newHealthScore
+        CompareResultSection.GOVERNANCE -> governanceAudit?.integrityScore
+        CompareResultSection.GRAPHS_TRENDS -> governanceAudit?.universalRelationships?.size
+        CompareResultSection.SNAPSHOTS_RULES -> snapshots.size + customRules.size
         CompareResultSection.EXPORT_REPORTS -> ExportReportType.entries.size
     }
 
@@ -237,7 +268,7 @@ fun MappingResultSectionsHub(
         }
 
         // 2. Global Search Box + Recent Searches + Advanced Filters
-        if (activeSection != CompareResultSection.EXPORT_REPORTS) {
+        if (activeSection !in setOf(CompareResultSection.EXPORT_REPORTS, CompareResultSection.GOVERNANCE, CompareResultSection.GRAPHS_TRENDS, CompareResultSection.SNAPSHOTS_RULES)) {
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = onSearchQueryChanged,
@@ -544,6 +575,8 @@ fun MappingResultSectionsHub(
                     onToggleExpandAll = onToggleExpandAllCategories,
                     selectedKeys = selectedResultKeys,
                     onToggleSelection = onToggleResultSelection,
+                    selectedSubFlagKeys = selectedSubFlagKeys,
+                    onToggleSubFlagSelection = onToggleSubFlagSelection,
                     onOpenMultiCategoryDialog = onOpenMultiCategoryDialog,
                     searchIndex = searchIndex
                 )
@@ -619,6 +652,8 @@ fun MappingResultSectionsHub(
                             isSelected = selectedResultKeys.contains(item.name),
                             onToggleFavorite = { onToggleFavoriteFlag(item.name) },
                             onToggleSelection = { onToggleResultSelection(item.name) },
+                            selectedSubFlagKeys = selectedSubFlagKeys,
+                            onToggleSubFlagSelection = onToggleSubFlagSelection,
                             onOpenDetail = { onOpenFlagDetail(item) },
                             onCopy = onCopy
                         )
@@ -782,6 +817,55 @@ fun MappingResultSectionsHub(
                         report = report,
                         onInspectFlagByName = onOpenFlagDetailByName,
                         onCopy = onCopy
+                    )
+                }
+            }
+
+            CompareResultSection.GOVERNANCE -> {
+                if (governanceAudit != null) {
+                    MappingGovernanceAuditSection(
+                        audit = governanceAudit,
+                        onOpenFlagDetailByName = onOpenFlagDetailByName,
+                        onCopy = onCopy
+                    )
+                }
+            }
+
+            CompareResultSection.GRAPHS_TRENDS -> {
+                if (governanceAudit != null) {
+                    MappingGraphsAndTrendsSection(
+                        audit = governanceAudit,
+                        forecast = growthForecast,
+                        frequentlyModified = frequentlyModified,
+                        flagActivityTimeline = flagActivityTimeline,
+                        activitySearchQuery = activitySearchQuery,
+                        onActivitySearchQueryChange = onActivitySearchQueryChange,
+                        onOpenFlagDetailByName = onOpenFlagDetailByName
+                    )
+                }
+            }
+
+            CompareResultSection.SNAPSHOTS_RULES -> {
+                if (governanceAudit != null) {
+                    MappingSnapshotsAndRulesSection(
+                        report = report,
+                        audit = governanceAudit,
+                        snapshots = snapshots,
+                        customRules = customRules,
+                        selectedCategories = selectedCatalogCategories,
+                        selectedUniversalFlagsCount = selectedResultKeys.size,
+                        selectedSubFlagsCount = selectedSubFlagKeys.size,
+                        activeCategoryName = catalogCategory.takeIf { it != "See All Flags" && !it.endsWith("Categories") } ?: "Reels",
+                        bulkValidationResults = bulkValidationResults,
+                        onCreateSnapshot = onCreateSnapshot,
+                        onRestoreSnapshot = onRestoreSnapshot,
+                        onDeleteSnapshot = onDeleteSnapshot,
+                        onAddCustomRule = onAddCustomRule,
+                        onToggleCustomRule = onToggleCustomRule,
+                        onDeleteCustomRule = onDeleteCustomRule,
+                        onRunBulkCategoryValidation = onRunBulkCategoryValidation,
+                        onExportSpecialized = onExportSpecialized,
+                        onResetSavedFilterPreferences = onResetSavedFilterPreferences
                     )
                 }
             }

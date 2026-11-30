@@ -69,6 +69,7 @@ import com.example.ui.components.MappingExportDialog
 import com.example.ui.components.MappingHistorySection
 import com.example.ui.components.MappingResultSectionsHub
 import com.example.ui.components.MappingSourceSelectorCard
+import com.example.ui.components.MappingThreeWaySetupAndResultsCard
 import com.example.ui.components.MultiCategoryFilterDialog
 import com.example.ui.components.MultiFileCompareSetupSection
 import com.example.ui.components.PasteMappingJsonDialog
@@ -172,16 +173,33 @@ fun ToolsScreen(
     val searchIndex by viewModel.compareSearchIndex.collectAsStateWithLifecycle()
     val selectedFlagDetail by viewModel.selectedCatalogFlagDetail.collectAsStateWithLifecycle()
     val compareHistory by viewModel.compareHistory.collectAsStateWithLifecycle()
+    val threeWayBase by viewModel.threeWayBaseSource.collectAsStateWithLifecycle()
+    val threeWayA by viewModel.threeWaySourceA.collectAsStateWithLifecycle()
+    val threeWayB by viewModel.threeWaySourceB.collectAsStateWithLifecycle()
+    val threeWayReport by viewModel.threeWayReport.collectAsStateWithLifecycle()
+    val governanceAudit by viewModel.governanceAudit.collectAsStateWithLifecycle()
+    val growthForecast by viewModel.growthForecast.collectAsStateWithLifecycle()
+    val mappingSnapshots by viewModel.mappingSnapshots.collectAsStateWithLifecycle()
+    val customRules by viewModel.customValidationRules.collectAsStateWithLifecycle()
+    val bulkValidationResults by viewModel.bulkCategoryValidation.collectAsStateWithLifecycle()
+    val selectedSubFlagKeys by viewModel.selectedSubFlagKeys.collectAsStateWithLifecycle()
+    val frequentlyModified by viewModel.frequentlyModifiedFlags.collectAsStateWithLifecycle()
+    val flagActivityTimeline by viewModel.flagActivityTimeline.collectAsStateWithLifecycle()
+    val activitySearchQuery by viewModel.activitySearchQuery.collectAsStateWithLifecycle()
 
     var showExportDialog by remember { mutableStateOf(false) }
     var showMultiCategoryDialog by remember { mutableStateOf(false) }
     var pasteTargetIsOld by remember { mutableStateOf<Boolean?>(null) }
     var pasteMultiSlotId by remember { mutableStateOf<String?>(null) }
+    var pasteThreeWaySlot by remember { mutableStateOf<Int?>(null) }
+    var pendingThreeWaySlot by remember { mutableStateOf<Int?>(null) }
     var pendingMultiFileSlotId by remember { mutableStateOf<String?>(null) }
     var pendingExportType by remember { mutableStateOf(ExportReportType.COMPLETE_COMPARISON) }
     var pendingExportFormat by remember { mutableStateOf(ExportFileFormat.JSON) }
     var pendingExportCategory by remember { mutableStateOf<String?>(null) }
     var pendingExportSelectedOnly by remember { mutableStateOf(false) }
+    var pendingSpecializedKind by remember { mutableStateOf<String?>(null) }
+    var pendingSpecializedFormat by remember { mutableStateOf(ExportFileFormat.JSON) }
 
     val multiSlotFileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -197,6 +215,34 @@ fun ToolsScreen(
             viewModel.setMultiSlotFromUri(slotId, uri, fileName)
         }
         pendingMultiFileSlotId = null
+    }
+
+    val threeWayFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        val idxSlot = pendingThreeWaySlot
+        if (uri != null && idxSlot != null) {
+            val fileName = runCatching {
+                context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (cursor.moveToFirst() && idx >= 0) cursor.getString(idx) else null
+                }
+            }.getOrNull() ?: "mapping.json"
+            viewModel.setThreeWaySourceFromUri(idxSlot, uri, fileName)
+        }
+        pendingThreeWaySlot = null
+    }
+
+    val specializedExportSaveLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("*/*")
+    ) { uri: Uri? ->
+        val currentReport = report
+        val kind = pendingSpecializedKind
+        if (uri != null && currentReport != null && kind != null) {
+            val content = viewModel.buildSpecializedCompareExport(currentReport, kind, pendingSpecializedFormat)
+            viewModel.saveRawTextToUri(uri, content, "Saved $kind export")
+        }
+        pendingSpecializedKind = null
     }
 
     val exportSaveLauncher = rememberLauncherForActivityResult(
@@ -672,6 +718,25 @@ fun ToolsScreen(
                     }
                 }
 
+                CompareMode.THREE_WAY -> {
+                    MappingThreeWaySetupAndResultsCard(
+                        baseSource = threeWayBase,
+                        sourceA = threeWayA,
+                        sourceB = threeWayB,
+                        availableSources = availableSources,
+                        isComparing = isComparing,
+                        threeWayReport = threeWayReport,
+                        onSelectSource = { idx, src -> viewModel.setThreeWaySource(idx, src) },
+                        onPickStorageFile = { idx ->
+                            pendingThreeWaySlot = idx
+                            threeWayFileLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                        },
+                        onOpenPasteDialog = { idx -> pasteThreeWaySlot = idx },
+                        onRunThreeWayCompare = { viewModel.runThreeWayComparison() },
+                        onOpenFlagDetailByName = { viewModel.openFlagDetailByName(it) }
+                    )
+                }
+
                 CompareMode.MULTI_FILE -> {
                     MultiFileCompareSetupSection(
                         slots = multiSlots,
@@ -699,7 +764,7 @@ fun ToolsScreen(
             }
         }
 
-        // 15 Dedicated Comparison Results, Catalog, Intelligence & Export Hub
+        // Dedicated Comparison Results, Catalog, Intelligence & Governance Hub
         if (report != null) {
             val currentReport = report!!
             MappingResultSectionsHub(
@@ -742,6 +807,37 @@ fun ToolsScreen(
                 onToggleResultSelection = { viewModel.toggleResultSelection(it) },
                 onClearResultSelection = { viewModel.clearResultSelection() },
                 onBulkCopySelected = { viewModel.bulkCopySelected(currentReport) },
+                selectedSubFlagKeys = selectedSubFlagKeys,
+                onToggleSubFlagSelection = { viewModel.toggleSubFlagSelection(it) },
+                governanceAudit = governanceAudit,
+                growthForecast = growthForecast,
+                snapshots = mappingSnapshots,
+                customRules = customRules,
+                bulkValidationResults = bulkValidationResults,
+                frequentlyModified = frequentlyModified,
+                flagActivityTimeline = flagActivityTimeline,
+                activitySearchQuery = activitySearchQuery,
+                onActivitySearchQueryChange = { viewModel.updateActivitySearchQuery(it) },
+                onCreateSnapshot = { viewModel.createMappingSnapshot(it) },
+                onRestoreSnapshot = { viewModel.restoreMappingSnapshot(it) },
+                onDeleteSnapshot = { viewModel.deleteMappingSnapshot(it) },
+                onAddCustomRule = { n, t, p, c -> viewModel.addCustomValidationRule(n, t, p, c) },
+                onToggleCustomRule = { viewModel.toggleCustomValidationRule(it) },
+                onDeleteCustomRule = { viewModel.deleteCustomValidationRule(it) },
+                onRunBulkCategoryValidation = { viewModel.runBulkCategoryValidation() },
+                onExportSpecialized = { kind, fmt, save ->
+                    val content = viewModel.buildSpecializedCompareExport(currentReport, kind, fmt)
+                    if (save) {
+                        pendingSpecializedKind = kind
+                        pendingSpecializedFormat = fmt
+                        specializedExportSaveLauncher.launch("${kind.lowercase()}_export.${fmt.extension}")
+                    } else if (kind.startsWith("SHARE_")) {
+                        viewModel.shareText(content, "Share $kind Report")
+                    } else {
+                        viewModel.copyText(content, "$kind Report")
+                    }
+                },
+                onResetSavedFilterPreferences = { viewModel.resetCompareFilterPreferences() },
                 onOpenExportDialog = { type, cat ->
                     pendingExportType = type
                     pendingExportCategory = cat
@@ -918,6 +1014,16 @@ fun ToolsScreen(
                 pasteMultiSlotId = null
             }
         )
+    } else if (pasteThreeWaySlot != null) {
+        val idxSlot = pasteThreeWaySlot!!
+        PasteMappingJsonDialog(
+            targetLabel = when (idxSlot) { 0 -> "Base Mapping"; 1 -> "Branch A Mapping"; else -> "Branch B Mapping" },
+            onDismiss = { pasteThreeWaySlot = null },
+            onApplyPastedJson = { rawJson, name ->
+                viewModel.setThreeWaySourceFromPaste(idxSlot, rawJson, name)
+                pasteThreeWaySlot = null
+            }
+        )
     }
 
     // Flag Detail Inspector Dialog
@@ -928,6 +1034,8 @@ fun ToolsScreen(
             isFavorite = favoriteFlagNames.contains(flagDetail.name),
             onToggleFavorite = { viewModel.toggleFavoriteFlag(flagDetail.name) },
             onShare = { text, title -> viewModel.shareText(text, title) },
+            selectedSubFlagKeys = selectedSubFlagKeys,
+            onToggleSubFlagSelection = { viewModel.toggleSubFlagSelection(it) },
             onDismiss = { viewModel.closeFlagDetail() },
             onCopy = { text, label -> viewModel.copyText(text, label) }
         )

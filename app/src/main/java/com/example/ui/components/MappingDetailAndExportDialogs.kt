@@ -75,6 +75,8 @@ fun FlagDetailInspectorDialog(
     isFavorite: Boolean = false,
     onToggleFavorite: () -> Unit = {},
     onShare: (String, String) -> Unit = { _, _ -> },
+    selectedSubFlagKeys: Set<String> = emptySet(),
+    onToggleSubFlagSelection: (String) -> Unit = {},
     onDismiss: () -> Unit,
     onCopy: (String, String) -> Unit
 ) {
@@ -259,12 +261,14 @@ fun FlagDetailInspectorDialog(
                 } else {
                     flag.subFlags.forEach { sub ->
                         val sColor = statusColor(sub.status)
+                        val subKey = "${flag.name}::${sub.name}"
+                        val isSubSelected = selectedSubFlagKeys.contains(subKey)
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(AmoledBackground)
-                                .border(1.dp, sColor.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+                                .background(if (isSubSelected) AccentGreenContainer.copy(alpha = 0.25f) else AmoledBackground)
+                                .border(1.dp, if (isSubSelected) AccentGreen else sColor.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
                                 .padding(8.dp)
                         ) {
                             Row(
@@ -272,6 +276,15 @@ fun FlagDetailInspectorDialog(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                Icon(
+                                    imageVector = if (isSubSelected) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
+                                    contentDescription = "Select subflag ${sub.name}",
+                                    tint = if (isSubSelected) AccentGreen else TextTertiary,
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clickable { onToggleSubFlagSelection(subKey) }
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Row(
                                     modifier = Modifier
                                         .weight(1f)

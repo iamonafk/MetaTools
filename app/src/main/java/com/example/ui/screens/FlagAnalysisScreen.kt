@@ -1,8 +1,7 @@
 package com.example.ui.screens
 
-import android.content.Context
+import android.content.Intent
 import android.net.Uri
-import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -28,12 +27,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
@@ -42,12 +41,12 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -70,7 +69,6 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -90,19 +88,36 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.FlagAnalysisAdvancedEngine
 import com.example.data.FlagAnalysisEngine
+import com.example.data.MetaToolsSharedUtils
 import com.example.model.AnalyzedSubFlag
 import com.example.model.AnalyzedUniversalFlag
 import com.example.model.BackupFileType
 import com.example.model.FlagAnalysisFilter
+import com.example.model.ModifiedStateFilter
+import com.example.model.OriginalStateFilter
 import com.example.model.ParsedBackupState
+import com.example.model.UniversalRollupState
+import com.example.ui.components.BannerTone
+import com.example.ui.components.FlagAnalysisBulkSelectionBar
+import com.example.ui.components.FlagAnalysisCollectionsCard
+import com.example.ui.components.FlagAnalysisHistoryAndSpecializedExportsCard
+import com.example.ui.components.FlagAnalysisIntegrityCard
+import com.example.ui.components.FlagAnalysisMultiBackupCompareCard
+import com.example.ui.components.FlagStateDistributionChartCard
+import com.example.ui.components.QuickTextExportModal
+import com.example.ui.components.RecentActivityDrawerCard
+import com.example.ui.components.ToolSubTabItem
+import com.example.ui.components.ToolSubTabStrip
+import com.example.ui.components.ValidationNoticeBanner
 import com.example.ui.theme.AccentGreen
 import com.example.ui.theme.AccentGreenContainer
 import com.example.ui.theme.AmoledBackground
 import com.example.ui.theme.AmoledBorder
 import com.example.ui.theme.AmoledCard
-import com.example.ui.theme.AmoledCardHover
 import com.example.ui.theme.DangerRed
+import com.example.ui.theme.InfoBlue
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
@@ -113,6 +128,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
 import java.io.InputStreamReader
+import java.util.Locale
+
+private enum class FlagAnalysisSubTab {
+    INSPECTOR,
+    ANALYTICS,
+    COMPARE,
+    COLLECTIONS
+}
 
 @Composable
 fun FlagAnalysisScreen(
@@ -128,14 +151,32 @@ fun FlagAnalysisScreen(
     val isAnalyzing by viewModel.isAnalyzingBackup.collectAsStateWithLifecycle()
     val searchQuery by viewModel.flagAnalysisSearchQuery.collectAsStateWithLifecycle()
     val activeFilter by viewModel.flagAnalysisFilter.collectAsStateWithLifecycle()
+    val originalStateFilter by viewModel.originalStateFilter.collectAsStateWithLifecycle()
+    val modifiedStateFilter by viewModel.modifiedStateFilter.collectAsStateWithLifecycle()
+    val selectedSubKeys by viewModel.selectedAnalysisSubFlags.collectAsStateWithLifecycle()
+    val changeHistory by viewModel.analysisChangeHistory.collectAsStateWithLifecycle()
+    val loadedSlots by viewModel.loadedBackupSlots.collectAsStateWithLifecycle()
+    val activeSlotId by viewModel.activeBackupSlotId.collectAsStateWithLifecycle()
+    val multiBackupCompareReport by viewModel.multiBackupCompareReport.collectAsStateWithLifecycle()
+    val savedCollections by viewModel.savedAnalysisCollections.collectAsStateWithLifecycle()
+    val collectionComparisonResult by viewModel.collectionComparisonResult.collectAsStateWithLifecycle()
+    val integrityReport by viewModel.analysisIntegrityReport.collectAsStateWithLifecycle()
+    val categoryStats by viewModel.analysisCategoryStats.collectAsStateWithLifecycle()
+    val hasSavedSession by viewModel.hasSavedAnalysisSession.collectAsStateWithLifecycle()
 
+    var activeSubTab by remember { mutableStateOf(FlagAnalysisSubTab.INSPECTOR) }
     var showCompareDialog by remember { mutableStateOf(false) }
     var showUnmappedDialog by remember { mutableStateOf(false) }
     var showCategorySummaryDialog by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
+    var showSaveCollectionDialog by remember { mutableStateOf(false) }
     var exportFileNameInput by remember { mutableStateOf("") }
     var exportValidationErrors by remember { mutableStateOf<List<String>>(emptyList()) }
     var pendingExportContent by remember { mutableStateOf<String?>(null) }
+
+    var quickModalTitle by remember { mutableStateOf<String?>(null) }
+    var quickModalContent by remember { mutableStateOf("") }
+    var quickModalSuggestedName by remember { mutableStateOf("flag_analysis_export.json") }
 
     // Intercept hardware/system back button
     BackHandler {
@@ -149,7 +190,7 @@ fun FlagAnalysisScreen(
         if (uri != null) {
             coroutineScope.launch {
                 try {
-                    val displayName = queryDisplayName(context, uri) ?: "imported_backup.json"
+                    val displayName = MetaToolsSharedUtils.queryDisplayName(context, uri) ?: "imported_backup.json"
                     val content = withContext(Dispatchers.IO) {
                         context.contentResolver.openInputStream(uri)?.use { inputStream ->
                             BufferedReader(InputStreamReader(inputStream)).readText()
@@ -158,6 +199,47 @@ fun FlagAnalysisScreen(
                     viewModel.loadBackupForAnalysis(content, displayName)
                 } catch (e: Exception) {
                     Toast.makeText(context, "Failed to read file: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    // SAF Secondary Backup Slot Import Launcher
+    val addBackupSlotLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            coroutineScope.launch {
+                try {
+                    val displayName = MetaToolsSharedUtils.queryDisplayName(context, uri) ?: "compare_backup.json"
+                    val content = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.use { inputStream ->
+                            BufferedReader(InputStreamReader(inputStream)).readText()
+                        } ?: throw IllegalStateException("Could not read comparison file")
+                    }
+                    viewModel.addBackupSlotForComparison(content, displayName)
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Failed to read slot: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    // SAF Import Collections JSON Launcher
+    val importCollectionsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            coroutineScope.launch {
+                try {
+                    val content = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.use { inputStream ->
+                            BufferedReader(InputStreamReader(inputStream)).readText()
+                        } ?: throw IllegalStateException("Could not read collections file")
+                    }
+                    viewModel.importCollectionsFromJson(content)
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Import error: ${e.message}", Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -186,6 +268,33 @@ fun FlagAnalysisScreen(
         }
     }
 
+    // SAF Quick Save Text/Report Launcher
+    val quickSaveTextLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("*/*")
+    ) { uri: Uri? ->
+        if (uri != null && quickModalTitle != null) {
+            coroutineScope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use { outputStream ->
+                            outputStream.write(quickModalContent.toByteArray(Charsets.UTF_8))
+                            outputStream.flush()
+                        } ?: throw IllegalStateException("Could not open destination file")
+                    }
+                    Toast.makeText(context, "Saved $quickModalSuggestedName", Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Save failed: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    fun openQuickExport(title: String, content: String, suggestedFileName: String) {
+        quickModalTitle = title
+        quickModalContent = content
+        quickModalSuggestedName = suggestedFileName
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -196,7 +305,10 @@ fun FlagAnalysisScreen(
             backupState = state,
             isAnalyzing = isAnalyzing,
             onBack = onBack,
-            onClear = { viewModel.clearFlagAnalysis() }
+            onClear = {
+                viewModel.clearFlagAnalysis()
+                activeSubTab = FlagAnalysisSubTab.INSPECTOR
+            }
         )
 
         if (isAnalyzing) {
@@ -219,8 +331,15 @@ fun FlagAnalysisScreen(
                 }
             }
         } else if (state == null) {
+            val recentFiles = remember(state) {
+                MetaToolsSharedUtils.getRecentFiles(context, "flag_analysis")
+            }
             // Import Welcome Screen
             EmptyAnalysisImportView(
+                hasSavedSession = hasSavedSession,
+                recentFiles = recentFiles,
+                onRestoreSession = { viewModel.restoreSavedFlagAnalysisSession() },
+                onDismissSession = { viewModel.dismissSavedFlagAnalysisSession() },
                 onImportIBackup = {
                     importLauncher.launch(arrayOf("*/*", "application/json", "application/octet-stream"))
                 },
@@ -235,9 +354,21 @@ fun FlagAnalysisScreen(
                 FlagAnalysisEngine.calculateDashboardStats(currentState.flags)
             }
 
-            // Filter flags
-            val filteredFlags = remember(currentState.flags, searchQuery, activeFilter) {
-                filterFlags(currentState.flags, searchQuery, activeFilter)
+            // Filter flags using search, primary chip, original state filter, and modified state filter
+            val filteredFlags = remember(
+                currentState.flags,
+                searchQuery,
+                activeFilter,
+                originalStateFilter,
+                modifiedStateFilter
+            ) {
+                filterFlags(
+                    flags = currentState.flags,
+                    query = searchQuery,
+                    filter = activeFilter,
+                    origFilter = originalStateFilter,
+                    modFilter = modifiedStateFilter
+                )
             }
 
             // Group by category
@@ -248,136 +379,412 @@ fun FlagAnalysisScreen(
             // Expanded categories state
             var expandedCategorySet by remember { mutableStateOf<Set<String>>(emptySet()) }
 
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                item {
-                    Spacer(modifier = Modifier.height(6.dp))
-                }
-
-                // Dashboard Card
-                item {
-                    AnalysisDashboardCard(
-                        state = currentState,
-                        stats = stats,
-                        onExportClick = {
-                            val validationErrors = FlagAnalysisEngine.validateBackup(currentState)
-                            exportValidationErrors = validationErrors
-                            val exportResult = FlagAnalysisEngine.generateExportContent(currentState)
-                            if (exportResult.isSuccess) {
-                                pendingExportContent = exportResult.getOrThrow()
-                                exportFileNameInput = FlagAnalysisEngine.getSuggestedExportFileName(currentState)
-                                showExportDialog = true
-                            } else {
-                                Toast.makeText(
-                                    context,
-                                    "Error preparing export: ${exportResult.exceptionOrNull()?.message}",
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            }
-                        },
-                        onCompareClick = { showCompareDialog = true },
-                        onUnmappedClick = { showUnmappedDialog = true },
-                        onCategorySummaryClick = { showCategorySummaryDialog = true },
-                        onEnableAll = { viewModel.setAnalysisAllFlagsState(true) },
-                        onDisableAll = { viewModel.setAnalysisAllFlagsState(false) },
-                        onResetAll = { viewModel.resetAllAnalysisFlags() }
+            ToolSubTabStrip(
+                tabs = listOf(
+                    ToolSubTabItem(
+                        key = FlagAnalysisSubTab.INSPECTOR,
+                        label = "Inspector",
+                        badge = "${stats.totalUniversalFlags}",
+                        testTag = "subtab_analysis_inspector"
+                    ),
+                    ToolSubTabItem(
+                        key = FlagAnalysisSubTab.ANALYTICS,
+                        label = "Analytics & Integrity",
+                        badge = integrityReport?.let { "${it.integrityScore}%" },
+                        accent = InfoBlue,
+                        testTag = "subtab_analysis_analytics"
+                    ),
+                    ToolSubTabItem(
+                        key = FlagAnalysisSubTab.COMPARE,
+                        label = "Compare Backups",
+                        badge = if (loadedSlots.isNotEmpty()) "${loadedSlots.size}" else null,
+                        accent = WarningYellow,
+                        testTag = "subtab_analysis_compare"
+                    ),
+                    ToolSubTabItem(
+                        key = FlagAnalysisSubTab.COLLECTIONS,
+                        label = "Collections & Exports",
+                        badge = if (savedCollections.isNotEmpty() || changeHistory.isNotEmpty()) {
+                            "${savedCollections.size}/${changeHistory.size}"
+                        } else null,
+                        testTag = "subtab_analysis_collections"
                     )
-                }
+                ),
+                selectedTab = activeSubTab,
+                onSelectTab = { activeSubTab = it },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+            )
 
-                // Search & Filter Section
-                item {
-                    AnalysisSearchAndFilterBar(
-                        searchQuery = searchQuery,
-                        onQueryChanged = { viewModel.setFlagAnalysisSearchQuery(it) },
-                        activeFilter = activeFilter,
-                        onFilterSelected = { viewModel.setFlagAnalysisFilter(it) },
-                        stats = stats
-                    )
-                }
+            when (activeSubTab) {
+                FlagAnalysisSubTab.INSPECTOR -> {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        item { Spacer(modifier = Modifier.height(2.dp)) }
 
-                if (filteredFlags.isEmpty()) {
-                    item {
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp)),
-                            colors = CardDefaults.cardColors(containerColor = AmoledCard)
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(24.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.FilterList,
-                                    contentDescription = null,
-                                    tint = TextTertiary,
-                                    modifier = Modifier.size(36.dp)
-                                )
-                                Text(
-                                    text = "No flags match current filter",
-                                    color = TextPrimary,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "Try clearing your search query or selecting 'All Flags'",
-                                    color = TextSecondary,
-                                    fontSize = 12.5.sp
+                        // Dashboard Card
+                        item {
+                            AnalysisDashboardCard(
+                                state = currentState,
+                                stats = stats,
+                                onExportClick = {
+                                    val validationErrors = FlagAnalysisEngine.validateBackup(currentState)
+                                    exportValidationErrors = validationErrors
+                                    val exportResult = FlagAnalysisEngine.generateExportContent(currentState)
+                                    if (exportResult.isSuccess) {
+                                        pendingExportContent = exportResult.getOrThrow()
+                                        exportFileNameInput = FlagAnalysisEngine.getSuggestedExportFileName(currentState)
+                                        showExportDialog = true
+                                    } else {
+                                        Toast.makeText(
+                                            context,
+                                            "Error preparing export: ${exportResult.exceptionOrNull()?.message}",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                                },
+                                onCompareClick = { showCompareDialog = true },
+                                onUnmappedClick = { showUnmappedDialog = true },
+                                onCategorySummaryClick = { showCategorySummaryDialog = true },
+                                onEnableAll = { viewModel.setAnalysisAllFlagsState(true) },
+                                onDisableAll = { viewModel.setAnalysisAllFlagsState(false) },
+                                onResetAll = { viewModel.resetAllAnalysisFlags() }
+                            )
+                        }
+
+                        // Multi-select bulk bar
+                        if (selectedSubKeys.isNotEmpty()) {
+                            item {
+                                FlagAnalysisBulkSelectionBar(
+                                    selectedCount = selectedSubKeys.size,
+                                    onBulkEnable = { viewModel.applyBulkStateToSelectedAnalysisSubFlags(true) },
+                                    onBulkDisable = { viewModel.applyBulkStateToSelectedAnalysisSubFlags(false) },
+                                    onBulkRestore = { viewModel.applyBulkStateToSelectedAnalysisSubFlags(null) },
+                                    onInvertSelection = { viewModel.invertAnalysisSelection() },
+                                    onCopySelectedText = {
+                                        val txt = FlagAnalysisAdvancedEngine.formatSelectedEntriesForCopy(
+                                            currentState.flags,
+                                            selectedSubKeys,
+                                            asJson = false
+                                        )
+                                        clipboardManager.setText(AnnotatedString(txt))
+                                        Toast.makeText(context, "Copied ${selectedSubKeys.size} selected flags", Toast.LENGTH_SHORT).show()
+                                    },
+                                    onCopySelectedJson = {
+                                        val jsonTxt = FlagAnalysisAdvancedEngine.formatSelectedEntriesForCopy(
+                                            currentState.flags,
+                                            selectedSubKeys,
+                                            asJson = true
+                                        )
+                                        clipboardManager.setText(AnnotatedString(jsonTxt))
+                                        Toast.makeText(context, "Copied selected flags as JSON", Toast.LENGTH_SHORT).show()
+                                    },
+                                    onSaveAsCollection = { showSaveCollectionDialog = true },
+                                    onClearSelection = { viewModel.clearAnalysisSelection() }
                                 )
                             }
                         }
-                    }
-                } else {
-                    // Category Accordion List
-                    items(categoryGroups.keys.toList()) { categoryName ->
-                        val flagsInCat = categoryGroups[categoryName] ?: emptyList()
-                        val isExpanded = expandedCategorySet.contains(categoryName)
-                        val catModifiedCount = flagsInCat.sumOf { f -> f.subFlags.count { it.isModified } }
-                        val catEnabledCount = flagsInCat.sumOf { it.enabledSubFlags }
-                        val catTotalSub = flagsInCat.sumOf { it.totalSubFlags }
 
-                        CategoryAccordionCard(
-                            categoryName = categoryName,
-                            flags = flagsInCat,
-                            totalSubFlags = catTotalSub,
-                            enabledSubFlags = catEnabledCount,
-                            modifiedCount = catModifiedCount,
-                            isExpanded = isExpanded,
-                            onToggleExpand = {
-                                expandedCategorySet = if (isExpanded) {
-                                    expandedCategorySet - categoryName
-                                } else {
-                                    expandedCategorySet + categoryName
+                        // Search & Filter Section
+                        item {
+                            AnalysisSearchAndFilterBar(
+                                searchQuery = searchQuery,
+                                onQueryChanged = { viewModel.setFlagAnalysisSearchQuery(it) },
+                                activeFilter = activeFilter,
+                                onFilterSelected = { viewModel.setFlagAnalysisFilter(it) },
+                                originalFilter = originalStateFilter,
+                                onOriginalFilterSelected = { viewModel.setOriginalStateFilter(it) },
+                                modifiedFilter = modifiedStateFilter,
+                                onModifiedFilterSelected = { viewModel.setModifiedStateFilter(it) },
+                                stats = stats
+                            )
+                        }
+
+                        if (filteredFlags.isEmpty()) {
+                            item {
+                                Card(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp)),
+                                    colors = CardDefaults.cardColors(containerColor = AmoledCard)
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(24.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.FilterList,
+                                            contentDescription = null,
+                                            tint = TextTertiary,
+                                            modifier = Modifier.size(36.dp)
+                                        )
+                                        Text(
+                                            text = "No flags match current filters",
+                                            color = TextPrimary,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = "Try clearing your search query or resetting filter chips",
+                                            color = TextSecondary,
+                                            fontSize = 12.5.sp
+                                        )
+                                    }
                                 }
-                            },
-                            onEnableAllInCat = {
-                                viewModel.setAnalysisCategoryState(categoryName, true)
-                            },
-                            onDisableAllInCat = {
-                                viewModel.setAnalysisCategoryState(categoryName, false)
-                            },
-                            onToggleSubFlag = { uCode, sCode ->
-                                viewModel.toggleAnalysisSubFlag(uCode, sCode)
-                            },
-                            onResetSubFlag = { uCode, sCode ->
-                                viewModel.resetAnalysisSubFlag(uCode, sCode)
                             }
-                        )
+                        } else {
+                            // Category Accordion List
+                            items(categoryGroups.keys.toList()) { categoryName ->
+                                val flagsInCat = categoryGroups[categoryName] ?: emptyList()
+                                val isExpanded = expandedCategorySet.contains(categoryName)
+                                val catModifiedCount = flagsInCat.sumOf { f -> f.subFlags.count { it.isModified } }
+                                val catEnabledCount = flagsInCat.sumOf { it.enabledSubFlags }
+                                val catTotalSub = flagsInCat.sumOf { it.totalSubFlags }
+
+                                CategoryAccordionCard(
+                                    categoryName = categoryName,
+                                    flags = flagsInCat,
+                                    totalSubFlags = catTotalSub,
+                                    enabledSubFlags = catEnabledCount,
+                                    modifiedCount = catModifiedCount,
+                                    isExpanded = isExpanded,
+                                    selectedSubKeys = selectedSubKeys,
+                                    onToggleExpand = {
+                                        expandedCategorySet = if (isExpanded) {
+                                            expandedCategorySet - categoryName
+                                        } else {
+                                            expandedCategorySet + categoryName
+                                        }
+                                    },
+                                    onEnableAllInCat = {
+                                        viewModel.setAnalysisCategoryState(categoryName, true)
+                                    },
+                                    onDisableAllInCat = {
+                                        viewModel.setAnalysisCategoryState(categoryName, false)
+                                    },
+                                    onSelectAllInCat = {
+                                        viewModel.selectAllInCategoryForAnalysis(categoryName)
+                                    },
+                                    onSelectUniversal = { uCode ->
+                                        viewModel.selectUniversalFlagForAnalysis(uCode)
+                                    },
+                                    onToggleSelectSubFlag = { key ->
+                                        viewModel.toggleSelectAnalysisSubFlag(key)
+                                    },
+                                    onToggleSubFlag = { uCode, sCode ->
+                                        viewModel.toggleAnalysisSubFlag(uCode, sCode)
+                                    },
+                                    onResetSubFlag = { uCode, sCode ->
+                                        viewModel.resetAnalysisSubFlag(uCode, sCode)
+                                    }
+                                )
+                            }
+                        }
+
+                        item { Spacer(modifier = Modifier.height(24.dp)) }
                     }
                 }
 
-                item {
-                    Spacer(modifier = Modifier.height(24.dp))
+                FlagAnalysisSubTab.ANALYTICS -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        FlagStateDistributionChartCard(
+                            state = currentState,
+                            categoryStats = categoryStats
+                        )
+                        integrityReport?.let { report ->
+                            FlagAnalysisIntegrityCard(
+                                integrity = report,
+                                onExportReport = {
+                                    openQuickExport(
+                                        title = "Backup Integrity Report",
+                                        content = FlagAnalysisAdvancedEngine.generateValidationReport(report, asJson = false),
+                                        suggestedFileName = "${currentState.fileName.substringBeforeLast('.')}_integrity.txt"
+                                    )
+                                }
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(20.dp))
+                    }
+                }
+
+                FlagAnalysisSubTab.COMPARE -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        FlagAnalysisMultiBackupCompareCard(
+                            slots = loadedSlots,
+                            activeSlotId = activeSlotId,
+                            comparisonReport = multiBackupCompareReport,
+                            onImportAdditionalSlot = {
+                                addBackupSlotLauncher.launch(arrayOf("*/*", "application/json", "application/octet-stream"))
+                            },
+                            onSwitchSlot = { slot -> viewModel.switchActiveBackupSlot(slot) },
+                            onCompareBeforeAfterCurrent = { viewModel.compareBeforeAfterCurrentEdits() },
+                            onCompareTwoSlots = { a, b -> viewModel.compareTwoLoadedSlots(a, b) }
+                        )
+                        Spacer(modifier = Modifier.height(20.dp))
+                    }
+                }
+
+                FlagAnalysisSubTab.COLLECTIONS -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        FlagAnalysisCollectionsCard(
+                            collections = savedCollections,
+                            selectedCount = selectedSubKeys.size,
+                            onCreateFromSelection = { name, desc -> viewModel.saveAnalysisCollection(name, desc) },
+                            onApplyCollection = { col -> viewModel.applyAnalysisCollection(col) },
+                            onDeleteCollection = { id -> viewModel.deleteAnalysisCollection(id) },
+                            onCompareTwoCollections = { a, b -> viewModel.compareSavedCollections(a, b) },
+                            comparisonResult = collectionComparisonResult,
+                            onExportCollectionsJson = {
+                                openQuickExport(
+                                    title = "Saved Flag Collections (JSON)",
+                                    content = FlagAnalysisAdvancedEngine.serializeCollectionsJson(savedCollections),
+                                    suggestedFileName = "flag_collections.json"
+                                )
+                            },
+                            onImportCollections = {
+                                importCollectionsLauncher.launch(arrayOf("application/json", "*/*"))
+                            }
+                        )
+
+                        FlagAnalysisHistoryAndSpecializedExportsCard(
+                            history = changeHistory,
+                            onRevertEntry = { entry -> viewModel.undoAnalysisChangeEntry(entry) },
+                            onExportEnabledOnly = {
+                                val out = FlagAnalysisAdvancedEngine.generateEnabledOnlyBackupJson(currentState)
+                                val ext = if (currentState.fileType == BackupFileType.IBACKUP) "ibackup" else "json"
+                                openQuickExport(
+                                    title = "Enabled-Only Backup",
+                                    content = out,
+                                    suggestedFileName = "${currentState.fileName.substringBeforeLast('.')}_enabled_only.$ext"
+                                )
+                            },
+                            onExportDisabledOnly = {
+                                openQuickExport(
+                                    title = "Disabled-Only Flags Report",
+                                    content = FlagAnalysisAdvancedEngine.generateDisabledOnlyReport(currentState, asJson = false),
+                                    suggestedFileName = "${currentState.fileName.substringBeforeLast('.')}_disabled.txt"
+                                )
+                            },
+                            onExportModifiedOnly = {
+                                openQuickExport(
+                                    title = "Modified-Only Changes Report",
+                                    content = FlagAnalysisAdvancedEngine.generateModifiedOnlyReport(currentState, asJson = false),
+                                    suggestedFileName = "${currentState.fileName.substringBeforeLast('.')}_modified.txt"
+                                )
+                            },
+                            onExportUniversalRollup = {
+                                openQuickExport(
+                                    title = "Universal & Subflag State Summary",
+                                    content = FlagAnalysisAdvancedEngine.generateUniversalAndSubFlagStateReport(currentState, asJson = false),
+                                    suggestedFileName = "${currentState.fileName.substringBeforeLast('.')}_summary.txt"
+                                )
+                            },
+                            onExportHistoryLog = {
+                                openQuickExport(
+                                    title = "Session Change History Log",
+                                    content = FlagAnalysisAdvancedEngine.generateChangeHistoryReport(changeHistory, asJson = false),
+                                    suggestedFileName = "${currentState.fileName.substringBeforeLast('.')}_history.txt"
+                                )
+                            }
+                        )
+                        Spacer(modifier = Modifier.height(20.dp))
+                    }
                 }
             }
         }
+    }
+
+    // Save Selection as Collection Dialog (from Bulk Bar)
+    if (showSaveCollectionDialog) {
+        var colName by remember { mutableStateOf("") }
+        var colDesc by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showSaveCollectionDialog = false },
+            containerColor = AmoledCard,
+            title = { Text("Save Selection as Collection", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = colName,
+                        onValueChange = { colName = it },
+                        label = { Text("Collection Name") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = colDesc,
+                        onValueChange = { colDesc = it },
+                        label = { Text("Description (Optional)") },
+                        singleLine = true
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (colName.isNotBlank()) {
+                            viewModel.saveAnalysisCollection(colName.trim(), colDesc.trim())
+                            showSaveCollectionDialog = false
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black)
+                ) {
+                    Text("Save (${selectedSubKeys.size})", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSaveCollectionDialog = false }) {
+                    Text("Cancel", color = TextSecondary)
+                }
+            }
+        )
+    }
+
+    // Quick Export Modal (Copy / Share / Save to Device)
+    if (quickModalTitle != null) {
+        QuickTextExportModal(
+            title = quickModalTitle!!,
+            content = quickModalContent,
+            onCopy = {
+                clipboardManager.setText(AnnotatedString(quickModalContent))
+                Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+            },
+            onShare = {
+                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, quickModalTitle)
+                    putExtra(Intent.EXTRA_TEXT, quickModalContent)
+                }
+                context.startActivity(Intent.createChooser(sendIntent, quickModalTitle))
+            },
+            onSaveToDevice = {
+                quickSaveTextLauncher.launch(quickModalSuggestedName)
+            },
+            onDismiss = { quickModalTitle = null }
+        )
     }
 
     // Compare Dialog
@@ -443,24 +850,30 @@ fun FlagAnalysisScreen(
 }
 
 /**
- * Filter utility for flags based on search text and filter chip.
+ * Filter utility for flags based on search text, state chip, original state filter, and modified state filter.
  */
 private fun filterFlags(
     flags: List<AnalyzedUniversalFlag>,
     query: String,
-    filter: FlagAnalysisFilter
+    filter: FlagAnalysisFilter,
+    origFilter: OriginalStateFilter = OriginalStateFilter.ANY,
+    modFilter: ModifiedStateFilter = ModifiedStateFilter.ANY
 ): List<AnalyzedUniversalFlag> {
-    val trimmed = query.trim().lowercase()
+    val trimmed = query.trim().lowercase(Locale.ROOT)
 
     return flags.mapNotNull { uFlag ->
+        if (!FlagAnalysisAdvancedEngine.matchesOriginalAndModifiedFilters(uFlag, origFilter, modFilter)) {
+            return@mapNotNull null
+        }
+
         val matchesQuery = if (trimmed.isEmpty()) {
             true
         } else {
-            uFlag.name.lowercase().contains(trimmed) ||
+            uFlag.name.lowercase(Locale.ROOT).contains(trimmed) ||
                 uFlag.code.contains(trimmed) ||
-                uFlag.category.lowercase().contains(trimmed) ||
+                uFlag.category.lowercase(Locale.ROOT).contains(trimmed) ||
                 uFlag.subFlags.any {
-                    it.name.lowercase().contains(trimmed) || it.subCode.contains(trimmed)
+                    it.name.lowercase(Locale.ROOT).contains(trimmed) || it.subCode.contains(trimmed)
                 }
         }
 
@@ -545,6 +958,10 @@ private fun FlagAnalysisTopBar(
 
 @Composable
 private fun EmptyAnalysisImportView(
+    hasSavedSession: Boolean,
+    recentFiles: List<com.example.data.RecentFileEntry>,
+    onRestoreSession: () -> Unit,
+    onDismissSession: () -> Unit,
     onImportIBackup: () -> Unit,
     onImportJson: () -> Unit
 ) {
@@ -557,6 +974,17 @@ private fun EmptyAnalysisImportView(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        if (hasSavedSession) {
+            ValidationNoticeBanner(
+                title = "Previous Analysis Session Available",
+                message = "Resume your last inspected backup and unsaved flag edits where you left off.",
+                tone = BannerTone.INFO,
+                actionLabel = "Restore Last Session",
+                onAction = onRestoreSession,
+                onDismiss = onDismissSession,
+                testTag = "analysis_session_restore_banner"
+            )
+        }
         // Welcome Header
         Card(
             modifier = Modifier
@@ -782,6 +1210,14 @@ private fun EmptyAnalysisImportView(
                     description = "Exports back to valid .ibackup or .json preserving original manifest, IDs, and qe_overrides."
                 )
             }
+        }
+
+        if (recentFiles.isNotEmpty()) {
+            RecentActivityDrawerCard(
+                recentFiles = recentFiles,
+                recentOps = emptyList(),
+                testTag = "analysis_recent_files"
+            )
         }
     }
 }
@@ -1127,9 +1563,13 @@ private fun AnalysisSearchAndFilterBar(
     onQueryChanged: (String) -> Unit,
     activeFilter: FlagAnalysisFilter,
     onFilterSelected: (FlagAnalysisFilter) -> Unit,
+    originalFilter: OriginalStateFilter,
+    onOriginalFilterSelected: (OriginalStateFilter) -> Unit,
+    modifiedFilter: ModifiedStateFilter,
+    onModifiedFilterSelected: (ModifiedStateFilter) -> Unit,
     stats: com.example.model.AnalysisDashboardStats
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Search Input
         OutlinedTextField(
             value = searchQuery,
@@ -1205,6 +1645,38 @@ private fun AnalysisSearchAndFilterBar(
                 onClick = { onFilterSelected(FlagAnalysisFilter.UNKNOWN) }
             )
         }
+
+        // Original State filter chips row
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OriginalStateFilter.entries.forEach { orig ->
+                AnalysisFilterChip(
+                    label = orig.label,
+                    selected = originalFilter == orig,
+                    onClick = { onOriginalFilterSelected(orig) }
+                )
+            }
+        }
+
+        // Edit State filter chips row
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ModifiedStateFilter.entries.forEach { mod ->
+                AnalysisFilterChip(
+                    label = mod.label,
+                    selected = modifiedFilter == mod,
+                    onClick = { onModifiedFilterSelected(mod) }
+                )
+            }
+        }
     }
 }
 
@@ -1248,9 +1720,13 @@ private fun CategoryAccordionCard(
     enabledSubFlags: Int,
     modifiedCount: Int,
     isExpanded: Boolean,
+    selectedSubKeys: Set<String>,
     onToggleExpand: () -> Unit,
     onEnableAllInCat: () -> Unit,
     onDisableAllInCat: () -> Unit,
+    onSelectAllInCat: () -> Unit,
+    onSelectUniversal: (String) -> Unit,
+    onToggleSelectSubFlag: (String) -> Unit,
     onToggleSubFlag: (String, String) -> Unit,
     onResetSubFlag: (String, String) -> Unit
 ) {
@@ -1305,11 +1781,23 @@ private fun CategoryAccordionCard(
                     )
                 }
 
-                // Quick Enable/Disable buttons for category
+                // Quick Enable/Disable/Select buttons for category
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    IconButton(
+                        onClick = onSelectAllInCat,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.SelectAll,
+                            contentDescription = "Select all in $categoryName",
+                            tint = InfoBlue,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+
                     TextButton(
                         onClick = onEnableAllInCat,
                         modifier = Modifier.height(32.dp)
@@ -1352,6 +1840,9 @@ private fun CategoryAccordionCard(
                         }
                         UniversalFlagSection(
                             flag = uFlag,
+                            selectedSubKeys = selectedSubKeys,
+                            onSelectUniversal = { onSelectUniversal(uFlag.code) },
+                            onToggleSelectSubFlag = onToggleSelectSubFlag,
                             onToggleSubFlag = onToggleSubFlag,
                             onResetSubFlag = onResetSubFlag
                         )
@@ -1365,11 +1856,18 @@ private fun CategoryAccordionCard(
 @Composable
 private fun UniversalFlagSection(
     flag: AnalyzedUniversalFlag,
+    selectedSubKeys: Set<String>,
+    onSelectUniversal: () -> Unit,
+    onToggleSelectSubFlag: (String) -> Unit,
     onToggleSubFlag: (String, String) -> Unit,
     onResetSubFlag: (String, String) -> Unit
 ) {
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
+    val rollupState = remember(flag) { FlagAnalysisAdvancedEngine.getUniversalRollupState(flag) }
+    val allSubSelected = flag.subFlags.isNotEmpty() && flag.subFlags.all {
+        selectedSubKeys.contains("${flag.code}::${it.subCode}")
+    }
 
     Column(
         modifier = Modifier
@@ -1383,6 +1881,20 @@ private fun UniversalFlagSection(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            IconButton(
+                onClick = onSelectUniversal,
+                modifier = Modifier
+                    .size(34.dp)
+                    .testTag("select_universal_${flag.code}")
+            ) {
+                Icon(
+                    imageVector = if (allSubSelected) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
+                    contentDescription = "Select all subflags in ${flag.name}",
+                    tint = if (allSubSelected) AccentGreen else TextTertiary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(4.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1444,19 +1956,41 @@ private fun UniversalFlagSection(
                 }
             }
 
-            if (flag.isModified) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                val (rollupColor, rollupBg) = when (rollupState) {
+                    UniversalRollupState.ALL_ENABLED -> AccentGreen to AccentGreenContainer.copy(alpha = 0.6f)
+                    UniversalRollupState.ALL_DISABLED -> DangerRed to Color(0xFF331414)
+                    UniversalRollupState.MIXED -> WarningYellow to Color(0xFF33280B)
+                    UniversalRollupState.EMPTY -> TextTertiary to Color(0xFF222222)
+                }
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(4.dp))
-                        .background(Color(0xFF2E7D32).copy(alpha = 0.3f))
+                        .background(rollupBg)
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Text(
-                        text = "MODIFIED",
-                        color = AccentGreen,
-                        fontSize = 10.sp,
+                        text = rollupState.label,
+                        color = rollupColor,
+                        fontSize = 9.5.sp,
                         fontWeight = FontWeight.Bold
                     )
+                }
+
+                if (flag.isModified) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color(0xFF2E7D32).copy(alpha = 0.3f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "MODIFIED",
+                            color = AccentGreen,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }
@@ -1464,9 +1998,12 @@ private fun UniversalFlagSection(
         // Sub-flags list: each subflag has ONE clean rounded container
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             flag.subFlags.forEach { sFlag ->
+                val subKey = "${flag.code}::${sFlag.subCode}"
                 SubFlagRow(
                     universalCode = flag.code,
                     subFlag = sFlag,
+                    isSelected = selectedSubKeys.contains(subKey),
+                    onToggleSelect = { onToggleSelectSubFlag(subKey) },
                     onToggle = { onToggleSubFlag(flag.code, sFlag.subCode) },
                     onReset = { onResetSubFlag(flag.code, sFlag.subCode) },
                     onCopyName = {
@@ -1487,12 +2024,15 @@ private fun UniversalFlagSection(
 private fun SubFlagRow(
     universalCode: String,
     subFlag: AnalyzedSubFlag,
+    isSelected: Boolean,
+    onToggleSelect: () -> Unit,
     onToggle: () -> Unit,
     onReset: () -> Unit,
     onCopyName: () -> Unit,
     onCopyCode: () -> Unit
 ) {
     val containerBorder = when {
+        isSelected -> InfoBlue
         subFlag.isModified -> AccentGreen.copy(alpha = 0.55f)
         subFlag.isEnabled -> AccentGreen.copy(alpha = 0.25f)
         else -> AmoledBorder
@@ -1502,11 +2042,26 @@ private fun SubFlagRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFF161616))
+            .background(if (isSelected) Color(0xFF13202E) else Color(0xFF161616))
             .border(1.dp, containerBorder, RoundedCornerShape(8.dp))
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        IconButton(
+            onClick = onToggleSelect,
+            modifier = Modifier
+                .size(32.dp)
+                .testTag("check_${universalCode}_${subFlag.subCode}")
+        ) {
+            Icon(
+                imageVector = if (isSelected) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
+                contentDescription = "Select ${subFlag.name}",
+                tint = if (isSelected) InfoBlue else TextTertiary,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(4.dp))
+
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -2123,27 +2678,4 @@ private fun ExportBackupDialog(
             }
         }
     }
-}
-
-/**
- * Helper to query file display name from SAF content Uri.
- */
-private fun queryDisplayName(context: Context, uri: Uri): String? {
-    if (uri.scheme == "content") {
-        try {
-            context.contentResolver.query(
-                uri,
-                arrayOf(OpenableColumns.DISPLAY_NAME),
-                null,
-                null,
-                null
-            )?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (idx >= 0) return cursor.getString(idx)
-                }
-            }
-        } catch (_: Exception) {}
-    }
-    return uri.lastPathSegment
 }

@@ -205,6 +205,7 @@ enum class CatalogDisplayMode(val label: String) {
 
 enum class CompareMode(val label: String) {
     TWO_FILE("2-File Diff"),
+    THREE_WAY("3-Way Diff"),
     MULTI_FILE("Multi-File (3+)"),
     SESSION_DIFF("Session Diff")
 }
@@ -412,6 +413,9 @@ enum class CompareResultSection(val label: String) {
     INVALID_ENTRIES("Invalid Entries"),
     UNKNOWN_CATEGORIES("Unknown Categories"),
     MAPPING_HEALTH("Mapping Health"),
+    GOVERNANCE("Governance"),
+    GRAPHS_TRENDS("Graphs & Trends"),
+    SNAPSHOTS_RULES("Snapshots & Rules"),
     EXPORT_REPORTS("Export Reports")
 }
 

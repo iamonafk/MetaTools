@@ -105,6 +105,8 @@ fun MappingCatalogSection(
     onToggleExpandAll: () -> Unit = {},
     selectedKeys: Set<String> = emptySet(),
     onToggleSelection: (String) -> Unit = {},
+    selectedSubFlagKeys: Set<String> = emptySet(),
+    onToggleSubFlagSelection: (String) -> Unit = {},
     onOpenMultiCategoryDialog: () -> Unit = {},
     searchIndex: CompareSearchIndex? = null,
     modifier: Modifier = Modifier
@@ -600,6 +602,8 @@ fun MappingCatalogSection(
                     isSelected = selectedKeys.contains(item.name),
                     onToggleFavorite = { onToggleFavorite(item.name) },
                     onToggleSelection = { onToggleSelection(item.name) },
+                    selectedSubFlagKeys = selectedSubFlagKeys,
+                    onToggleSubFlagSelection = onToggleSubFlagSelection,
                     onOpenDetail = { onOpenDetail(item) },
                     onCopy = onCopy
                 )
@@ -634,6 +638,8 @@ fun CatalogUniversalCard(
     isSelected: Boolean = false,
     onToggleFavorite: () -> Unit = {},
     onToggleSelection: () -> Unit = {},
+    selectedSubFlagKeys: Set<String> = emptySet(),
+    onToggleSubFlagSelection: (String) -> Unit = {},
     onOpenDetail: () -> Unit,
     onCopy: (String, String) -> Unit
 ) {
@@ -807,6 +813,8 @@ fun CatalogUniversalCard(
                 HorizontalDivider(color = AmoledBorder)
                 item.subFlags.forEach { sub ->
                     val sColor = statusColor(sub.status)
+                    val subKey = "${item.name}::${sub.name}"
+                    val isSubSel = selectedSubFlagKeys.contains(subKey)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -814,6 +822,15 @@ fun CatalogUniversalCard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Icon(
+                            imageVector = if (isSubSel) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
+                            contentDescription = "Select subflag ${sub.name}",
+                            tint = if (isSubSel) AccentGreen else TextTertiary,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clickable { onToggleSubFlagSelection(subKey) }
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = sub.name,
