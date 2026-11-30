@@ -289,6 +289,57 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
     private val _activitySearchQuery = MutableStateFlow("")
     val activitySearchQuery: StateFlow<String> = _activitySearchQuery.asStateFlow()
 
+    // Flag Analysis State & Management + Tool 4 Advanced Features
+    private val _flagAnalysisState = MutableStateFlow<ParsedBackupState?>(null)
+    val flagAnalysisState: StateFlow<ParsedBackupState?> = _flagAnalysisState.asStateFlow()
+
+    private val _isAnalyzingBackup = MutableStateFlow(false)
+    val isAnalyzingBackup: StateFlow<Boolean> = _isAnalyzingBackup.asStateFlow()
+
+    private val _flagAnalysisSearchQuery = MutableStateFlow("")
+    val flagAnalysisSearchQuery: StateFlow<String> = _flagAnalysisSearchQuery.asStateFlow()
+
+    private val _flagAnalysisFilter = MutableStateFlow(FlagAnalysisFilter.ALL)
+    val flagAnalysisFilter: StateFlow<FlagAnalysisFilter> = _flagAnalysisFilter.asStateFlow()
+
+    private val _originalStateFilter = MutableStateFlow(OriginalStateFilter.ANY)
+    val originalStateFilter: StateFlow<OriginalStateFilter> = _originalStateFilter.asStateFlow()
+
+    private val _modifiedStateFilter = MutableStateFlow(ModifiedStateFilter.ANY)
+    val modifiedStateFilter: StateFlow<ModifiedStateFilter> = _modifiedStateFilter.asStateFlow()
+
+    private val _selectedAnalysisSubFlags = MutableStateFlow<Set<String>>(emptySet())
+    val selectedAnalysisSubFlags: StateFlow<Set<String>> = _selectedAnalysisSubFlags.asStateFlow()
+
+    private val _analysisChangeHistory = MutableStateFlow<List<FlagChangeHistoryEntry>>(emptyList())
+    val analysisChangeHistory: StateFlow<List<FlagChangeHistoryEntry>> = _analysisChangeHistory.asStateFlow()
+
+    private val _loadedBackupSlots = MutableStateFlow<List<LoadedBackupSlot>>(emptyList())
+    val loadedBackupSlots: StateFlow<List<LoadedBackupSlot>> = _loadedBackupSlots.asStateFlow()
+
+    private val _activeBackupSlotId = MutableStateFlow<String?>(null)
+    val activeBackupSlotId: StateFlow<String?> = _activeBackupSlotId.asStateFlow()
+
+    private val _multiBackupCompareReport = MutableStateFlow<BackupComparisonReport?>(null)
+    val multiBackupCompareReport: StateFlow<BackupComparisonReport?> = _multiBackupCompareReport.asStateFlow()
+
+    private val _savedAnalysisCollections = MutableStateFlow<List<SavedFlagCollection>>(emptyList())
+    val savedAnalysisCollections: StateFlow<List<SavedFlagCollection>> = _savedAnalysisCollections.asStateFlow()
+
+    private val _collectionComparisonResult = MutableStateFlow<CollectionComparisonResult?>(null)
+    val collectionComparisonResult: StateFlow<CollectionComparisonResult?> = _collectionComparisonResult.asStateFlow()
+
+    private val _analysisIntegrityReport = MutableStateFlow<BackupIntegrityReport?>(null)
+    val analysisIntegrityReport: StateFlow<BackupIntegrityReport?> = _analysisIntegrityReport.asStateFlow()
+
+    private val _analysisCategoryStats = MutableStateFlow<List<CategoryDistributionStat>>(emptyList())
+    val analysisCategoryStats: StateFlow<List<CategoryDistributionStat>> = _analysisCategoryStats.asStateFlow()
+
+    private val _hasSavedAnalysisSession = MutableStateFlow(false)
+    val hasSavedAnalysisSession: StateFlow<Boolean> = _hasSavedAnalysisSession.asStateFlow()
+
+    private var rawLoadedBackupContent: String = ""
+
     init {
         loadRecentSearches()
         _favoriteFlagNames.value = repository.getFavoriteFlagNames()
@@ -1494,56 +1545,6 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
     // ==========================================
     // Flag Analysis State & Management + Tool 4 Advanced Features
     // ==========================================
-
-    private val _flagAnalysisState = MutableStateFlow<ParsedBackupState?>(null)
-    val flagAnalysisState: StateFlow<ParsedBackupState?> = _flagAnalysisState.asStateFlow()
-
-    private val _isAnalyzingBackup = MutableStateFlow(false)
-    val isAnalyzingBackup: StateFlow<Boolean> = _isAnalyzingBackup.asStateFlow()
-
-    private val _flagAnalysisSearchQuery = MutableStateFlow("")
-    val flagAnalysisSearchQuery: StateFlow<String> = _flagAnalysisSearchQuery.asStateFlow()
-
-    private val _flagAnalysisFilter = MutableStateFlow(FlagAnalysisFilter.ALL)
-    val flagAnalysisFilter: StateFlow<FlagAnalysisFilter> = _flagAnalysisFilter.asStateFlow()
-
-    private val _originalStateFilter = MutableStateFlow(OriginalStateFilter.ANY)
-    val originalStateFilter: StateFlow<OriginalStateFilter> = _originalStateFilter.asStateFlow()
-
-    private val _modifiedStateFilter = MutableStateFlow(ModifiedStateFilter.ANY)
-    val modifiedStateFilter: StateFlow<ModifiedStateFilter> = _modifiedStateFilter.asStateFlow()
-
-    private val _selectedAnalysisSubFlags = MutableStateFlow<Set<String>>(emptySet())
-    val selectedAnalysisSubFlags: StateFlow<Set<String>> = _selectedAnalysisSubFlags.asStateFlow()
-
-    private val _analysisChangeHistory = MutableStateFlow<List<FlagChangeHistoryEntry>>(emptyList())
-    val analysisChangeHistory: StateFlow<List<FlagChangeHistoryEntry>> = _analysisChangeHistory.asStateFlow()
-
-    private val _loadedBackupSlots = MutableStateFlow<List<LoadedBackupSlot>>(emptyList())
-    val loadedBackupSlots: StateFlow<List<LoadedBackupSlot>> = _loadedBackupSlots.asStateFlow()
-
-    private val _activeBackupSlotId = MutableStateFlow<String?>(null)
-    val activeBackupSlotId: StateFlow<String?> = _activeBackupSlotId.asStateFlow()
-
-    private val _multiBackupCompareReport = MutableStateFlow<BackupComparisonReport?>(null)
-    val multiBackupCompareReport: StateFlow<BackupComparisonReport?> = _multiBackupCompareReport.asStateFlow()
-
-    private val _savedAnalysisCollections = MutableStateFlow<List<SavedFlagCollection>>(emptyList())
-    val savedAnalysisCollections: StateFlow<List<SavedFlagCollection>> = _savedAnalysisCollections.asStateFlow()
-
-    private val _collectionComparisonResult = MutableStateFlow<CollectionComparisonResult?>(null)
-    val collectionComparisonResult: StateFlow<CollectionComparisonResult?> = _collectionComparisonResult.asStateFlow()
-
-    private val _analysisIntegrityReport = MutableStateFlow<BackupIntegrityReport?>(null)
-    val analysisIntegrityReport: StateFlow<BackupIntegrityReport?> = _analysisIntegrityReport.asStateFlow()
-
-    private val _analysisCategoryStats = MutableStateFlow<List<CategoryDistributionStat>>(emptyList())
-    val analysisCategoryStats: StateFlow<List<CategoryDistributionStat>> = _analysisCategoryStats.asStateFlow()
-
-    private val _hasSavedAnalysisSession = MutableStateFlow(false)
-    val hasSavedAnalysisSession: StateFlow<Boolean> = _hasSavedAnalysisSession.asStateFlow()
-
-    private var rawLoadedBackupContent: String = ""
 
     private fun loadFlagAnalysisSavedData() {
         val app = getApplication<Application>()
