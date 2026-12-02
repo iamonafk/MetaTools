@@ -27,7 +27,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
+import com.example.ui.screens.FlagTransferManagerScreen
 import androidx.compose.material.icons.filled.CompareArrows
+import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Search
@@ -92,7 +94,8 @@ enum class ActiveToolTab {
     CODE_TO_NAME_CONVERTER,
     FLAG_INFORMATION,
     FLAG_ANALYSIS,
-    IBACKUP_CONVERTER
+    IBACKUP_CONVERTER,
+    FLAG_TRANSFER_MANAGER
 }
 
 @Composable
@@ -132,6 +135,15 @@ fun ToolsScreen(
     if (activeToolTab == ActiveToolTab.FLAG_ANALYSIS) {
         FlagAnalysisScreen(
             viewModel = viewModel,
+            onBack = { activeToolTab = ActiveToolTab.MAPPING_COMPARE },
+            modifier = modifier
+        )
+        return
+    }
+
+    if (activeToolTab == ActiveToolTab.FLAG_TRANSFER_MANAGER) {
+        FlagTransferManagerScreen(
+            metaToolsViewModel = viewModel,
             onBack = { activeToolTab = ActiveToolTab.MAPPING_COMPARE },
             modifier = modifier
         )
@@ -358,6 +370,13 @@ fun ToolsScreen(
                 onClick = { activeToolTab = ActiveToolTab.IBACKUP_CONVERTER },
                 testTag = "tab_ibackup_converter"
             )
+            ToolSwitcherTab(
+                title = "Transfer",
+                icon = Icons.Default.DriveFileMove,
+                isSelected = activeToolTab == ActiveToolTab.FLAG_TRANSFER_MANAGER,
+                onClick = { activeToolTab = ActiveToolTab.FLAG_TRANSFER_MANAGER },
+                testTag = "tab_flag_transfer"
+            )
         }
 
         // Quick Launch Card for JSON Code to Name Converter (New)
@@ -573,6 +592,63 @@ fun ToolsScreen(
                     )
                     Text(
                         text = "Convert Instagram iBackup to JSON or package JSON into .ibackup",
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        lineHeight = 15.sp
+                    )
+                }
+
+                Icon(
+                    imageVector = Icons.Default.ChevronRight,
+                    contentDescription = null,
+                    tint = TextTertiary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+
+        // Quick Launch Card for Flag Transfer Manager
+        Card(
+            onClick = { activeToolTab = ActiveToolTab.FLAG_TRANSFER_MANAGER },
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, AccentGreen.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                .testTag("card_open_flag_transfer"),
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = AmoledCard)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(AccentGreenContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.DriveFileMove,
+                        contentDescription = null,
+                        tint = AccentGreen,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Flag Transfer Manager",
+                        color = TextPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Browse File A & B, select & edit individual flags or subflags, resolve conflicts, and export",
                         color = TextSecondary,
                         fontSize = 12.sp,
                         lineHeight = 15.sp

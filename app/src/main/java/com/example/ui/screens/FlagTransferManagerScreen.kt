@@ -1,0 +1,957 @@
+package com.example.ui.screens
+
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FileOpen
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.MetaConfigParser
+import com.example.data.MetaToolsSharedUtils
+import com.example.model.TransferExportKind
+import com.example.model.TransferFileSide
+import com.example.model.TransferFilterType
+import com.example.model.TransferSortOption
+import com.example.model.TransferUniversalFlag
+import com.example.ui.components.AdvancedSelectionDialog
+import com.example.ui.components.BannerTone
+import com.example.ui.components.BatchProgressBanner
+import com.example.ui.components.BulkEditAndFindReplaceDialog
+import com.example.ui.components.FlagEditDetailDialog
+import com.example.ui.components.QuickTextExportModal
+import com.example.ui.components.ToolEmptyStateCard
+import com.example.ui.components.ToolSubTabItem
+import com.example.ui.components.ToolSubTabStrip
+import com.example.ui.components.TransferCompareAndConflictsSection
+import com.example.ui.components.TransferConfirmationAndConflictDialog
+import com.example.ui.components.TransferDashboardCard
+import com.example.ui.components.TransferFilePanelCard
+import com.example.ui.components.TransferFilenamePromptDialog
+import com.example.ui.components.TransferReportsAndProductivitySection
+import com.example.ui.components.TransferUniversalFlagCard
+import com.example.ui.components.ValidationNoticeBanner
+import com.example.ui.theme.AccentGreen
+import com.example.ui.theme.AccentGreenContainer
+import com.example.ui.theme.AmoledBackground
+import com.example.ui.theme.AmoledBorder
+import com.example.ui.theme.AmoledCard
+import com.example.ui.theme.DangerRed
+import com.example.ui.theme.InfoBlue
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.TextTertiary
+import com.example.ui.theme.UpdatedOrange
+import com.example.viewmodel.FlagTransferViewModel
+import com.example.viewmodel.MetaToolsViewModel
+import com.example.viewmodel.TransferUiEvent
+import java.util.Locale
+
+enum class TransferSubTab {
+    FILE_A_TRANSFER,
+    FILE_B_BROWSER,
+    COMPARE_CONFLICTS,
+    REPORTS_EXPORTS
+}
+
+@Composable
+fun FlagTransferManagerScreen(
+    metaToolsViewModel: MetaToolsViewModel,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    transferViewModel: FlagTransferViewModel = viewModel()
+) {
+    BackHandler { onBack() }
+
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val activeMappingSource by metaToolsViewModel.mappingSource.collectAsStateWithLifecycle()
+
+    LaunchedEffect(activeMappingSource) {
+        transferViewModel.refreshMappingDatabase()
+    }
+
+    LaunchedEffect(Unit) {
+        transferViewModel.events.collect { ev ->
+            when (ev) {
+                is TransferUiEvent.Toast -> Toast.makeText(context, ev.message, Toast.LENGTH_SHORT).show()
+                is TransferUiEvent.Share -> {
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, ev.text)
+                    }
+                    context.startActivity(Intent.createChooser(shareIntent, ev.title))
+                }
+            }
+        }
+    }
+
+    var activeSubTab by remember { mutableStateOf(TransferSubTab.FILE_A_TRANSFER) }
+    var editingTarget by remember { mutableStateOf<Pair<TransferFileSide, TransferUniversalFlag>?>(null) }
+    var showAdvancedSelection by remember { mutableStateOf(false) }
+    var showBulkEditDialog by remember { mutableStateOf(false) }
+    var filenamePromptKind by remember { mutableStateOf<TransferExportKind?>(null) }
+    var pendingSafExportKind by remember { mutableStateOf<TransferExportKind?>(null) }
+    var previewExportKind by remember { mutableStateOf<TransferExportKind?>(null) }
+
+    val fileAMeta by transferViewModel.fileAMetadata.collectAsStateWithLifecycle()
+    val fileBMeta by transferViewModel.fileBMetadata.collectAsStateWithLifecycle()
+    val fileAFlags by transferViewModel.fileAFlags.collectAsStateWithLifecycle()
+    val fileBFlags by transferViewModel.fileBFlags.collectAsStateWithLifecycle()
+    val filteredA by transferViewModel.filteredFileAFlags.collectAsStateWithLifecycle()
+    val filteredB by transferViewModel.filteredFileBFlags.collectAsStateWithLifecycle()
+    val isLoadingFile by transferViewModel.isLoadingFile.collectAsStateWithLifecycle()
+    val searchQuery by transferViewModel.searchQuery.collectAsStateWithLifecycle()
+    val fileBSearchQuery by transferViewModel.fileBSearchQuery.collectAsStateWithLifecycle()
+    val recentSearches by transferViewModel.recentSearches.collectAsStateWithLifecycle()
+    val filterType by transferViewModel.filterType.collectAsStateWithLifecycle()
+    val categoryFilter by transferViewModel.categoryFilter.collectAsStateWithLifecycle()
+    val sortOption by transferViewModel.sortOption.collectAsStateWithLifecycle()
+    val pageSize by transferViewModel.pageSize.collectAsStateWithLifecycle()
+    val visibleLimitA by transferViewModel.visibleLimitA.collectAsStateWithLifecycle()
+    val visibleLimitB by transferViewModel.visibleLimitB.collectAsStateWithLifecycle()
+    val selectedFlagIds by transferViewModel.selectedFlagIds.collectAsStateWithLifecycle()
+    val selectedFileBIds by transferViewModel.selectedFileBIds.collectAsStateWithLifecycle()
+    val selectedSubFlagIdsByParent by transferViewModel.selectedSubFlagIdsByParent.collectAsStateWithLifecycle()
+    val expandedFlagIds by transferViewModel.expandedFlagIds.collectAsStateWithLifecycle()
+    val dashboardStats by transferViewModel.dashboardStats.collectAsStateWithLifecycle()
+    val pendingTransfer by transferViewModel.pendingTransfer.collectAsStateWithLifecycle()
+    val batchProgress by transferViewModel.batchProgress.collectAsStateWithLifecycle()
+    val comparisonReport by transferViewModel.comparisonReport.collectAsStateWithLifecycle()
+    val transferHistory by transferViewModel.transferHistory.collectAsStateWithLifecycle()
+    val changeHistory by transferViewModel.changeHistory.collectAsStateWithLifecycle()
+    val selectionGroups by transferViewModel.selectionGroups.collectAsStateWithLifecycle()
+    val savedDrafts by transferViewModel.savedDrafts.collectAsStateWithLifecycle()
+    val transferPresets by transferViewModel.transferPresets.collectAsStateWithLifecycle()
+    val snapshots by transferViewModel.snapshots.collectAsStateWithLifecycle()
+    val recentOperations by transferViewModel.recentOperations.collectAsStateWithLifecycle()
+    val canUndoLastTransfer by transferViewModel.canUndoLastTransfer.collectAsStateWithLifecycle()
+    val deletedFileBCount by transferViewModel.deletedFileBCount.collectAsStateWithLifecycle()
+    val hasSavedSession by transferViewModel.hasSavedSession.collectAsStateWithLifecycle()
+    val interruptedBatchIds by transferViewModel.interruptedBatchIds.collectAsStateWithLifecycle()
+
+    val pickFileALauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            val name = MetaToolsSharedUtils.queryDisplayName(context, uri) ?: "file_a.json"
+            transferViewModel.importFileFromUri(TransferFileSide.FILE_A, uri, name)
+        }
+    }
+
+    val pickFileBLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            val name = MetaToolsSharedUtils.queryDisplayName(context, uri) ?: "file_b.json"
+            transferViewModel.importFileFromUri(TransferFileSide.FILE_B, uri, name)
+        }
+    }
+
+    val exportSaveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
+        val kind = pendingSafExportKind
+        if (uri != null && kind != null) {
+            transferViewModel.saveExportToUri(uri, kind)
+        }
+        pendingSafExportKind = null
+    }
+
+    val fileBCodesSet = remember(fileBFlags) { fileBFlags.mapNotNull { it.code.takeIf { c -> c.isNotBlank() } }.toSet() }
+    val fileBNamesSet = remember(fileBFlags) { fileBFlags.mapNotNull { if (!it.isUnknown) it.name.lowercase(Locale.ROOT) else null }.toSet() }
+    val fileACodesSet = remember(fileAFlags) { fileAFlags.mapNotNull { it.code.takeIf { c -> c.isNotBlank() } }.toSet() }
+    val fileANamesSet = remember(fileAFlags) { fileAFlags.mapNotNull { if (!it.isUnknown) it.name.lowercase(Locale.ROOT) else null }.toSet() }
+
+    val availableCategories = remember(fileAFlags) {
+        val present = fileAFlags.map { it.category }.distinct().sorted()
+        listOf("All Categories") + present.ifEmpty { MetaConfigParser.CATEGORY_NAMES.drop(1) }
+    }
+
+    val pagedA = remember(filteredA, visibleLimitA) { filteredA.take(visibleLimitA) }
+    val pagedB = remember(filteredB, visibleLimitB) { filteredB.take(visibleLimitB) }
+
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .background(AmoledBackground)
+            .testTag("flag_transfer_manager_screen"),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Header
+        item(key = "header") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("btn_transfer_back")) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Tools", tint = TextPrimary)
+                    }
+                    Column {
+                        Text(
+                            text = "Flag Transfer Manager",
+                            color = TextPrimary,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Select, edit & transfer individual universal flags & subflags",
+                            color = TextSecondary,
+                            fontSize = 11.5.sp
+                        )
+                    }
+                }
+                if (canUndoLastTransfer) {
+                    OutlinedButton(
+                        onClick = { transferViewModel.undoLastTransfer() },
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("btn_undo_last_transfer")
+                    ) {
+                        Icon(Icons.Default.Undo, contentDescription = null, tint = UpdatedOrange, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Undo", color = UpdatedOrange, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+
+        // Loading Indicator
+        if (isLoadingFile) {
+            item(key = "loading_indicator") {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    LinearProgressIndicator(color = AccentGreen, trackColor = AmoledCard, modifier = Modifier.fillMaxWidth())
+                    Text("Streaming & indexing mapping file...", color = AccentGreen, fontSize = 11.5.sp)
+                }
+            }
+        }
+
+        // Session Recovery Banner
+        if (hasSavedSession && fileAMeta == null && fileBMeta == null) {
+            item(key = "session_recovery_banner") {
+                ValidationNoticeBanner(
+                    title = "Previous Session Found",
+                    message = "Restore your previous File A & File B workspace automatically.",
+                    tone = BannerTone.INFO,
+                    actionLabel = "Restore Session",
+                    onAction = { transferViewModel.restoreSavedSession() },
+                    onDismiss = { transferViewModel.dismissSavedSession() },
+                    testTag = "transfer_session_recovery_banner"
+                )
+            }
+        }
+
+        // Interrupted Batch Recovery Banner
+        if (interruptedBatchIds.isNotEmpty() && !batchProgress.isRunning) {
+            item(key = "interrupted_recovery") {
+                ValidationNoticeBanner(
+                    title = "Interrupted Transfer Detected",
+                    message = "${interruptedBatchIds.size} flags were queued before interruption.",
+                    tone = BannerTone.WARNING,
+                    actionLabel = "Resume Transfer",
+                    onAction = { transferViewModel.resumeInterruptedBatchRecovery() },
+                    onDismiss = { transferViewModel.dismissInterruptedBatchRecovery() }
+                )
+            }
+        }
+
+        // Live Batch Progress Banner
+        if (batchProgress.isRunning) {
+            item(key = "batch_progress") {
+                BatchProgressBanner(
+                    title = "Transferring Flags in Batches",
+                    processedCount = batchProgress.processedCount,
+                    totalCount = batchProgress.totalCount,
+                    currentLabel = batchProgress.currentFlagLabel,
+                    isPaused = batchProgress.isPaused,
+                    onPauseResume = {
+                        if (batchProgress.isPaused) transferViewModel.resumeBatchTransfer()
+                        else transferViewModel.pauseBatchTransfer()
+                    },
+                    onCancel = { transferViewModel.cancelBatchTransfer() }
+                )
+            }
+        } else if (batchProgress.failedFlagIds.isNotEmpty()) {
+            item(key = "retry_failed_banner") {
+                ValidationNoticeBanner(
+                    title = "Incomplete Batch (${batchProgress.failedFlagIds.size} pending)",
+                    message = "Some transfers were paused or cancelled before finishing.",
+                    tone = BannerTone.WARNING,
+                    actionLabel = "Retry Pending Transfers",
+                    onAction = { transferViewModel.retryFailedTransfers() }
+                )
+            }
+        }
+
+        // Live Transfer Dashboard
+        item(key = "dashboard") {
+            TransferDashboardCard(stats = dashboardStats)
+        }
+
+        // Independent File A & File B Panels + Swap
+        item(key = "file_panels") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TransferFilePanelCard(
+                    side = TransferFileSide.FILE_A,
+                    metadata = fileAMeta,
+                    onImportOrReplace = { pickFileALauncher.launch(arrayOf("application/json", "text/*", "*/*")) },
+                    onViewFlags = { activeSubTab = TransferSubTab.FILE_A_TRANSFER },
+                    onRefresh = { transferViewModel.refreshSide(TransferFileSide.FILE_A) },
+                    onLoadActiveMapping = { transferViewModel.loadActiveMappingInto(TransferFileSide.FILE_A) }
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    OutlinedButton(
+                        onClick = { transferViewModel.swapFiles() },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("btn_swap_file_a_b")
+                    ) {
+                        Icon(Icons.Default.SwapHoriz, contentDescription = null, tint = InfoBlue, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Swap File A ↔ File B", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
+                TransferFilePanelCard(
+                    side = TransferFileSide.FILE_B,
+                    metadata = fileBMeta,
+                    onImportOrReplace = { pickFileBLauncher.launch(arrayOf("application/json", "text/*", "*/*")) },
+                    onViewFlags = { activeSubTab = TransferSubTab.FILE_B_BROWSER },
+                    onRefresh = { transferViewModel.refreshSide(TransferFileSide.FILE_B) },
+                    onLoadActiveMapping = { transferViewModel.loadActiveMappingInto(TransferFileSide.FILE_B) },
+                    onCreateBlankFileB = { transferViewModel.initializeEmptyFileB() }
+                )
+            }
+        }
+
+        // Sub-tab Switcher
+        item(key = "subtab_strip") {
+            ToolSubTabStrip(
+                tabs = listOf(
+                    ToolSubTabItem(TransferSubTab.FILE_A_TRANSFER, "File A Flags", "${fileAFlags.size}", InfoBlue, "subtab_file_a"),
+                    ToolSubTabItem(TransferSubTab.FILE_B_BROWSER, "File B Browser", "${fileBFlags.size}", AccentGreen, "subtab_file_b"),
+                    ToolSubTabItem(TransferSubTab.COMPARE_CONFLICTS, "Compare & Conflicts", null, UpdatedOrange, "subtab_compare"),
+                    ToolSubTabItem(TransferSubTab.REPORTS_EXPORTS, "Exports & Reports", null, AccentGreen, "subtab_exports")
+                ),
+                selectedTab = activeSubTab,
+                onSelectTab = { activeSubTab = it }
+            )
+        }
+
+        when (activeSubTab) {
+            TransferSubTab.FILE_A_TRANSFER -> {
+                if (fileAFlags.isEmpty()) {
+                    item(key = "empty_file_a") {
+                        ToolEmptyStateCard(
+                            icon = Icons.Default.FileOpen,
+                            title = "Import File A to Browse Flags",
+                            subtitle = "Import any MetaConfig JSON mapping file (supports 10,000+ flags via streaming & pagination) or load your active mapping database.",
+                            actionLabel = "Import File A",
+                            onAction = { pickFileALauncher.launch(arrayOf("application/json", "text/*", "*/*")) },
+                            testTag = "empty_file_a_card"
+                        )
+                    }
+                } else {
+                    // Search, Filters, Sorting, Page Size
+                    item(key = "file_a_controls") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { transferViewModel.updateSearchQuery(it) },
+                                placeholder = { Text("Search name, code, subflag, category, or #number...", color = TextTertiary, fontSize = 12.5.sp) },
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = AccentGreen) },
+                                trailingIcon = {
+                                    if (searchQuery.isNotEmpty()) {
+                                        IconButton(onClick = { transferViewModel.updateSearchQuery("") }) {
+                                            Icon(Icons.Default.Close, contentDescription = "Clear search", tint = TextSecondary)
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = AccentGreen,
+                                    unfocusedBorderColor = AmoledBorder,
+                                    focusedTextColor = TextPrimary,
+                                    unfocusedTextColor = TextPrimary
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("search_file_a_input")
+                            )
+
+                            if (recentSearches.isNotEmpty() && searchQuery.isEmpty()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text("Recent:", color = TextTertiary, fontSize = 11.sp, modifier = Modifier.align(Alignment.CenterVertically))
+                                    recentSearches.take(6).forEach { rs ->
+                                        FilterPill(label = rs, selected = false) { transferViewModel.updateSearchQuery(rs) }
+                                    }
+                                }
+                            }
+
+                            // Filter Chips
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                TransferFilterType.entries.forEach { ft ->
+                                    FilterPill(
+                                        label = ft.label,
+                                        selected = filterType == ft,
+                                        onClick = { transferViewModel.setFilterType(ft) }
+                                    )
+                                }
+                            }
+
+                            // Category + Sort + Page Size Row
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                TransferSortOption.entries.forEach { so ->
+                                    FilterPill(
+                                        label = "Sort: ${so.label}",
+                                        selected = sortOption == so,
+                                        accent = InfoBlue,
+                                        onClick = { transferViewModel.setSortOption(so) }
+                                    )
+                                }
+                                listOf(50, 100).forEach { sz ->
+                                    FilterPill(
+                                        label = "Page $sz",
+                                        selected = pageSize == sz,
+                                        accent = UpdatedOrange,
+                                        onClick = { transferViewModel.setPageSize(sz) }
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                availableCategories.take(25).forEach { cat ->
+                                    FilterPill(
+                                        label = cat,
+                                        selected = categoryFilter == cat,
+                                        accent = AccentGreen,
+                                        onClick = { transferViewModel.setCategoryFilter(cat) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Selection & Primary Transfer Bar
+                    item(key = "file_a_selection_transfer_bar") {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, AccentGreen.copy(alpha = 0.45f), RoundedCornerShape(12.dp)),
+                            colors = CardDefaults.cardColors(containerColor = AmoledCard),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Showing ${pagedA.size} of ${filteredA.size} flags • ${selectedFlagIds.size} selected",
+                                        color = AccentGreen,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "${selectedSubFlagIdsByParent.values.sumOf { it.size }} subflags sel",
+                                        color = InfoBlue,
+                                        fontSize = 11.sp
+                                    )
+                                }
+
+                                // Selection Quick Actions
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    OutlinedButton(onClick = { transferViewModel.selectAllFlagsInA() }, modifier = Modifier.heightIn(min = 42.dp).testTag("btn_select_all_a")) {
+                                        Text("Select All", color = TextPrimary, fontSize = 11.sp)
+                                    }
+                                    OutlinedButton(onClick = { transferViewModel.deselectAllFlagsInA() }, modifier = Modifier.heightIn(min = 42.dp).testTag("btn_deselect_all_a")) {
+                                        Text("Deselect All", color = TextSecondary, fontSize = 11.sp)
+                                    }
+                                    OutlinedButton(onClick = { transferViewModel.invertSelectionInA() }, modifier = Modifier.heightIn(min = 42.dp)) {
+                                        Text("Invert", color = TextPrimary, fontSize = 11.sp)
+                                    }
+                                    OutlinedButton(onClick = { transferViewModel.selectOnlyWithSubFlags() }, modifier = Modifier.heightIn(min = 42.dp)) {
+                                        Text("With Subs", color = TextPrimary, fontSize = 11.sp)
+                                    }
+                                    OutlinedButton(onClick = { transferViewModel.selectOnlyWithoutSubFlags() }, modifier = Modifier.heightIn(min = 42.dp)) {
+                                        Text("No Subs", color = TextPrimary, fontSize = 11.sp)
+                                    }
+                                    OutlinedButton(onClick = {
+                                        transferViewModel.commitSearchToHistory()
+                                        transferViewModel.selectSearchResults()
+                                    }, modifier = Modifier.heightIn(min = 42.dp)) {
+                                        Text("Select Search", color = InfoBlue, fontSize = 11.sp)
+                                    }
+                                    OutlinedButton(onClick = { showAdvancedSelection = true }, modifier = Modifier.heightIn(min = 42.dp).testTag("btn_advanced_selection")) {
+                                        Icon(Icons.Default.SelectAll, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(14.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Range/Groups", color = AccentGreen, fontSize = 11.sp)
+                                    }
+                                    OutlinedButton(onClick = { showBulkEditDialog = true }, modifier = Modifier.heightIn(min = 42.dp)) {
+                                        Icon(Icons.Default.Edit, contentDescription = null, tint = InfoBlue, modifier = Modifier.size(14.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Bulk Edit", color = InfoBlue, fontSize = 11.sp)
+                                    }
+                                }
+
+                                // Primary Transfer Buttons
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Button(
+                                        onClick = { transferViewModel.prepareTransferSelectedToB() },
+                                        colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier
+                                            .weight(1.3f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("btn_copy_selected_to_b")
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text("Copy Selected (${selectedFlagIds.size}) to B", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    OutlinedButton(
+                                        onClick = { transferViewModel.prepareTransferSelectedSubFlagsToB() },
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("btn_copy_selected_subflags_to_b")
+                                    ) {
+                                        Text("Copy Sel Subs (${selectedSubFlagIdsByParent.values.sumOf { it.size }})", color = InfoBlue, fontSize = 11.sp, maxLines = 1)
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = { transferViewModel.prepareTransferSelectedCategoryToB(categoryFilter) },
+                                        modifier = Modifier.heightIn(min = 42.dp)
+                                    ) {
+                                        Text("Copy Category ($categoryFilter) to B", color = TextPrimary, fontSize = 11.sp)
+                                    }
+                                    OutlinedButton(
+                                        onClick = { transferViewModel.prepareCopyAllToB() },
+                                        modifier = Modifier.heightIn(min = 42.dp).testTag("btn_copy_all_to_b_optional")
+                                    ) {
+                                        Text("Copy All (${fileAFlags.size}) to B (Optional)", color = UpdatedOrange, fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Paginated Virtualized Universal Flag List
+                    items(items = pagedA, key = { it.id }) { flag ->
+                        val isInB = (flag.code.isNotBlank() && fileBCodesSet.contains(flag.code)) ||
+                            (!flag.isUnknown && fileBNamesSet.contains(flag.name.lowercase(Locale.ROOT)))
+                        TransferUniversalFlagCard(
+                            flag = flag,
+                            side = TransferFileSide.FILE_A,
+                            isSelected = selectedFlagIds.contains(flag.id),
+                            isExpanded = expandedFlagIds.contains(flag.id),
+                            isAlreadyInPeer = isInB,
+                            selectedSubFlagIds = selectedSubFlagIdsByParent[flag.id] ?: emptySet(),
+                            onToggleSelect = { transferViewModel.toggleFlagSelection(flag.id) },
+                            onToggleExpand = { transferViewModel.toggleFlagExpanded(flag.id) },
+                            onEdit = { editingTarget = TransferFileSide.FILE_A to flag },
+                            onPrimaryTransfer = { transferViewModel.prepareTransferSingleFlagToB(flag) },
+                            onTogglePin = { transferViewModel.togglePinFlag(TransferFileSide.FILE_A, flag.id) },
+                            onToggleBookmark = { transferViewModel.toggleBookmarkFlag(TransferFileSide.FILE_A, flag.id) },
+                            onCopyAsJson = { transferViewModel.copyFlagAsJsonToClipboard(flag) },
+                            onDuplicateDraft = { transferViewModel.duplicateFlagAsDraft(TransferFileSide.FILE_A, flag) },
+                            onResetFlag = { transferViewModel.resetEditedFlag(TransferFileSide.FILE_A, flag.id) },
+                            onToggleSubFlagSelect = { subId -> transferViewModel.toggleSubFlagSelection(flag.id, subId) },
+                            onCopySingleSubFlag = { sub -> transferViewModel.prepareTransferSingleSubFlagToB(flag, sub) },
+                            onCopySelectedSubFlagsInParent = { transferViewModel.prepareTransferSelectedSubFlagsToB(flag, selectedSubFlagIdsByParent[flag.id]) },
+                            onCopyAllSubFlagsInParent = { transferViewModel.prepareTransferSelectedSubFlagsToB(flag, null) }
+                        )
+                    }
+
+                    if (pagedA.size < filteredA.size) {
+                        item(key = "load_more_a") {
+                            Button(
+                                onClick = { transferViewModel.loadMoreA() },
+                                colors = ButtonDefaults.buttonColors(containerColor = AmoledCard, contentColor = AccentGreen),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .border(1.dp, AccentGreen, RoundedCornerShape(10.dp))
+                                    .testTag("btn_load_more_a")
+                            ) {
+                                Text(
+                                    text = "Load More (${filteredA.size - pagedA.size} remaining of ${filteredA.size})",
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            TransferSubTab.FILE_B_BROWSER -> {
+                item(key = "file_b_controls") {
+                    Card(
+                        modifier = Modifier.fillMaxWidth().border(1.dp, AccentGreen.copy(alpha = 0.45f), RoundedCornerShape(12.dp)),
+                        colors = CardDefaults.cardColors(containerColor = AmoledCard),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("FILE B DESTINATION BROWSER (${fileBFlags.size} flags)", color = AccentGreen, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            OutlinedTextField(
+                                value = fileBSearchQuery,
+                                onValueChange = { transferViewModel.updateFileBSearchQuery(it) },
+                                placeholder = { Text("Search File B flags...", color = TextTertiary, fontSize = 12.sp) },
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = AccentGreen) },
+                                singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = AccentGreen, unfocusedBorderColor = AmoledBorder, focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary),
+                                modifier = Modifier.fillMaxWidth().testTag("search_file_b_input")
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                OutlinedButton(onClick = { transferViewModel.selectAllFileB() }, modifier = Modifier.heightIn(min = 42.dp)) {
+                                    Text("Select All", color = TextPrimary, fontSize = 11.sp)
+                                }
+                                OutlinedButton(onClick = { transferViewModel.deselectAllFileB() }, modifier = Modifier.heightIn(min = 42.dp)) {
+                                    Text("Deselect", color = TextSecondary, fontSize = 11.sp)
+                                }
+                                OutlinedButton(onClick = { transferViewModel.prepareTransferFromBToA() }, modifier = Modifier.heightIn(min = 42.dp)) {
+                                    Text("Copy Sel to A (${selectedFileBIds.size})", color = InfoBlue, fontSize = 11.sp)
+                                }
+                                OutlinedButton(onClick = { transferViewModel.deleteSelectedFromFileB() }, modifier = Modifier.heightIn(min = 42.dp)) {
+                                    Icon(Icons.Default.Delete, contentDescription = null, tint = DangerRed, modifier = Modifier.size(14.dp))
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text("Delete Sel", color = DangerRed, fontSize = 11.sp)
+                                }
+                                if (deletedFileBCount > 0) {
+                                    OutlinedButton(onClick = { transferViewModel.restoreLastDeletedFromFileB() }, modifier = Modifier.heightIn(min = 42.dp)) {
+                                        Icon(Icons.Default.Restore, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(14.dp))
+                                        Spacer(modifier = Modifier.width(3.dp))
+                                        Text("Restore Deleted ($deletedFileBCount)", color = AccentGreen, fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                            Button(
+                                onClick = { filenamePromptKind = TransferExportKind.FILE_B },
+                                colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("btn_export_final_file_b")
+                            ) {
+                                Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Export Destination File B (.json)", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+
+                if (fileBFlags.isEmpty()) {
+                    item(key = "empty_file_b") {
+                        ToolEmptyStateCard(
+                            icon = Icons.Default.FileOpen,
+                            title = "File B Destination Is Empty",
+                            subtitle = "Transfer individual flags from File A or import an existing destination JSON file to browse and manage entries.",
+                            actionLabel = "Import File B",
+                            onAction = { pickFileBLauncher.launch(arrayOf("application/json", "text/*", "*/*")) }
+                        )
+                    }
+                } else {
+                    items(items = pagedB, key = { it.id }) { flag ->
+                        val isInA = (flag.code.isNotBlank() && fileACodesSet.contains(flag.code)) ||
+                            (!flag.isUnknown && fileANamesSet.contains(flag.name.lowercase(Locale.ROOT)))
+                        TransferUniversalFlagCard(
+                            flag = flag,
+                            side = TransferFileSide.FILE_B,
+                            isSelected = selectedFileBIds.contains(flag.id),
+                            isExpanded = expandedFlagIds.contains(flag.id),
+                            isAlreadyInPeer = isInA,
+                            selectedSubFlagIds = emptySet(),
+                            onToggleSelect = { transferViewModel.toggleFileBSelection(flag.id) },
+                            onToggleExpand = { transferViewModel.toggleFlagExpanded(flag.id) },
+                            onEdit = { editingTarget = TransferFileSide.FILE_B to flag },
+                            onPrimaryTransfer = { transferViewModel.prepareTransferFromBToA(flag) },
+                            onDelete = { transferViewModel.deleteFlagFromFileB(flag.id) },
+                            onTogglePin = { transferViewModel.togglePinFlag(TransferFileSide.FILE_B, flag.id) },
+                            onToggleBookmark = { transferViewModel.toggleBookmarkFlag(TransferFileSide.FILE_B, flag.id) },
+                            onCopyAsJson = { transferViewModel.copyFlagAsJsonToClipboard(flag) },
+                            onDuplicateDraft = { transferViewModel.duplicateFlagAsDraft(TransferFileSide.FILE_B, flag) },
+                            onResetFlag = { transferViewModel.resetEditedFlag(TransferFileSide.FILE_B, flag.id) },
+                            onToggleSubFlagSelect = {},
+                            onCopySingleSubFlag = {},
+                            onCopySelectedSubFlagsInParent = {},
+                            onCopyAllSubFlagsInParent = {}
+                        )
+                    }
+
+                    if (pagedB.size < filteredB.size) {
+                        item(key = "load_more_b") {
+                            Button(
+                                onClick = { transferViewModel.loadMoreB() },
+                                colors = ButtonDefaults.buttonColors(containerColor = AmoledCard, contentColor = AccentGreen),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).border(1.dp, AccentGreen, RoundedCornerShape(10.dp))
+                            ) {
+                                Text("Load More File B (${filteredB.size - pagedB.size} remaining)", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+
+            TransferSubTab.COMPARE_CONFLICTS -> {
+                item(key = "compare_conflicts_section") {
+                    TransferCompareAndConflictsSection(
+                        report = comparisonReport,
+                        onExportConflictReport = { filenamePromptKind = TransferExportKind.CONFLICT_REPORT },
+                        onExportDiffReport = { filenamePromptKind = TransferExportKind.DIFF_REPORT },
+                        onPreviewReport = { previewExportKind = it }
+                    )
+                }
+            }
+
+            TransferSubTab.REPORTS_EXPORTS -> {
+                item(key = "reports_exports_section") {
+                    TransferReportsAndProductivitySection(
+                        history = transferHistory,
+                        presets = transferPresets,
+                        savedDrafts = savedDrafts,
+                        snapshots = snapshots,
+                        recentOperations = recentOperations,
+                        onTriggerExport = { filenamePromptKind = it },
+                        onPreviewExport = { previewExportKind = it },
+                        onShareReport = { transferViewModel.shareTransferReport() },
+                        onShareSelectedFlags = { transferViewModel.shareSelectedFlags() },
+                        onCopySelectedAsJson = { transferViewModel.copySelectedFlagsAsJsonToClipboard() },
+                        onSavePreset = { transferViewModel.saveCurrentAsPreset(it) },
+                        onApplyPreset = { transferViewModel.applyPreset(it) },
+                        onDeletePreset = { transferViewModel.deletePreset(it) },
+                        onRestoreDraft = { side, draft -> transferViewModel.restoreSavedDraftInto(side, draft) },
+                        onDeleteDraft = { transferViewModel.deleteSavedDraft(it) },
+                        onRestoreSnapshot = { transferViewModel.restoreSnapshot(it) },
+                        onClearHistory = { transferViewModel.clearTransferHistoryConfirmed() }
+                    )
+                }
+            }
+        }
+    }
+
+    // Individual Flag Detail & Editor Dialog
+    editingTarget?.let { (side, targetFlag) ->
+        val historyForFlag = changeHistory.filter { it.flagId == targetFlag.id || it.flagCode == targetFlag.code }
+        FlagEditDetailDialog(
+            flag = targetFlag,
+            side = side,
+            flagChangeHistory = historyForFlag,
+            onDismiss = { editingTarget = null },
+            onSaveChanges = { edited -> transferViewModel.saveEditedFlag(side, edited) },
+            onCopyEditedToB = { edited -> transferViewModel.prepareTransferSingleFlagToB(edited) },
+            onSaveAsDraft = { edited, title -> transferViewModel.saveFlagAsLocalDraft(edited, title) },
+            onResetToOriginal = { transferViewModel.resetEditedFlag(side, targetFlag.id) }
+        )
+    }
+
+    // Transfer Confirmation & Conflict Resolution Dialog
+    pendingTransfer?.let { req ->
+        TransferConfirmationAndConflictDialog(
+            request = req,
+            onActionChange = { incomingId, action -> transferViewModel.updateConflictActionForItem(incomingId, action) },
+            onApplyToAllConflicts = { action, saveDefault -> transferViewModel.applyActionToAllPendingConflicts(action, saveDefault) },
+            onConfirm = {
+                transferViewModel.confirmPendingTransfer()
+                if (req.toFileB) activeSubTab = TransferSubTab.FILE_B_BROWSER
+            },
+            onDismiss = { transferViewModel.dismissPendingTransfer() }
+        )
+    }
+
+    // Advanced Selection Dialog
+    if (showAdvancedSelection) {
+        AdvancedSelectionDialog(
+            categories = availableCategories,
+            savedGroups = selectionGroups,
+            onSelectNumberRange = { from, to -> transferViewModel.selectByNumberRange(from, to) },
+            onSelectCodeRange = { minC, maxC -> transferViewModel.selectByCodeRange(minC, maxC) },
+            onSelectByName = { q -> transferViewModel.selectByUniversalName(q) },
+            onSelectByCategory = { cat -> transferViewModel.selectByCategory(cat) },
+            onSelectBySubFlagCount = { minS, maxS -> transferViewModel.selectBySubFlagCount(minS, maxS) },
+            onSaveSelectionGroup = { name -> transferViewModel.saveSelectionGroup(name) },
+            onRestoreGroup = { g ->
+                transferViewModel.restoreSelectionGroup(g)
+                showAdvancedSelection = false
+            },
+            onDeleteGroup = { id -> transferViewModel.deleteSelectionGroup(id) },
+            onDismiss = { showAdvancedSelection = false }
+        )
+    }
+
+    // Bulk Edit & Find/Replace Dialog
+    if (showBulkEditDialog) {
+        BulkEditAndFindReplaceDialog(
+            selectedCount = selectedFlagIds.size,
+            onApply = { find, replace, names, codes, subs, cat ->
+                transferViewModel.applyBulkFindAndReplace(find, replace, names, codes, subs, cat)
+            },
+            onDismiss = { showBulkEditDialog = false }
+        )
+    }
+
+    // Ask-Filename Prompt before SAF Export
+    filenamePromptKind?.let { kind ->
+        val suggestedName = when (kind) {
+            TransferExportKind.FILE_B -> fileBMeta?.fileName?.let {
+                if (it.endsWith(".json")) it.removeSuffix(".json") + "_updated.json" else "${it}_updated.json"
+            } ?: kind.defaultFileName
+            TransferExportKind.FILE_A -> fileAMeta?.fileName?.let {
+                if (it.endsWith(".json")) it.removeSuffix(".json") + "_edited.json" else "${it}_edited.json"
+            } ?: kind.defaultFileName
+            else -> kind.defaultFileName
+        }
+        TransferFilenamePromptDialog(
+            title = kind.title,
+            initialFileName = suggestedName,
+            onConfirmFileName = { chosenName ->
+                filenamePromptKind = null
+                pendingSafExportKind = kind
+                exportSaveLauncher.launch(chosenName)
+            },
+            onDismiss = { filenamePromptKind = null }
+        )
+    }
+
+    // Quick Report / Export Preview Modal
+    previewExportKind?.let { kind ->
+        val content = remember(kind) { transferViewModel.buildExportContent(kind) }
+        QuickTextExportModal(
+            title = kind.title,
+            content = content,
+            onCopy = {
+                clipboard.setPrimaryClip(AnnotatedString(content))
+                Toast.makeText(context, "Copied ${kind.title}", Toast.LENGTH_SHORT).show()
+            },
+            onShare = {
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, content)
+                }
+                context.startActivity(Intent.createChooser(shareIntent, kind.title))
+            },
+            onSaveToDevice = {
+                previewExportKind = null
+                filenamePromptKind = kind
+            },
+            onDismiss = { previewExportKind = null }
+        )
+    }
+}
+
+private fun androidx.compose.ui.platform.ClipboardManager.setPrimaryClip(text: AnnotatedString) {
+    setText(text)
+}
+
+@Composable
+private fun FilterPill(
+    label: String,
+    selected: Boolean,
+    accent: Color = AccentGreen,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (selected) accent.copy(alpha = 0.18f) else AmoledCard)
+            .border(1.dp, if (selected) accent else AmoledBorder, RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+    ) {
+        Text(
+            text = label,
+            color = if (selected) accent else TextSecondary,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
