@@ -114,26 +114,48 @@ object MetaToolsSharedUtils {
         return duplicates
     }
 
-    private fun scanObjectDuplicates(reader: JsonReader, path: String, duplicates: MutableList<String>) {
+    private fun scanObjectDuplicates(reader: JsonReader, parentKey: String, duplicates: MutableList<String>) {
+        if (duplicates.size >= 200) {
+            reader.skipValue()
+            return
+        }
         when (reader.peek()) {
             JsonReader.Token.BEGIN_OBJECT -> {
                 reader.beginObject()
-                val seen = HashSet<String>()
+                val seen = HashSet<String>(16)
                 while (reader.hasNext()) {
                     val key = reader.nextName()
-                    if (!seen.add(key)) {
-                        duplicates.add("$path.$key")
+                    if (!seen.add(key) && duplicates.size < 200) {
+                        duplicates.add("$parentKey.$key")
                     }
-                    scanObjectDuplicates(reader, "$path.$key", duplicates)
+                    when (reader.peek()) {
+                        JsonReader.Token.BEGIN_OBJECT -> scanObjectDuplicates(reader, key, duplicates)
+                        JsonReader.Token.BEGIN_ARRAY -> {
+                            reader.beginArray()
+                            while (reader.hasNext()) {
+                                val t = reader.peek()
+                                if (t == JsonReader.Token.BEGIN_OBJECT || t == JsonReader.Token.BEGIN_ARRAY) {
+                                    scanObjectDuplicates(reader, key, duplicates)
+                                } else {
+                                    reader.skipValue()
+                                }
+                            }
+                            reader.endArray()
+                        }
+                        else -> reader.skipValue()
+                    }
                 }
                 reader.endObject()
             }
             JsonReader.Token.BEGIN_ARRAY -> {
                 reader.beginArray()
-                var idx = 0
                 while (reader.hasNext()) {
-                    scanObjectDuplicates(reader, "$path[$idx]", duplicates)
-                    idx++
+                    val t = reader.peek()
+                    if (t == JsonReader.Token.BEGIN_OBJECT || t == JsonReader.Token.BEGIN_ARRAY) {
+                        scanObjectDuplicates(reader, parentKey, duplicates)
+                    } else {
+                        reader.skipValue()
+                    }
                 }
                 reader.endArray()
             }
@@ -151,21 +173,19 @@ object MetaToolsSharedUtils {
             issues.add("JSON content is empty.")
             return issues
         }
-        var maxDepth = 0
         fun walk(reader: JsonReader, depth: Int) {
-            if (depth > maxDepth) maxDepth = depth
             if (depth > 64) {
-                issues.add("Excessive JSON nesting depth (> 64 levels).")
+                if (issues.size < 200) issues.add("Excessive JSON nesting depth (> 64 levels).")
                 reader.skipValue()
                 return
             }
             when (reader.peek()) {
                 JsonReader.Token.BEGIN_OBJECT -> {
                     reader.beginObject()
-                    val seen = HashSet<String>()
+                    val seen = HashSet<String>(16)
                     while (reader.hasNext()) {
                         val name = reader.nextName()
-                        if (!seen.add(name)) {
+                        if (!seen.add(name) && issues.size < 200) {
                             issues.add("Duplicate key '$name' at depth $depth")
                         }
                         walk(reader, depth + 1)

@@ -33,6 +33,7 @@ import com.example.ui.components.StickyBottomNavBar
 import com.example.ui.components.StickyTopHeader
 import com.example.ui.screens.FlagsScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.PerformanceDiagnosticsScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.ToolsScreen
@@ -67,6 +68,7 @@ fun MainScreen(viewModel: MetaToolsViewModel) {
 
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
     val showSettingsSheet by viewModel.showSettingsSheet.collectAsStateWithLifecycle()
+    val showDiagnosticsScreen by viewModel.showDiagnosticsScreen.collectAsStateWithLifecycle()
     val showSourceDialog by viewModel.showSourceDialog.collectAsStateWithLifecycle()
     val mappingSource by viewModel.mappingSource.collectAsStateWithLifecycle()
     val hasCustomMapping by viewModel.hasCustomMapping.collectAsStateWithLifecycle()
@@ -104,7 +106,9 @@ fun MainScreen(viewModel: MetaToolsViewModel) {
 
     // Handle back button navigation
     BackHandler {
-        if (showSettingsSheet) {
+        if (showDiagnosticsScreen) {
+            viewModel.closeDiagnostics()
+        } else if (showSettingsSheet) {
             viewModel.closeSettings()
         } else if (searchQuery.isNotEmpty()) {
             viewModel.clearSearch()
@@ -174,7 +178,12 @@ fun MainScreen(viewModel: MetaToolsViewModel) {
                 .padding(innerPadding)
                 .background(AmoledBackground)
         ) {
-            if (showSettingsSheet) {
+            if (showDiagnosticsScreen) {
+                PerformanceDiagnosticsScreen(
+                    viewModel = viewModel,
+                    onBack = { viewModel.closeDiagnostics() }
+                )
+            } else if (showSettingsSheet) {
                 SettingsScreen(
                     viewModel = viewModel,
                     onClose = { viewModel.closeSettings() }

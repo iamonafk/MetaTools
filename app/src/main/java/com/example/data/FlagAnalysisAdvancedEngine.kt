@@ -32,8 +32,11 @@ object FlagAnalysisAdvancedEngine {
      * #4 Automatic detailed backup type identification.
      */
     fun identifyBackupType(state: ParsedBackupState): String {
-        val root = state.rawRootJson
-        val hasQe = state.rawBackupJson.has("_qe_overrides_") || state.rawBackupJson.has("qe_overrides")
+        val hasQe = state.hasQeOverrides ||
+            state.preservedBackupExtraRawJson.containsKey("_qe_overrides_") ||
+            state.preservedBackupExtraRawJson.containsKey("qe_overrides") ||
+            state.rawBackupJson.has("_qe_overrides_") ||
+            state.rawBackupJson.has("qe_overrides")
         val qeSuffix = if (hasQe) " + QE Overrides" else ""
         return when (state.fileType) {
             BackupFileType.IBACKUP -> {
@@ -42,13 +45,15 @@ object FlagAnalysisAdvancedEngine {
                 "Instagram iBackup (Manifest v$ver$author$qeSuffix)"
             }
             BackupFileType.JSON -> {
-                val keys = state.rawBackupJson.keys()
-                var namedCount = 0
-                var codeCount = 0
-                while (keys.hasNext()) {
-                    val k = keys.next()
-                    if (k == "_qe_overrides_" || k == "qe_overrides") continue
-                    if (k.contains(':') && k.substringAfter(':').trim().isNotEmpty()) namedCount++ else codeCount++
+                val (namedCount, codeCount) = if (state.namedKeysCount > 0 || state.codeKeysCount > 0) {
+                    state.namedKeysCount to state.codeKeysCount
+                } else {
+                    var n = 0
+                    var c = 0
+                    for (f in state.flags) {
+                        if (f.rawKey.contains(':') && f.rawKey.substringAfter(':').trim().isNotEmpty()) n++ else c++
+                    }
+                    n to c
                 }
                 if (namedCount > codeCount) "Name-Based MetaConfig JSON$qeSuffix"
                 else "Code-Based MetaConfig JSON$qeSuffix"
@@ -211,49 +216,32 @@ object FlagAnalysisAdvancedEngine {
      */
     fun verifyBackupIntegrity(
         state: ParsedBackupState,
-        rawContent: String
+        rawContent: String = ""
     ): BackupIntegrityReport {
-        val dupRawKeys = MetaToolsSharedUtils.scanDuplicateJsonKeys(rawContent)
+        val dupRawKeys = if (state.duplicateRawKeys.isNotEmpty() || rawContent.isEmpty()) {
+            state.duplicateRawKeys
+        } else {
+            MetaToolsSharedUtils.scanDuplicateJsonKeys(rawContent)
+        }
         val dupSubEntries = ArrayList<String>()
         val conflictingStates = ArrayList<String>()
-        val unsupportedEntries = ArrayList<String>()
-
-        // Check unsupported non-array properties in backup JSON
-        val keys = state.rawBackupJson.keys()
-        while (keys.hasNext()) {
-            val k = keys.next()
-            if (k == "_qe_overrides_" || k == "qe_overrides") continue
-            val v = state.rawBackupJson.opt(k)
-            if (v !is JSONArray) {
-                unsupportedEntries.add("Key '$k' has non-array value type (${v?.javaClass?.simpleName ?: "null"})")
-            } else {
-                for (i in 0 until v.length()) {
-                    val item = v.opt(i)
-                    if (item !is String) {
-                        unsupportedEntries.add("Non-string subflag entry at $k[$i]")
-                    } else if (!item.contains(':')) {
-                        unsupportedEntries.add("Missing ':' delimiter in $k: '$item'")
-                    } else {
-                        val lower = item.lowercase(Locale.ROOT).trim()
-                        val hasBool = lower.endsWith("true") || lower.endsWith("false") ||
-                            lower.endsWith(": 1") || lower.endsWith(":1") ||
-                            lower.endsWith(": 0") || lower.endsWith(":0")
-                        if (!hasBool) {
-                            unsupportedEntries.add("Non-boolean value in $k -> '$item'")
-                        }
-                    }
-                }
-            }
-        }
+        val unsupportedEntries = ArrayList<String>(state.unsupportedRawEntries)
 
         // Check duplicate subflag codes & conflicting states inside same universal flag
+        var unknownUni = 0
+        var unknownSub = 0
+        val seenSubState = HashMap<String, Boolean>(16)
         for (u in state.flags) {
-            val seenSubState = HashMap<String, Boolean>()
+            if (u.isUnknown) unknownUni++
+            seenSubState.clear()
             for (s in u.subFlags) {
+                if (s.isUnknown) unknownSub++
                 val prev = seenSubState[s.subCode]
                 if (prev != null) {
-                    dupSubEntries.add("${u.name} (${u.code}) has duplicate subflag code ${s.subCode}")
-                    if (prev != s.isEnabled) {
+                    if (dupSubEntries.size < 200) {
+                        dupSubEntries.add("${u.name} (${u.code}) has duplicate subflag code ${s.subCode}")
+                    }
+                    if (prev != s.isEnabled && conflictingStates.size < 200) {
                         conflictingStates.add(
                             "Conflicting duplicate subflag ${u.name} -> ${s.name} (${s.subCode}): $prev vs ${s.isEnabled}"
                         )
@@ -264,8 +252,6 @@ object FlagAnalysisAdvancedEngine {
             }
         }
 
-        val unknownUni = state.flags.count { it.isUnknown }
-        val unknownSub = state.flags.sumOf { f -> f.subFlags.count { it.isUnknown } }
         val manifestErrors = FlagAnalysisEngine.validateBackup(state)
 
         val totalCheckBase = maxOf(1, state.totalSubFlags).toFloat()
@@ -274,9 +260,13 @@ object FlagAnalysisAdvancedEngine {
         val score = (100f - (penalty / totalCheckBase * 50f).coerceAtMost(90f) - manifestErrors.size * 15f)
             .toInt().coerceIn(0, 100)
 
+        val checksum = state.fileChecksumSha256.ifEmpty {
+            if (rawContent.isNotEmpty()) MetaToolsSharedUtils.sha256(rawContent) else ""
+        }
+
         return BackupIntegrityReport(
             detectedSchema = identifyBackupType(state),
-            fileChecksum = MetaToolsSharedUtils.sha256(rawContent),
+            fileChecksum = checksum,
             integrityScore = score,
             duplicateRawKeys = dupRawKeys,
             duplicateSubFlagEntries = dupSubEntries,
@@ -410,20 +400,12 @@ object FlagAnalysisAdvancedEngine {
      * #5, #6, #34, #35, #36, #37, #39 Specialized Analysis Reports & Filtered Backups.
      */
     fun generateEnabledOnlyBackupJson(state: ParsedBackupState): String {
-        val backupJson = JSONObject()
-        for (u in state.flags) {
+        val enabledFlags = state.flags.mapNotNull { u ->
             val enabledSubs = u.subFlags.filter { it.isEnabled }
-            if (enabledSubs.isNotEmpty()) {
-                val arr = JSONArray()
-                enabledSubs.forEach { arr.put(FlagAnalysisEngine.formatSubFlagEntry(it.rawEntryString, true)) }
-                backupJson.put(u.rawKey, arr)
-            }
+            if (enabledSubs.isEmpty()) null else u.copy(subFlags = enabledSubs)
         }
-        return if (state.fileType == BackupFileType.IBACKUP) {
-            JSONObject(state.rawRootJson.toString()).apply { put("backup", backupJson) }.toString(2)
-        } else {
-            backupJson.toString(2)
-        }
+        val filteredState = state.copy(flags = enabledFlags)
+        return FlagAnalysisEngine.generateExportContent(filteredState).getOrElse { "{}" }
     }
 
     fun generateDisabledOnlyReport(state: ParsedBackupState, asJson: Boolean): String {
@@ -725,20 +707,24 @@ object FlagAnalysisAdvancedEngine {
         history: List<FlagChangeHistoryEntry>
     ) {
         try {
+            val target = File(context.filesDir, SESSION_FILE_NAME)
+            val exported = FlagAnalysisEngine.generateExportContent(state).getOrNull() ?: "{}"
             val root = JSONObject().apply {
                 put("fileName", state.fileName)
-                put("exportedContent", FlagAnalysisEngine.generateExportContent(state).getOrNull() ?: "{}")
+                put("exportedContent", exported)
                 put("savedAt", System.currentTimeMillis())
                 put("overrides", JSONObject().apply {
                     state.flags.forEach { u ->
-                        u.subFlags.filter { it.isModified }.forEach { s ->
-                            put("${u.code}::${s.subCode}", s.isEnabled)
+                        u.subFlags.forEach { s ->
+                            if (s.isModified) put("${u.code}::${s.subCode}", s.isEnabled)
                         }
                     }
                 })
                 put("history", JSONArray(generateChangeHistoryReport(history, asJson = true)))
             }
-            File(context.filesDir, SESSION_FILE_NAME).writeText(root.toString())
+            StreamingJsonIo.writeFileAtomic(target) { writer ->
+                writer.write(root.toString())
+            }
         } catch (_: Exception) {
         }
     }

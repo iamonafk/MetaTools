@@ -196,3 +196,108 @@ fun CategoryCard(
         }
     }
 }
+
+@Composable
+fun CategoryHeaderCard(
+    category: FlagCategory,
+    isExpanded: Boolean,
+    isLoadingFlags: Boolean,
+    isEmptyAfterLoad: Boolean,
+    onToggleCategory: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val rotationState by animateFloatAsState(
+        targetValue = if (isExpanded) 180f else 0f,
+        label = "chevron_rotation_header"
+    )
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(AmoledCard)
+            .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp))
+            .testTag("category_card_${category.id}")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggleCategory)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = category.name,
+                color = TextPrimary,
+                fontSize = 15.sp,
+                fontWeight = if (category.isAllFlagsSpecial) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .testTag("category_title_${category.id}")
+            )
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.End
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(AmoledBackground)
+                        .border(1.dp, AmoledBorder, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "${category.flagCount}",
+                        color = AccentGreen,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.3.sp,
+                        modifier = Modifier.testTag("category_count_${category.id}")
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(10.dp))
+
+                Icon(
+                    imageVector = Icons.Default.KeyboardArrowDown,
+                    contentDescription = if (isExpanded) "Collapse category" else "Expand category",
+                    tint = TextSecondary,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .rotate(rotationState)
+                )
+            }
+        }
+
+        if (isExpanded && (isLoadingFlags || isEmptyAfterLoad)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isLoadingFlags) {
+                    CircularProgressIndicator(
+                        color = AccentGreen,
+                        modifier = Modifier.size(24.dp),
+                        strokeWidth = 2.5.dp
+                    )
+                } else {
+                    Text(
+                        text = "No flags available in this category",
+                        color = TextTertiary,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+        }
+    }
+}
+

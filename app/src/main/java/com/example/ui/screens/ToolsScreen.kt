@@ -76,6 +76,7 @@ import com.example.ui.components.MultiCategoryFilterDialog
 import com.example.ui.components.MultiFileCompareSetupSection
 import com.example.ui.components.PasteMappingJsonDialog
 import com.example.ui.components.SessionDiffSetupSection
+import com.example.ui.components.OperationProgressBanner
 import com.example.ui.theme.AccentGreen
 import com.example.ui.theme.AccentGreenContainer
 import com.example.ui.theme.AmoledBackground
@@ -85,18 +86,10 @@ import com.example.ui.theme.AmoledCardHover
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
+import com.example.viewmodel.ActiveToolTab
 import com.example.viewmodel.AppTab
 import com.example.viewmodel.MetaToolsViewModel
 import kotlinx.coroutines.launch
-
-enum class ActiveToolTab {
-    MAPPING_COMPARE,
-    CODE_TO_NAME_CONVERTER,
-    FLAG_INFORMATION,
-    FLAG_ANALYSIS,
-    IBACKUP_CONVERTER,
-    FLAG_TRANSFER_MANAGER
-}
 
 @Composable
 fun ToolsScreen(
@@ -105,12 +98,13 @@ fun ToolsScreen(
     onPickNewFile: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var activeToolTab by remember { mutableStateOf(ActiveToolTab.MAPPING_COMPARE) }
+    val activeToolTab by viewModel.activeToolTab.collectAsStateWithLifecycle()
+    val operationProgress by viewModel.operationProgress.collectAsStateWithLifecycle()
 
     if (activeToolTab == ActiveToolTab.CODE_TO_NAME_CONVERTER) {
         JsonCodeToNameConverterScreen(
             viewModel = viewModel,
-            onBack = { activeToolTab = ActiveToolTab.MAPPING_COMPARE },
+            onBack = { viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARE) },
             modifier = modifier
         )
         return
@@ -118,7 +112,7 @@ fun ToolsScreen(
 
     if (activeToolTab == ActiveToolTab.FLAG_INFORMATION) {
         FlagInformationScreen(
-            onBack = { activeToolTab = ActiveToolTab.MAPPING_COMPARE },
+            onBack = { viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARE) },
             modifier = modifier
         )
         return
@@ -126,7 +120,7 @@ fun ToolsScreen(
 
     if (activeToolTab == ActiveToolTab.IBACKUP_CONVERTER) {
         IBackupConverterScreen(
-            onBack = { activeToolTab = ActiveToolTab.MAPPING_COMPARE },
+            onBack = { viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARE) },
             modifier = modifier
         )
         return
@@ -135,7 +129,7 @@ fun ToolsScreen(
     if (activeToolTab == ActiveToolTab.FLAG_ANALYSIS) {
         FlagAnalysisScreen(
             viewModel = viewModel,
-            onBack = { activeToolTab = ActiveToolTab.MAPPING_COMPARE },
+            onBack = { viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARE) },
             modifier = modifier
         )
         return
@@ -144,7 +138,7 @@ fun ToolsScreen(
     if (activeToolTab == ActiveToolTab.FLAG_TRANSFER_MANAGER) {
         FlagTransferManagerScreen(
             metaToolsViewModel = viewModel,
-            onBack = { activeToolTab = ActiveToolTab.MAPPING_COMPARE },
+            onBack = { viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARE) },
             modifier = modifier
         )
         return
@@ -337,7 +331,7 @@ fun ToolsScreen(
                 icon = Icons.Default.CompareArrows,
                 isSelected = activeToolTab == ActiveToolTab.MAPPING_COMPARE,
                 onClick = {
-                    activeToolTab = ActiveToolTab.MAPPING_COMPARE
+                    viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARE)
                     coroutineScope.launch { shortcutScrollState.animateScrollTo(0) }
                 },
                 testTag = "tab_mapping_compare"
@@ -346,42 +340,53 @@ fun ToolsScreen(
                 title = "Code → Name",
                 icon = Icons.Default.AutoFixHigh,
                 isSelected = activeToolTab == ActiveToolTab.CODE_TO_NAME_CONVERTER,
-                onClick = { activeToolTab = ActiveToolTab.CODE_TO_NAME_CONVERTER },
+                onClick = { viewModel.selectToolTab(ActiveToolTab.CODE_TO_NAME_CONVERTER) },
                 testTag = "tab_code_to_name"
             )
             ToolSwitcherTab(
                 title = "Flag Info",
                 icon = Icons.Default.Info,
                 isSelected = activeToolTab == ActiveToolTab.FLAG_INFORMATION,
-                onClick = { activeToolTab = ActiveToolTab.FLAG_INFORMATION },
+                onClick = { viewModel.selectToolTab(ActiveToolTab.FLAG_INFORMATION) },
                 testTag = "tab_flag_information"
             )
             ToolSwitcherTab(
                 title = "Analysis",
                 icon = Icons.Default.Search,
                 isSelected = activeToolTab == ActiveToolTab.FLAG_ANALYSIS,
-                onClick = { activeToolTab = ActiveToolTab.FLAG_ANALYSIS },
+                onClick = { viewModel.selectToolTab(ActiveToolTab.FLAG_ANALYSIS) },
                 testTag = "tab_flag_analysis"
             )
             ToolSwitcherTab(
                 title = "Converter",
                 icon = Icons.Default.SwapVert,
                 isSelected = activeToolTab == ActiveToolTab.IBACKUP_CONVERTER,
-                onClick = { activeToolTab = ActiveToolTab.IBACKUP_CONVERTER },
+                onClick = { viewModel.selectToolTab(ActiveToolTab.IBACKUP_CONVERTER) },
                 testTag = "tab_ibackup_converter"
             )
             ToolSwitcherTab(
                 title = "Transfer",
                 icon = Icons.Default.DriveFileMove,
                 isSelected = activeToolTab == ActiveToolTab.FLAG_TRANSFER_MANAGER,
-                onClick = { activeToolTab = ActiveToolTab.FLAG_TRANSFER_MANAGER },
+                onClick = { viewModel.selectToolTab(ActiveToolTab.FLAG_TRANSFER_MANAGER) },
                 testTag = "tab_flag_transfer"
             )
         }
 
+        operationProgress?.let { prog ->
+            if (prog.isActive || prog.errorMessage != null) {
+                OperationProgressBanner(
+                    state = prog,
+                    onCancel = { viewModel.cancelActiveOperation() },
+                    onDismiss = { viewModel.dismissOperationProgress() },
+                    testTag = "tools_operation_progress"
+                )
+            }
+        }
+
         // Quick Launch Card for JSON Code to Name Converter (New)
         Card(
-            onClick = { activeToolTab = ActiveToolTab.CODE_TO_NAME_CONVERTER },
+            onClick = { viewModel.selectToolTab(ActiveToolTab.CODE_TO_NAME_CONVERTER) },
             modifier = Modifier
                 .fillMaxWidth()
                 .border(1.dp, AccentGreen.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
@@ -438,7 +443,7 @@ fun ToolsScreen(
 
         // Quick Launch Card for Flag Information (New)
         Card(
-            onClick = { activeToolTab = ActiveToolTab.FLAG_INFORMATION },
+            onClick = { viewModel.selectToolTab(ActiveToolTab.FLAG_INFORMATION) },
             modifier = Modifier
                 .fillMaxWidth()
                 .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp))
@@ -495,7 +500,7 @@ fun ToolsScreen(
 
         // Quick Launch Card for Flag Analysis
         Card(
-            onClick = { activeToolTab = ActiveToolTab.FLAG_ANALYSIS },
+            onClick = { viewModel.selectToolTab(ActiveToolTab.FLAG_ANALYSIS) },
             modifier = Modifier
                 .fillMaxWidth()
                 .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp))
@@ -552,7 +557,7 @@ fun ToolsScreen(
 
         // Quick Launch Card for iBackup Converter
         Card(
-            onClick = { activeToolTab = ActiveToolTab.IBACKUP_CONVERTER },
+            onClick = { viewModel.selectToolTab(ActiveToolTab.IBACKUP_CONVERTER) },
             modifier = Modifier
                 .fillMaxWidth()
                 .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp))
@@ -609,7 +614,7 @@ fun ToolsScreen(
 
         // Quick Launch Card for Flag Transfer Manager
         Card(
-            onClick = { activeToolTab = ActiveToolTab.FLAG_TRANSFER_MANAGER },
+            onClick = { viewModel.selectToolTab(ActiveToolTab.FLAG_TRANSFER_MANAGER) },
             modifier = Modifier
                 .fillMaxWidth()
                 .border(1.dp, AccentGreen.copy(alpha = 0.5f), RoundedCornerShape(12.dp))

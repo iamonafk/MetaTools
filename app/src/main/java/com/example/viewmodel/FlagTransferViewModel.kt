@@ -11,10 +11,16 @@ import com.example.data.BatchControlSignal
 import com.example.data.FlagTransferEngine
 import com.example.data.FlagTransferParserEngine
 import com.example.data.FlagTransferStorage
+import com.example.data.MappingIndex
+import com.example.data.MappingIndexService
 import com.example.data.MetaConfigRepository
 import com.example.data.MetaToolsSharedUtils
 import com.example.data.RecentOperationEntry
+import com.example.data.StreamingJsonIo
 import com.example.data.TransferSearchIndex
+import com.example.data.perf.OperationProgressState
+import com.example.data.perf.PerformanceDiagnosticsManager
+import com.example.data.perf.ProcessingStage
 import com.example.model.ConflictResolutionAction
 import com.example.model.PendingTransferRequest
 import com.example.model.SavedFlagDraft
@@ -36,8 +42,11 @@ import com.example.model.TransferSortOption
 import com.example.model.TransferSubFlag
 import com.example.model.TransferUniversalFlag
 import com.example.model.UniversalFlag
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -194,6 +203,17 @@ class FlagTransferViewModel(application: Application) : AndroidViewModel(applica
     private val _interruptedBatchIds = MutableStateFlow<List<String>>(emptyList())
     val interruptedBatchIds: StateFlow<List<String>> = _interruptedBatchIds.asStateFlow()
 
+    private val _operationProgress = MutableStateFlow<OperationProgressState?>(null)
+    val operationProgress: StateFlow<OperationProgressState?> = _operationProgress.asStateFlow()
+
+    private var importJobA: Job? = null
+    private var importJobB: Job? = null
+    private var transferJob: Job? = null
+    private var exportJob: Job? = null
+    private var compareJob: Job? = null
+    private var statsJob: Job? = null
+    private var activeMappingIndex: MappingIndex? = null
+
     private var copiedTotalCount = 0
     private var skippedTotalCount = 0
     private var errorTotalCount = 0
@@ -217,14 +237,16 @@ class FlagTransferViewModel(application: Application) : AndroidViewModel(applica
         _interruptedBatchIds.value = FlagTransferStorage.loadPendingBatchIds(app)
 
         viewModelScope.launch {
-            _mappingFlags.value = repository.getAllFlags()
+            val idx = MappingIndexService.getOrLoadActiveIndex(app)
+            activeMappingIndex = idx
+            _mappingFlags.value = idx.flags
         }
 
-        // Debounced indexed query pipeline for File A
+        // Debounced indexed query pipeline for File A (250ms debounce for large datasets)
         viewModelScope.launch {
             combine(
                 _searchIndexA,
-                _searchQuery.debounce(150),
+                _searchQuery.debounce(250),
                 _filterType,
                 _categoryFilter,
                 _sortOption
@@ -258,7 +280,7 @@ class FlagTransferViewModel(application: Application) : AndroidViewModel(applica
         viewModelScope.launch {
             combine(
                 _searchIndexB,
-                _fileBSearchQuery.debounce(150),
+                _fileBSearchQuery.debounce(250),
                 _selectedFileBIds,
                 _sortOption
             ) { index, query, selB, sort ->
@@ -294,37 +316,109 @@ class FlagTransferViewModel(application: Application) : AndroidViewModel(applica
 
     fun refreshMappingDatabase() {
         viewModelScope.launch {
-            val freshRepo = MetaConfigRepository(getApplication())
-            _mappingFlags.value = freshRepo.getAllFlags()
+            val idx = MappingIndexService.getOrLoadActiveIndex(getApplication())
+            activeMappingIndex = idx
+            _mappingFlags.value = idx.flags
+        }
+    }
+
+    fun cancelActiveOperation() {
+        importJobA?.cancel(CancellationException("User cancelled"))
+        importJobB?.cancel(CancellationException("User cancelled"))
+        exportJob?.cancel(CancellationException("User cancelled"))
+        cancelBatchTransfer()
+        _operationProgress.value?.jobId?.let { PerformanceDiagnosticsManager.cancelJob(it) }
+        _operationProgress.value = OperationProgressState(
+            isActive = false,
+            stage = ProcessingStage.CANCELLED,
+            toolId = "flag_transfer",
+            detail = "Operation cancelled",
+            isCancelled = true
+        )
+    }
+
+    fun dismissOperationProgress() {
+        if (_operationProgress.value?.isActive != true) {
+            _operationProgress.value = null
         }
     }
 
     // --- File Import / Refresh / Swap / Snapshots / Recovery ---
 
     fun importFileFromUri(side: TransferFileSide, uri: Uri, fallbackName: String) {
-        viewModelScope.launch {
+        val prevJob = if (side == TransferFileSide.FILE_A) importJobA else importJobB
+        prevJob?.cancel(CancellationException("Superseded by new import"))
+
+        val jobId = PerformanceDiagnosticsManager.startJob(
+            toolId = "flag_transfer",
+            title = "Import ${side.label}: $fallbackName",
+            stage = ProcessingStage.READING_FILE
+        )
+        val launched = viewModelScope.launch {
             _isLoadingFile.value = true
+            _operationProgress.value = OperationProgressState(
+                isActive = true,
+                stage = ProcessingStage.READING_FILE,
+                toolId = "flag_transfer",
+                detail = "Reading ${side.label}: $fallbackName",
+                jobId = jobId
+            )
             try {
                 val app = getApplication<Application>()
                 val details = withContext(Dispatchers.IO) {
                     FlagTransferStorage.queryUriDetails(app, uri, fallbackName)
                 }
-                val mapping = _mappingFlags.value.ifEmpty { repository.getAllFlags() }
+                val idx = activeMappingIndex ?: MappingIndexService.getOrLoadActiveIndex(app).also {
+                    activeMappingIndex = it
+                    _mappingFlags.value = it.flags
+                }
+                PerformanceDiagnosticsManager.updateJobStage(jobId, ProcessingStage.PARSING_JSON)
+                _operationProgress.value = _operationProgress.value?.copy(
+                    stage = ProcessingStage.PARSING_JSON,
+                    detail = "Streaming JSON & resolving names (${details.displayName})"
+                )
                 val parsed = withContext(Dispatchers.IO) {
+                    ensureActive()
                     app.contentResolver.openInputStream(uri)?.use { stream ->
                         FlagTransferParserEngine.parseStream(
                             inputStream = stream,
                             fileName = details.displayName,
-                            mappingFlags = mapping,
+                            mappingFlags = idx.flags,
                             knownByteSize = details.sizeBytes,
                             uriString = uri.toString(),
-                            lastModifiedMillis = details.lastModifiedMillis
+                            lastModifiedMillis = details.lastModifiedMillis,
+                            mappingIndex = idx
                         )
                     } ?: Result.failure(IllegalStateException("Could not open selected file stream."))
                 }
                 if (parsed.isSuccess) {
                     val data = parsed.getOrThrow()
+                    PerformanceDiagnosticsManager.updateJobStage(
+                        jobId,
+                        ProcessingStage.BUILDING_INDEX,
+                        processed = data.flags.size,
+                        total = data.flags.size
+                    )
+                    _operationProgress.value = _operationProgress.value?.copy(
+                        stage = ProcessingStage.BUILDING_INDEX,
+                        detail = "Indexing ${data.flags.size} flags..."
+                    )
                     applyLoadedFile(side, data.metadata, data.flags, createSnapshot = true)
+                    PerformanceDiagnosticsManager.recordFileMetrics(
+                        byteSize = data.metadata.fileSizeBytes,
+                        universalCount = data.flags.size,
+                        subFlagCount = data.metadata.totalSubFlags
+                    )
+                    PerformanceDiagnosticsManager.finishJob(jobId, success = true)
+                    _operationProgress.value = OperationProgressState(
+                        isActive = false,
+                        stage = ProcessingStage.COMPLETED,
+                        toolId = "flag_transfer",
+                        detail = "Loaded ${details.displayName}: ${data.flags.size} flags",
+                        progress = 1f,
+                        processedCount = data.flags.size,
+                        totalCount = data.flags.size
+                    )
                     recordOp("Imported ${side.label}", "${details.displayName} (${data.flags.size} flags)", true)
                     _events.emit(
                         TransferUiEvent.Toast(
@@ -335,17 +429,45 @@ class FlagTransferViewModel(application: Application) : AndroidViewModel(applica
                     errorTotalCount++
                     recomputeDashboardStats()
                     val msg = parsed.exceptionOrNull()?.message ?: "Invalid mapping JSON"
+                    PerformanceDiagnosticsManager.finishJob(jobId, success = false)
+                    _operationProgress.value = OperationProgressState(
+                        isActive = false,
+                        stage = ProcessingStage.FAILED,
+                        toolId = "flag_transfer",
+                        detail = "Import failed",
+                        errorMessage = msg
+                    )
                     recordOp("Import ${side.label} failed", msg, false)
                     _events.emit(TransferUiEvent.Toast("Import failed: $msg"))
                 }
+            } catch (ce: CancellationException) {
+                PerformanceDiagnosticsManager.finishJob(jobId, success = false, cancelled = true)
+                _operationProgress.value = OperationProgressState(
+                    isActive = false,
+                    stage = ProcessingStage.CANCELLED,
+                    toolId = "flag_transfer",
+                    detail = "Import cancelled",
+                    isCancelled = true
+                )
             } catch (e: Exception) {
                 errorTotalCount++
                 recomputeDashboardStats()
+                PerformanceDiagnosticsManager.recordFailure("flag_transfer", ProcessingStage.PARSING_JSON, e)
+                PerformanceDiagnosticsManager.finishJob(jobId, success = false)
+                _operationProgress.value = OperationProgressState(
+                    isActive = false,
+                    stage = ProcessingStage.FAILED,
+                    toolId = "flag_transfer",
+                    detail = "Error reading file",
+                    errorMessage = e.message
+                )
                 _events.emit(TransferUiEvent.Toast("Error reading file: ${e.message}"))
             } finally {
                 _isLoadingFile.value = false
             }
         }
+        PerformanceDiagnosticsManager.attachJobHandle(jobId, launched)
+        if (side == TransferFileSide.FILE_A) importJobA = launched else importJobB = launched
     }
 
     fun initializeEmptyFileB(fileName: String = "destination_mapping.json") {
@@ -1066,181 +1188,240 @@ class FlagTransferViewModel(application: Application) : AndroidViewModel(applica
     }
 
     private fun executePendingTransferBatched(req: PendingTransferRequest) {
-        viewModelScope.launch {
-            // Save undo snapshot before mutating
-            undoStack.addFirst(
-                SessionUndoSnapshot(
-                    fileAFlags = _fileAFlags.value,
-                    fileAMeta = _fileAMetadata.value,
-                    fileBFlags = _fileBFlags.value,
-                    fileBMeta = _fileBMetadata.value,
-                    copiedCount = copiedTotalCount,
-                    skippedCount = skippedTotalCount
+        transferJob?.cancel(CancellationException("Replaced by newer transfer"))
+        val jobId = PerformanceDiagnosticsManager.startJob(
+            toolId = "flag_transfer",
+            title = "Flag Transfer (${req.nonConflictingFlags.size + req.conflicts.size})",
+            stage = ProcessingStage.ANALYZING_ENTRIES,
+            onCancel = { cancelBatchTransfer() }
+        )
+        transferJob = viewModelScope.launch {
+            try {
+                // Save undo snapshot before mutating
+                undoStack.addFirst(
+                    SessionUndoSnapshot(
+                        fileAFlags = _fileAFlags.value,
+                        fileAMeta = _fileAMetadata.value,
+                        fileBFlags = _fileBFlags.value,
+                        fileBMeta = _fileBMetadata.value,
+                        copiedCount = copiedTotalCount,
+                        skippedCount = skippedTotalCount
+                    )
                 )
-            )
-            if (undoStack.size > 15) undoStack.removeLast()
-            _canUndoLastTransfer.value = undoStack.isNotEmpty()
+                if (undoStack.size > 15) undoStack.removeLast()
+                _canUndoLastTransfer.value = undoStack.isNotEmpty()
 
-            // Ensure destination metadata exists
-            if (req.toFileB && _fileBMetadata.value == null) {
-                _fileBMetadata.value = TransferFileMetadata(
-                    fileName = "destination_${_fileAMetadata.value?.fileName ?: "mapping.json"}",
-                    format = _fileAMetadata.value?.format ?: TransferFileFormat.MAPPING_ARRAY,
-                    validationSummary = "Created from File A transfers"
-                )
-            } else if (!req.toFileB && _fileAMetadata.value == null) {
-                _fileAMetadata.value = TransferFileMetadata(
-                    fileName = "source_${_fileBMetadata.value?.fileName ?: "mapping.json"}",
-                    format = _fileBMetadata.value?.format ?: TransferFileFormat.MAPPING_ARRAY,
-                    validationSummary = "Created from File B transfers"
-                )
-            }
-
-            val totalWork = req.nonConflictingFlags.size + req.conflicts.size
-            if (totalWork == 0) return@launch
-
-            batchControl.reset()
-            val batchSize = 50
-            val pendingIdList = (req.nonConflictingFlags.map { it.id } + req.conflicts.map { it.incomingFlag.id }).toMutableList()
-            FlagTransferStorage.savePendingBatchIds(getApplication(), pendingIdList)
-
-            _batchProgress.value = TransferBatchProgress(
-                isRunning = totalWork > 30,
-                isPaused = false,
-                processedCount = 0,
-                totalCount = totalWork,
-                currentFlagLabel = "Preparing transfer..."
-            )
-
-            var workingDest = if (req.toFileB) _fileBFlags.value else _fileAFlags.value
-            var sessionCopied = 0
-            var sessionSkipped = 0
-            var sessionErrors = 0
-            val transferredIds = HashSet<String>()
-            val allSummaries = ArrayList<String>()
-            val failedList = ArrayList<TransferUniversalFlag>()
-
-            // Process non-conflicting in batches
-            val nonConfBatches = req.nonConflictingFlags.chunked(batchSize)
-            var processedSoFar = 0
-
-            for (chunk in nonConfBatches) {
-                batchControl.awaitIfPaused()
-                if (batchControl.isCancelled.value) {
-                    val remainingNonConf = req.nonConflictingFlags.drop(processedSoFar)
-                    failedList.addAll(remainingNonConf)
-                    failedList.addAll(req.conflicts.map { it.incomingFlag })
-                    break
+                // Ensure destination metadata exists
+                if (req.toFileB && _fileBMetadata.value == null) {
+                    _fileBMetadata.value = TransferFileMetadata(
+                        fileName = "destination_${_fileAMetadata.value?.fileName ?: "mapping.json"}",
+                        format = _fileAMetadata.value?.format ?: TransferFileFormat.MAPPING_ARRAY,
+                        validationSummary = "Created from File A transfers"
+                    )
+                } else if (!req.toFileB && _fileAMetadata.value == null) {
+                    _fileAMetadata.value = TransferFileMetadata(
+                        fileName = "source_${_fileBMetadata.value?.fileName ?: "mapping.json"}",
+                        format = _fileBMetadata.value?.format ?: TransferFileFormat.MAPPING_ARRAY,
+                        validationSummary = "Created from File B transfers"
+                    )
                 }
-                val chunkRes = withContext(Dispatchers.Default) {
-                    FlagTransferEngine.executeTransfer(workingDest, chunk, emptyList())
+
+                val totalWork = req.nonConflictingFlags.size + req.conflicts.size
+                if (totalWork == 0) {
+                    PerformanceDiagnosticsManager.finishJob(jobId, success = true)
+                    return@launch
                 }
-                workingDest = chunkRes.updatedDestination
-                sessionCopied += chunkRes.copiedCount
-                transferredIds.addAll(chunkRes.transferredFlagIds)
-                allSummaries.addAll(chunkRes.summaryLines)
-                processedSoFar += chunk.size
-                pendingIdList.removeAll(chunk.map { it.id }.toSet())
-                FlagTransferStorage.savePendingBatchIds(getApplication(), pendingIdList)
 
-                _batchProgress.value = _batchProgress.value.copy(
-                    processedCount = processedSoFar,
-                    currentFlagLabel = chunk.lastOrNull()?.name.orEmpty()
+                batchControl.reset()
+                val batchSize = 500
+                val allPendingIds = (req.nonConflictingFlags.map { it.id } + req.conflicts.map { it.incomingFlag.id })
+                withContext(Dispatchers.IO) {
+                    FlagTransferStorage.savePendingBatchIds(getApplication(), allPendingIds)
+                }
+
+                _batchProgress.value = TransferBatchProgress(
+                    isRunning = totalWork > 30,
+                    isPaused = false,
+                    processedCount = 0,
+                    totalCount = totalWork,
+                    currentFlagLabel = "Preparing transfer..."
                 )
-            }
+                _operationProgress.value = OperationProgressState(
+                    isActive = true,
+                    stage = ProcessingStage.GENERATING_OUTPUT,
+                    toolId = "flag_transfer",
+                    detail = "Transferring $totalWork entries...",
+                    progress = 0f,
+                    processedCount = 0,
+                    totalCount = totalWork,
+                    jobId = jobId
+                )
 
-            // Process conflicts in batches if not cancelled
-            if (!batchControl.isCancelled.value) {
-                var confProcessed = 0
-                for (chunk in req.conflicts.chunked(batchSize)) {
+                var workingDest = if (req.toFileB) _fileBFlags.value else _fileAFlags.value
+                var sessionCopied = 0
+                var sessionSkipped = 0
+                val sessionErrors = 0
+                val transferredIds = HashSet<String>(totalWork)
+                val allSummaries = ArrayList<String>(40)
+                val failedList = ArrayList<TransferUniversalFlag>()
+                val transferStartNs = System.nanoTime()
+
+                var processedSoFar = 0
+                for (chunk in req.nonConflictingFlags.chunked(batchSize)) {
                     batchControl.awaitIfPaused()
                     if (batchControl.isCancelled.value) {
-                        failedList.addAll(req.conflicts.drop(confProcessed).map { it.incomingFlag })
+                        failedList.addAll(req.nonConflictingFlags.drop(processedSoFar))
+                        failedList.addAll(req.conflicts.map { it.incomingFlag })
                         break
                     }
                     val chunkRes = withContext(Dispatchers.Default) {
-                        FlagTransferEngine.executeTransfer(workingDest, emptyList(), chunk)
+                        FlagTransferEngine.executeTransfer(workingDest, chunk, emptyList(), renumberAtEnd = false)
                     }
                     workingDest = chunkRes.updatedDestination
                     sessionCopied += chunkRes.copiedCount
-                    sessionSkipped += chunkRes.skippedCount
                     transferredIds.addAll(chunkRes.transferredFlagIds)
-                    allSummaries.addAll(chunkRes.summaryLines)
-                    confProcessed += chunk.size
-                    pendingIdList.removeAll(chunk.map { it.incomingFlag.id }.toSet())
-                    FlagTransferStorage.savePendingBatchIds(getApplication(), pendingIdList)
+                    if (allSummaries.size < 40) {
+                        allSummaries.addAll(chunkRes.summaryLines.take(40 - allSummaries.size))
+                    }
+                    processedSoFar += chunk.size
 
+                    PerformanceDiagnosticsManager.updateJobStage(jobId, ProcessingStage.GENERATING_OUTPUT, processedSoFar, totalWork)
                     _batchProgress.value = _batchProgress.value.copy(
-                        processedCount = processedSoFar + confProcessed,
-                        currentFlagLabel = chunk.lastOrNull()?.incomingFlag?.name.orEmpty()
+                        processedCount = processedSoFar,
+                        currentFlagLabel = chunk.lastOrNull()?.name.orEmpty()
+                    )
+                    _operationProgress.value = _operationProgress.value?.copy(
+                        processedCount = processedSoFar,
+                        totalCount = totalWork,
+                        progress = processedSoFar.toFloat() / totalWork.toFloat()
                     )
                 }
-            }
 
-            lastBatchFailedCandidates = failedList
-            FlagTransferStorage.savePendingBatchIds(getApplication(), emptyList())
-            _interruptedBatchIds.value = emptyList()
+                if (!batchControl.isCancelled.value) {
+                    var confProcessed = 0
+                    for (chunk in req.conflicts.chunked(batchSize)) {
+                        batchControl.awaitIfPaused()
+                        if (batchControl.isCancelled.value) {
+                            failedList.addAll(req.conflicts.drop(confProcessed).map { it.incomingFlag })
+                            break
+                        }
+                        val chunkRes = withContext(Dispatchers.Default) {
+                            FlagTransferEngine.executeTransfer(workingDest, emptyList(), chunk, renumberAtEnd = false)
+                        }
+                        workingDest = chunkRes.updatedDestination
+                        sessionCopied += chunkRes.copiedCount
+                        sessionSkipped += chunkRes.skippedCount
+                        transferredIds.addAll(chunkRes.transferredFlagIds)
+                        if (allSummaries.size < 40) {
+                            allSummaries.addAll(chunkRes.summaryLines.take(40 - allSummaries.size))
+                        }
+                        confProcessed += chunk.size
 
-            // Update destination and source transfer timestamps
-            val now = System.currentTimeMillis()
-            if (req.toFileB) {
-                setFlagsForSide(TransferFileSide.FILE_B, workingDest)
-                setFlagsForSide(
-                    TransferFileSide.FILE_A,
-                    _fileAFlags.value.map { f ->
+                        val totalDone = processedSoFar + confProcessed
+                        PerformanceDiagnosticsManager.updateJobStage(jobId, ProcessingStage.GENERATING_OUTPUT, totalDone, totalWork)
+                        _batchProgress.value = _batchProgress.value.copy(
+                            processedCount = totalDone,
+                            currentFlagLabel = chunk.lastOrNull()?.incomingFlag?.name.orEmpty()
+                        )
+                        _operationProgress.value = _operationProgress.value?.copy(
+                            processedCount = totalDone,
+                            totalCount = totalWork,
+                            progress = totalDone.toFloat() / totalWork.toFloat()
+                        )
+                    }
+                }
+
+                // Single O(N) renumber once all batches finish
+                workingDest = withContext(Dispatchers.Default) {
+                    FlagTransferEngine.renumberSequences(workingDest)
+                }
+
+                PerformanceDiagnosticsManager.recordTiming(
+                    toolId = "flag_transfer",
+                    stage = ProcessingStage.GENERATING_OUTPUT,
+                    durationMs = ((System.nanoTime() - transferStartNs) / 1_000_000L).coerceAtLeast(0L),
+                    itemCount = sessionCopied + sessionSkipped,
+                    success = !batchControl.isCancelled.value
+                )
+
+                lastBatchFailedCandidates = failedList
+                withContext(Dispatchers.IO) {
+                    val remainingIds = failedList.map { it.id }
+                    FlagTransferStorage.savePendingBatchIds(getApplication(), remainingIds)
+                }
+                _interruptedBatchIds.value = if (batchControl.isCancelled.value) failedList.map { it.id } else emptyList()
+
+                val now = System.currentTimeMillis()
+                val updatedSourceFlags = withContext(Dispatchers.Default) {
+                    val srcList = if (req.toFileB) _fileAFlags.value else _fileBFlags.value
+                    srcList.map { f ->
                         if (transferredIds.contains(f.id)) f.copy(lastTransferredAt = now, transferCount = f.transferCount + 1)
                         else f
                     }
+                }
+                if (req.toFileB) {
+                    setFlagsForSide(TransferFileSide.FILE_B, workingDest)
+                    setFlagsForSide(TransferFileSide.FILE_A, updatedSourceFlags)
+                } else {
+                    setFlagsForSide(TransferFileSide.FILE_A, workingDest)
+                    setFlagsForSide(TransferFileSide.FILE_B, updatedSourceFlags)
+                }
+
+                copiedTotalCount += sessionCopied
+                skippedTotalCount += sessionSkipped
+                errorTotalCount += sessionErrors
+
+                val histEntry = TransferHistoryEntry(
+                    directionLabel = if (req.toFileB) "File A → File B" else "File B → File A",
+                    flagCount = totalWork,
+                    subFlagCount = req.flagsToTransfer.sumOf { it.subFlags.size },
+                    copiedCount = sessionCopied,
+                    skippedCount = sessionSkipped,
+                    errorCount = sessionErrors,
+                    flagSummaries = allSummaries,
+                    timestamp = now
                 )
-            } else {
-                setFlagsForSide(TransferFileSide.FILE_A, workingDest)
-                setFlagsForSide(
-                    TransferFileSide.FILE_B,
-                    _fileBFlags.value.map { f ->
-                        if (transferredIds.contains(f.id)) f.copy(lastTransferredAt = now, transferCount = f.transferCount + 1)
-                        else f
-                    }
+                val updatedHistory = listOf(histEntry) + _transferHistory.value
+                _transferHistory.value = updatedHistory
+                withContext(Dispatchers.IO) {
+                    FlagTransferStorage.saveHistory(getApplication(), updatedHistory)
+                }
+
+                _batchProgress.value = TransferBatchProgress(
+                    isRunning = false,
+                    isPaused = false,
+                    processedCount = 0,
+                    totalCount = 0,
+                    failedFlagIds = failedList.map { it.id }.toSet()
                 )
+
+                recomputeComparison()
+                recomputeDashboardStats()
+                persistSessionsAsync()
+
+                val cancelled = batchControl.isCancelled.value
+                PerformanceDiagnosticsManager.finishJob(jobId, success = !cancelled, cancelled = cancelled)
+                _operationProgress.value = OperationProgressState(
+                    isActive = false,
+                    stage = if (cancelled) ProcessingStage.CANCELLED else ProcessingStage.COMPLETED,
+                    toolId = "flag_transfer",
+                    detail = if (cancelled) "Cancelled (${failedList.size} remaining)" else "Transferred $sessionCopied entries",
+                    progress = if (cancelled) null else 1f,
+                    isCancelled = cancelled
+                )
+
+                val verb = if (cancelled) "Cancelled (${failedList.size} remaining)" else "Transfer complete"
+                recordOp(verb, "Copied $sessionCopied, skipped $sessionSkipped", !cancelled)
+                _events.emit(
+                    TransferUiEvent.Toast(
+                        "$verb: $sessionCopied copied${if (sessionSkipped > 0) ", $sessionSkipped skipped" else ""}"
+                    )
+                )
+            } catch (ce: CancellationException) {
+                PerformanceDiagnosticsManager.finishJob(jobId, success = false, cancelled = true)
             }
-
-            copiedTotalCount += sessionCopied
-            skippedTotalCount += sessionSkipped
-            errorTotalCount += sessionErrors
-
-            val histEntry = TransferHistoryEntry(
-                directionLabel = if (req.toFileB) "File A → File B" else "File B → File A",
-                flagCount = totalWork,
-                subFlagCount = req.flagsToTransfer.sumOf { it.subFlags.size },
-                copiedCount = sessionCopied,
-                skippedCount = sessionSkipped,
-                errorCount = sessionErrors,
-                flagSummaries = allSummaries.take(40),
-                timestamp = now
-            )
-            val updatedHistory = listOf(histEntry) + _transferHistory.value
-            _transferHistory.value = updatedHistory
-            FlagTransferStorage.saveHistory(getApplication(), updatedHistory)
-
-            _batchProgress.value = TransferBatchProgress(
-                isRunning = false,
-                isPaused = false,
-                processedCount = 0,
-                totalCount = 0,
-                failedFlagIds = failedList.map { it.id }.toSet()
-            )
-
-            recomputeComparison()
-            recomputeDashboardStats()
-            persistSessionsAsync()
-
-            val verb = if (batchControl.isCancelled.value) "Cancelled (${failedList.size} remaining)" else "Transfer complete"
-            recordOp(verb, "Copied $sessionCopied, skipped $sessionSkipped", !batchControl.isCancelled.value)
-            _events.emit(
-                TransferUiEvent.Toast(
-                    "$verb: $sessionCopied copied${if (sessionSkipped > 0) ", $sessionSkipped skipped" else ""}"
-                )
-            )
         }
+        transferJob?.let { PerformanceDiagnosticsManager.attachJobHandle(jobId, it) }
     }
 
     fun undoLastTransfer() {
@@ -1472,30 +1653,102 @@ class FlagTransferViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun saveExportToUri(uri: Uri, kind: TransferExportKind) {
-        viewModelScope.launch {
+        exportJob?.cancel(CancellationException("Replaced by newer export"))
+        val jobId = PerformanceDiagnosticsManager.startJob(
+            toolId = "flag_transfer",
+            title = "Export ${kind.title}",
+            stage = ProcessingStage.GENERATING_OUTPUT
+        )
+        exportJob = viewModelScope.launch {
+            _operationProgress.value = OperationProgressState(
+                isActive = true,
+                stage = ProcessingStage.GENERATING_OUTPUT,
+                toolId = "flag_transfer",
+                detail = "Streaming ${kind.title}...",
+                jobId = jobId
+            )
             try {
-                val payload = withContext(Dispatchers.Default) { buildExportContent(kind) }
-                val validationIssues = withContext(Dispatchers.Default) {
-                    FlagTransferParserEngine.validateExportJson(payload)
+                val app = getApplication<Application>()
+                val aFlags = _fileAFlags.value
+                val bFlags = _fileBFlags.value
+                val metaA = _fileAMetadata.value ?: TransferFileMetadata(fileName = "file_a.json")
+                val metaB = _fileBMetadata.value ?: TransferFileMetadata(fileName = "file_b.json")
+                val selFlagIds = _selectedFlagIds.value
+                val selSubMap = _selectedSubFlagIdsByParent.value
+                val selCat = _categoryFilter.value
+
+                val streamSpec: Pair<List<TransferUniversalFlag>, TransferFileMetadata>? = withContext(Dispatchers.Default) {
+                    when (kind) {
+                        TransferExportKind.FILE_A -> aFlags to metaA
+                        TransferExportKind.FILE_B -> bFlags to metaB
+                        TransferExportKind.SELECTED_FLAGS -> aFlags.filter { selFlagIds.contains(it.id) } to metaA
+                        TransferExportKind.SELECTED_SUBFLAGS -> aFlags.mapNotNull { parent ->
+                            val chosen = selSubMap[parent.id]
+                            if (chosen.isNullOrEmpty()) null
+                            else parent.copy(subFlags = parent.subFlags.filter { chosen.contains(it.id) })
+                        } to metaA
+                        TransferExportKind.MODIFIED_FLAGS -> (aFlags + bFlags).filter { it.isModified || it.subFlags.any { s -> s.isModified } } to metaA
+                        TransferExportKind.EDITED_DRAFTS -> aFlags.filter { it.isModified || it.isDraft } to metaA
+                        TransferExportKind.CATEGORY_WISE -> (if (selCat == "All Categories") aFlags else aFlags.filter { it.category.equals(selCat, ignoreCase = true) }) to metaA
+                        TransferExportKind.DUPLICATES -> {
+                            val sigs = FlagTransferEngine.computeDuplicateSignatures(aFlags)
+                            aFlags.filter { sigs.contains(TransferSearchIndex.signatureOf(it)) } to metaA
+                        }
+                        else -> null
+                    }
                 }
-                val syntaxError = validationIssues.firstOrNull { it.startsWith("JSON syntax error") || it.contains("empty") }
-                if (syntaxError != null) {
-                    errorTotalCount++
-                    recomputeDashboardStats()
-                    _events.emit(TransferUiEvent.Toast("Export validation failed: $syntaxError"))
-                    return@launch
-                }
+
+                PerformanceDiagnosticsManager.updateJobStage(jobId, ProcessingStage.SAVING_FILE)
+                _operationProgress.value = _operationProgress.value?.copy(
+                    stage = ProcessingStage.SAVING_FILE,
+                    detail = "Writing export file..."
+                )
                 withContext(Dispatchers.IO) {
-                    FlagTransferStorage.writeUriSafely(getApplication(), uri, payload)
+                    if (streamSpec != null) {
+                        StreamingJsonIo.writeToUriStreaming(app, uri, "flag_transfer") { sink ->
+                            FlagTransferParserEngine.writeToSink(sink, streamSpec.first, streamSpec.second, pretty = true)
+                        }
+                    } else {
+                        val payload = withContext(Dispatchers.Default) { buildExportContent(kind) }
+                        StreamingJsonIo.writeTextToUriStreaming(app, uri, payload, "flag_transfer")
+                    }
                 }
-                recordOp("Exported ${kind.title}", "Validated & saved cleanly (${payload.length} chars)", true)
+                PerformanceDiagnosticsManager.finishJob(jobId, success = true)
+                _operationProgress.value = OperationProgressState(
+                    isActive = false,
+                    stage = ProcessingStage.COMPLETED,
+                    toolId = "flag_transfer",
+                    detail = "${kind.title} saved",
+                    progress = 1f
+                )
+                val countNote = streamSpec?.first?.size?.let { "$it flags" } ?: "report"
+                recordOp("Exported ${kind.title}", "Streamed $countNote safely", true)
                 _events.emit(TransferUiEvent.Toast("${kind.title} saved safely"))
+            } catch (ce: CancellationException) {
+                PerformanceDiagnosticsManager.finishJob(jobId, success = false, cancelled = true)
+                _operationProgress.value = OperationProgressState(
+                    isActive = false,
+                    stage = ProcessingStage.CANCELLED,
+                    toolId = "flag_transfer",
+                    detail = "Export cancelled",
+                    isCancelled = true
+                )
             } catch (e: Exception) {
                 errorTotalCount++
                 recomputeDashboardStats()
+                PerformanceDiagnosticsManager.recordFailure("flag_transfer", ProcessingStage.SAVING_FILE, e)
+                PerformanceDiagnosticsManager.finishJob(jobId, success = false)
+                _operationProgress.value = OperationProgressState(
+                    isActive = false,
+                    stage = ProcessingStage.FAILED,
+                    toolId = "flag_transfer",
+                    detail = "Export failed",
+                    errorMessage = e.message
+                )
                 _events.emit(TransferUiEvent.Toast("Export failed: ${e.message}"))
             }
         }
+        exportJob?.let { PerformanceDiagnosticsManager.attachJobHandle(jobId, it) }
     }
 
     fun copyFlagAsJsonToClipboard(flag: TransferUniversalFlag) {
@@ -1530,42 +1783,57 @@ class FlagTransferViewModel(application: Application) : AndroidViewModel(applica
     }
 
     private fun recomputeComparison() {
+        compareJob?.cancel()
         val a = _fileAFlags.value
         val b = _fileBFlags.value
         if (a.isEmpty() && b.isEmpty()) {
             _comparisonReport.value = null
             return
         }
-        viewModelScope.launch(Dispatchers.Default) {
+        compareJob = viewModelScope.launch(Dispatchers.Default) {
             _comparisonReport.value = FlagTransferEngine.compareFiles(a, b)
         }
     }
 
     private fun recomputeDashboardStats() {
+        statsJob?.cancel()
         val a = _fileAFlags.value
         val b = _fileBFlags.value
         val selFlagIds = _selectedFlagIds.value
         val selSubMap = _selectedSubFlagIdsByParent.value
-        val explicitlySelectedSubCount = selSubMap.values.sumOf { it.size }
-        val selectedParentSubs = a.filter { selFlagIds.contains(it.id) }.sumOf { it.subFlags.size }
-        val totalSelectedSubs = if (explicitlySelectedSubCount > 0 && selFlagIds.isEmpty()) {
-            explicitlySelectedSubCount
-        } else {
-            maxOf(selectedParentSubs, explicitlySelectedSubCount)
-        }
-        val modCount = a.count { it.isModified || it.subFlags.any { s -> s.isModified } } +
-            b.count { it.isModified || it.subFlags.any { s -> s.isModified } }
+        val copied = copiedTotalCount
+        val skipped = skippedTotalCount
+        val errors = errorTotalCount
 
-        _dashboardStats.value = TransferDashboardStats(
-            fileATotalFlags = a.size,
-            fileBTotalFlags = b.size,
-            selectedFlagsCount = selFlagIds.size,
-            selectedSubFlagsCount = totalSelectedSubs,
-            successfullyCopiedCount = copiedTotalCount,
-            skippedDuplicatesCount = skippedTotalCount,
-            modifiedFlagsCount = modCount,
-            transferErrorsCount = errorTotalCount
-        )
+        statsJob = viewModelScope.launch(Dispatchers.Default) {
+            var selectedParentSubs = 0
+            var modCount = 0
+            for (f in a) {
+                val isSel = selFlagIds.contains(f.id)
+                if (isSel) selectedParentSubs += f.subFlags.size
+                if (f.isModified || f.subFlags.any { it.isModified }) modCount++
+            }
+            for (f in b) {
+                if (f.isModified || f.subFlags.any { it.isModified }) modCount++
+            }
+            val explicitlySelectedSubCount = selSubMap.values.sumOf { it.size }
+            val totalSelectedSubs = if (explicitlySelectedSubCount > 0 && selFlagIds.isEmpty()) {
+                explicitlySelectedSubCount
+            } else {
+                maxOf(selectedParentSubs, explicitlySelectedSubCount)
+            }
+
+            _dashboardStats.value = TransferDashboardStats(
+                fileATotalFlags = a.size,
+                fileBTotalFlags = b.size,
+                selectedFlagsCount = selFlagIds.size,
+                selectedSubFlagsCount = totalSelectedSubs,
+                successfullyCopiedCount = copied,
+                skippedDuplicatesCount = skipped,
+                modifiedFlagsCount = modCount,
+                transferErrorsCount = errors
+            )
+        }
     }
 
     private fun persistSessionsAsync() {

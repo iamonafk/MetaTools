@@ -85,6 +85,7 @@ import com.example.ui.components.BannerTone
 import com.example.ui.components.BatchProgressBanner
 import com.example.ui.components.BulkEditAndFindReplaceDialog
 import com.example.ui.components.FlagEditDetailDialog
+import com.example.ui.components.OperationProgressBanner
 import com.example.ui.components.QuickTextExportModal
 import com.example.ui.components.ToolEmptyStateCard
 import com.example.ui.components.ToolSubTabItem
@@ -195,6 +196,7 @@ fun FlagTransferManagerScreen(
     val deletedFileBCount by transferViewModel.deletedFileBCount.collectAsStateWithLifecycle()
     val hasSavedSession by transferViewModel.hasSavedSession.collectAsStateWithLifecycle()
     val interruptedBatchIds by transferViewModel.interruptedBatchIds.collectAsStateWithLifecycle()
+    val operationProgress by transferViewModel.operationProgress.collectAsStateWithLifecycle()
 
     val pickFileALauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -278,8 +280,20 @@ fun FlagTransferManagerScreen(
             }
         }
 
-        // Loading Indicator
-        if (isLoadingFile) {
+        // Stage Progress & Cancel Banner
+        operationProgress?.let { progress ->
+            item(key = "transfer_operation_progress") {
+                OperationProgressBanner(
+                    state = progress,
+                    onCancel = { transferViewModel.cancelActiveOperation() },
+                    onDismiss = { transferViewModel.dismissOperationProgress() },
+                    testTag = "transfer_operation_progress_banner"
+                )
+            }
+        }
+
+        // Loading Indicator fallback
+        if (isLoadingFile && operationProgress == null) {
             item(key = "loading_indicator") {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     LinearProgressIndicator(color = AccentGreen, trackColor = AmoledCard, modifier = Modifier.fillMaxWidth())

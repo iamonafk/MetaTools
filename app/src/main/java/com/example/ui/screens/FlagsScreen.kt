@@ -38,6 +38,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,7 +64,7 @@ import com.example.model.MappingSource
 import com.example.model.MatchType
 import com.example.model.SubFlag
 import com.example.model.UniversalFlag
-import com.example.ui.components.CategoryCard
+import com.example.ui.components.CategoryHeaderCard
 import com.example.ui.components.FlagCard
 import com.example.ui.theme.AccentGreen
 import com.example.ui.theme.AccentGreenContainer
@@ -84,6 +89,7 @@ fun FlagsScreen(
     val expandedCategories by viewModel.expandedCategories.collectAsStateWithLifecycle()
     val expandedFlags by viewModel.expandedFlags.collectAsStateWithLifecycle()
     val categoryFlagsMap by viewModel.categoryFlagsMap.collectAsStateWithLifecycle()
+    val categoryDisplayLimits by viewModel.categoryDisplayLimits.collectAsStateWithLifecycle()
 
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
@@ -321,7 +327,9 @@ fun FlagsScreen(
                 expandedCategoryIds = expandedCategories,
                 expandedFlagCodes = expandedFlags,
                 categoryFlagsMap = categoryFlagsMap,
+                categoryDisplayLimits = categoryDisplayLimits,
                 onToggleCategory = { viewModel.toggleCategory(it) },
+                onLoadMoreCategory = { viewModel.loadMoreCategoryFlags(it) },
                 onToggleFlag = { viewModel.toggleFlagExpansion(it) },
                 onCopyUniversalName = { viewModel.copyUniversalFlagName(it) },
                 onCopyUniversalCode = { viewModel.copyUniversalFlagCode(it) },
@@ -340,7 +348,9 @@ private fun CategoriesListView(
     expandedCategoryIds: Set<String>,
     expandedFlagCodes: Set<String>,
     categoryFlagsMap: Map<String, List<UniversalFlag>>,
+    categoryDisplayLimits: Map<String, Int>,
     onToggleCategory: (String) -> Unit,
+    onLoadMoreCategory: (String) -> Unit,
     onToggleFlag: (String) -> Unit,
     onCopyUniversalName: (UniversalFlag) -> Unit,
     onCopyUniversalCode: (UniversalFlag) -> Unit,
@@ -357,27 +367,62 @@ private fun CategoriesListView(
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        items(
-            items = categories,
-            key = { it.id }
-        ) { category ->
+        categories.forEach { category ->
             val isExpanded = expandedCategoryIds.contains(category.id)
-            val flags = categoryFlagsMap[category.id]
+            val allFlags = categoryFlagsMap[category.id]
 
-            CategoryCard(
-                category = category,
-                isExpanded = isExpanded,
-                flags = flags,
-                expandedFlagCodes = expandedFlagCodes,
-                onToggleCategory = { onToggleCategory(category.id) },
-                onToggleFlag = onToggleFlag,
-                onCopyUniversalName = onCopyUniversalName,
-                onCopyUniversalCode = onCopyUniversalCode,
-                onCopySubFlagName = onCopySubFlagName,
-                onCopySubFlagCode = onCopySubFlagCode,
-                onShareFlag = onShareFlag,
-                onShareSubFlag = onShareSubFlag
-            )
+            item(key = "cat_hdr_${category.id}") {
+                CategoryHeaderCard(
+                    category = category,
+                    isExpanded = isExpanded,
+                    isLoadingFlags = isExpanded && allFlags == null,
+                    isEmptyAfterLoad = isExpanded && allFlags != null && allFlags.isEmpty(),
+                    onToggleCategory = { onToggleCategory(category.id) }
+                )
+            }
+
+            if (isExpanded && !allFlags.isNullOrEmpty()) {
+                val limit = categoryDisplayLimits[category.id] ?: 60
+                val visibleSlice = if (allFlags.size <= limit) allFlags else allFlags.take(limit)
+
+                items(
+                    items = visibleSlice,
+                    key = { flag -> "cat_flag_${category.id}_${flag.code}_${flag.name}" }
+                ) { flag ->
+                    FlagCard(
+                        flag = flag,
+                        isExpanded = expandedFlagCodes.contains(flag.code),
+                        onToggleExpand = { onToggleFlag(flag.code) },
+                        onCopyUniversalName = { onCopyUniversalName(flag) },
+                        onCopyUniversalCode = { onCopyUniversalCode(flag) },
+                        onCopySubFlagName = onCopySubFlagName,
+                        onCopySubFlagCode = onCopySubFlagCode,
+                        onShareFlag = { onShareFlag(flag) },
+                        onShareSubFlag = onShareSubFlag,
+                        modifier = Modifier.padding(start = 6.dp, end = 6.dp)
+                    )
+                }
+
+                if (visibleSlice.size < allFlags.size) {
+                    item(key = "cat_more_${category.id}") {
+                        OutlinedButton(
+                            onClick = { onLoadMoreCategory(category.id) },
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentGreen),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp)
+                                .testTag("load_more_cat_${category.id}")
+                        ) {
+                            Text(
+                                text = "Show more (${visibleSlice.size} of ${allFlags.size})",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -463,6 +508,10 @@ private fun SearchResultsView(
                 }
             }
         } else {
+            var searchVisibleLimit by remember(query, results.size) { mutableIntStateOf(60) }
+            val visibleResults = remember(results, searchVisibleLimit) {
+                if (results.size <= searchVisibleLimit) results else results.take(searchVisibleLimit)
+            }
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -471,12 +520,12 @@ private fun SearchResultsView(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(
-                    items = results,
+                    items = visibleResults,
                     key = { result ->
                         if (result.matchedSubFlag != null) {
                             "sr_${result.universalFlag.code}_${result.matchedSubFlag.code}_${result.matchedSubFlag.name}"
                         } else {
-                            "sr_${result.universalFlag.code}"
+                            "sr_${result.universalFlag.code}_${result.universalFlag.name}"
                         }
                     }
                 ) { result ->
@@ -527,6 +576,25 @@ private fun SearchResultsView(
                             onShareSubFlag = onShareSubFlag,
                             highlightedSubFlag = result.matchedSubFlag
                         )
+                    }
+                }
+
+                if (visibleResults.size < results.size) {
+                    item(key = "sr_load_more") {
+                        OutlinedButton(
+                            onClick = { searchVisibleLimit += 60 },
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentGreen),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("search_load_more")
+                        ) {
+                            Text(
+                                text = "Show 60 more results (${visibleResults.size} of ${results.size})",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }

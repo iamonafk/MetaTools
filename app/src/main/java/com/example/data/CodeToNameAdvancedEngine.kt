@@ -38,7 +38,9 @@ object CodeToNameAdvancedEngine {
     fun analyzeInputJson(
         inputJson: String,
         builtInFlags: List<UniversalFlag>,
-        customFlags: List<UniversalFlag>
+        customFlags: List<UniversalFlag>,
+        builtInIndex: MappingIndex? = null,
+        customIndex: MappingIndex? = null
     ): JsonFormatDetectionReport {
         val trimmed = inputJson.trim()
         if (trimmed.isEmpty()) {
@@ -56,7 +58,9 @@ object CodeToNameAdvancedEngine {
             )
         }
 
-        val validationIssues = MetaToolsSharedUtils.validateJsonStructure(trimmed)
+        val validationIssues = if (trimmed.length <= 2_000_000) {
+            MetaToolsSharedUtils.validateJsonStructure(trimmed)
+        } else emptyList()
         if (trimmed.startsWith("[")) {
             return JsonFormatDetectionReport(
                 format = DetectedJsonFormat.MAPPING_ARRAY,
@@ -85,14 +89,15 @@ object CodeToNameAdvancedEngine {
             var numericKeys = 0
             var namedKeys = 0
             var objectSubValues = 0
-            val detectedCodes = ArrayList<String>()
+            val detectedCodes = ArrayList<String>(targetMap.size)
             val hasQe = targetMap.containsKey("_qe_overrides_") || targetMap.containsKey("qe_overrides")
 
             for ((rawKey, v) in targetMap) {
                 val clean = rawKey.trim()
                 if (clean == "_qe_overrides_" || clean == "qe_overrides") continue
-                val beforeColon = clean.substringBefore(':').trim()
-                val afterColon = if (clean.contains(':')) clean.substringAfter(':').trim() else ""
+                val colonIdx = clean.indexOf(':')
+                val beforeColon = if (colonIdx >= 0) clean.substring(0, colonIdx).trim() else clean
+                val afterColon = if (colonIdx >= 0) clean.substring(colonIdx + 1).trim() else ""
                 if (beforeColon.isNotEmpty() && beforeColon.all { it.isDigit() }) {
                     if (afterColon.isEmpty()) {
                         numericKeys++
@@ -112,12 +117,26 @@ object CodeToNameAdvancedEngine {
                 else -> DetectedJsonFormat.UNKNOWN
             }
 
-            val builtInSet = builtInFlags.map { it.code.trim() }.toSet()
-            val customSet = customFlags.map { it.code.trim() }.toSet()
-            val builtInRate = if (detectedCodes.isEmpty()) 0f else (detectedCodes.count { builtInSet.contains(it) }.toFloat() / detectedCodes.size) * 100f
-            val customRate = if (detectedCodes.isEmpty() || customFlags.isEmpty()) 0f else (detectedCodes.count { customSet.contains(it) }.toFloat() / detectedCodes.size) * 100f
+            val builtInMap = builtInIndex?.universalByCode
+                ?: HashSet<String>(builtInFlags.size.coerceAtLeast(16)).apply {
+                    for (f in builtInFlags) add(f.code.trim())
+                }.associateWith { Unit }
+            val customMap = customIndex?.universalByCode
+                ?: HashSet<String>(customFlags.size.coerceAtLeast(16)).apply {
+                    for (f in customFlags) add(f.code.trim())
+                }.associateWith { Unit }
 
-            val recommended = if (customFlags.isNotEmpty() && customRate > builtInRate) {
+            var builtInMatches = 0
+            var customMatches = 0
+            val checkCustom = customFlags.isNotEmpty() || customIndex != null
+            for (c in detectedCodes) {
+                if (builtInMap.containsKey(c)) builtInMatches++
+                if (checkCustom && customMap.containsKey(c)) customMatches++
+            }
+            val builtInRate = if (detectedCodes.isEmpty()) 0f else (builtInMatches.toFloat() / detectedCodes.size) * 100f
+            val customRate = if (detectedCodes.isEmpty() || !checkCustom) 0f else (customMatches.toFloat() / detectedCodes.size) * 100f
+
+            val recommended = if (checkCustom && customRate > builtInRate) {
                 CodeToNameMappingSource.CUSTOM
             } else {
                 CodeToNameMappingSource.BUILT_IN
@@ -165,13 +184,16 @@ object CodeToNameAdvancedEngine {
         mappingFlags: List<UniversalFlag>,
         manualCorrections: List<ManualCodeCorrection> = emptyList(),
         options: CodeToNameConversionOptions = CodeToNameConversionOptions(),
-        onEntryProgress: ((processed: Int, total: Int) -> Unit)? = null
+        onEntryProgress: ((processed: Int, total: Int) -> Unit)? = null,
+        mappingIndex: MappingIndex? = null,
+        preferredStyle: JsonFormatStyle? = null
     ): Result<AdvancedCodeToNameResult> {
         val trimmed = inputJson.trim()
         if (trimmed.isEmpty()) {
             return Result.failure(IllegalArgumentException("Input JSON is empty."))
         }
 
+        val startNs = System.nanoTime()
         return try {
             val rawRootMap = JsonCodeToNameEngine.parseOrderedJson(trimmed)
             val isIbackupEnvelope = rawRootMap.containsKey("backup") && rawRootMap["backup"] is Map<*, *>
@@ -182,22 +204,36 @@ object CodeToNameAdvancedEngine {
                 rawRootMap
             }
 
-            // Index mapping flags preserving collision lists (#13, #14, #15)
-            val universalCandidatesByCode = HashMap<String, MutableList<UniversalFlag>>(mappingFlags.size)
-            for (flag in mappingFlags) {
-                universalCandidatesByCode.getOrPut(flag.code.trim()) { ArrayList(1) }.add(flag)
+            // Use O(1) MappingIndex when available and detect duplicate universal names only for keys actually colliding
+            val fastIndex = if (mappingIndex != null && mappingIndex.flags === mappingFlags) mappingIndex else null
+            val universalByCode: Map<String, UniversalFlag> = fastIndex?.universalByCode
+                ?: HashMap<String, UniversalFlag>(mappingFlags.size.coerceAtLeast(16)).apply {
+                    for (flag in mappingFlags) {
+                        val c = flag.code.trim()
+                        if (c.isNotEmpty() && !containsKey(c)) put(c, flag)
+                    }
+                }
+
+            val collidingUniversals = HashMap<String, MutableList<UniversalFlag>>()
+            run {
+                val firstByCode = HashMap<String, UniversalFlag>(mappingFlags.size.coerceAtLeast(16))
+                for (flag in mappingFlags) {
+                    val c = flag.code.trim()
+                    val existing = firstByCode[c]
+                    if (existing == null) {
+                        firstByCode[c] = flag
+                    } else if (existing.name != flag.name) {
+                        val list = collidingUniversals.getOrPut(c) { ArrayList<UniversalFlag>(2).apply { add(existing) } }
+                        list.add(flag)
+                    }
+                }
             }
-            val collisions = ArrayList<MappingCollisionItem>()
-            for ((code, group) in universalCandidatesByCode) {
+            val collisions = ArrayList<MappingCollisionItem>(collidingUniversals.size)
+            val recordedSubCollisions = HashSet<String>()
+            for ((code, group) in collidingUniversals) {
                 val distinctNames = group.map { it.name }.distinct()
                 if (distinctNames.size > 1) {
-                    collisions.add(
-                        MappingCollisionItem(
-                            scope = "UNIVERSAL",
-                            code = code,
-                            candidateNames = distinctNames
-                        )
-                    )
+                    collisions.add(MappingCollisionItem(scope = "UNIVERSAL", code = code, candidateNames = distinctNames))
                 }
             }
 
@@ -261,11 +297,10 @@ object CodeToNameAdvancedEngine {
                     val isDupUniversal = !seenUniversalCodes.add(potentialCode)
                     if (isDupUniversal) duplicateUniversalCount++
 
-                    val candidates = universalCandidatesByCode[potentialCode].orEmpty()
-                    val distinctCandidateNames = candidates.map { it.name }.distinct()
-                    if (distinctCandidateNames.size > 1) ambiguousUniCount++
+                    val candidates = collidingUniversals[potentialCode]
+                    if (candidates != null) ambiguousUniCount++
 
-                    val mappedUniversal = candidates.firstOrNull()
+                    val mappedUniversal = universalByCode[potentialCode]
                     val manualUni = manualUniversalMap[potentialCode]
                     val resolvedUniName = manualUni?.assignedName ?: mappedUniversal?.name
                     val isUniversalMapped = resolvedUniName != null
@@ -294,6 +329,10 @@ object CodeToNameAdvancedEngine {
                     } else {
                         cleanKey
                     }
+
+                    val localSubMap = if (fastIndex == null && candidates == null && mappedUniversal != null && mappedUniversal.subFlags.isNotEmpty()) {
+                        mappedUniversal.subFlags.associateBy { it.code.trim() }
+                    } else null
 
                     if (outputKey != cleanKey) {
                         diffItems.add(
@@ -340,23 +379,29 @@ object CodeToNameAdvancedEngine {
 
                             if (!seenSubCodesInFlag.add(subCode)) duplicateSubFlagCount++
 
-                            val subCandidates = candidates.flatMap { it.subFlags }.filter { it.code.trim() == subCode }
-                            val distinctSubNames = subCandidates.map { it.name }.distinct()
-                            if (distinctSubNames.size > 1) {
-                                ambiguousSubCount++
-                                if (collisions.none { it.scope == "SUBFLAG" && it.parentCode == potentialCode && it.code == subCode }) {
-                                    collisions.add(
-                                        MappingCollisionItem(
-                                            scope = "SUBFLAG",
-                                            code = subCode,
-                                            parentCode = potentialCode,
-                                            candidateNames = distinctSubNames
-                                        )
-                                    )
+                            val mappedSub = when {
+                                candidates != null -> {
+                                    val subCandidates = candidates.flatMap { it.subFlags }.filter { it.code.trim() == subCode }
+                                    val distinctSubNames = subCandidates.map { it.name }.distinct()
+                                    if (distinctSubNames.size > 1) {
+                                        ambiguousSubCount++
+                                        val colKey = "$potentialCode::$subCode"
+                                        if (recordedSubCollisions.add(colKey)) {
+                                            collisions.add(
+                                                MappingCollisionItem(
+                                                    scope = "SUBFLAG",
+                                                    code = subCode,
+                                                    parentCode = potentialCode,
+                                                    candidateNames = distinctSubNames
+                                                )
+                                            )
+                                        }
+                                    }
+                                    subCandidates.firstOrNull()
                                 }
+                                fastIndex != null -> fastIndex.subByParentAndCode[MappingIndex.composeKey(potentialCode, subCode)]
+                                else -> localSubMap?.get(subCode)
                             }
-
-                            val mappedSub = subCandidates.firstOrNull()
                             val manualSub = manualSubMap["$potentialCode::$subCode"]
                             val resolvedSubName = manualSub?.assignedName ?: mappedSub?.name
                             val subAllowed = shouldConvertUniversal && !options.excludedSubFlagKeys.contains("$potentialCode::$subCode")
@@ -423,8 +468,11 @@ object CodeToNameAdvancedEngine {
                             if (subV == null) nullPreservedCount++
                             if (subV is String && subV.isEmpty()) emptyPreservedCount++
 
-                            val subCandidates = candidates.flatMap { it.subFlags }.filter { it.code.trim() == subCode }
-                            val mappedSub = subCandidates.firstOrNull()
+                            val mappedSub = when {
+                                candidates != null -> candidates.asSequence().flatMap { it.subFlags.asSequence() }.firstOrNull { it.code.trim() == subCode }
+                                fastIndex != null -> fastIndex.subByParentAndCode[MappingIndex.composeKey(potentialCode, subCode)]
+                                else -> localSubMap?.get(subCode)
+                            }
                             val manualSub = manualSubMap["$potentialCode::$subCode"]
                             val resolvedSubName = manualSub?.assignedName ?: mappedSub?.name
                             val subAllowed = shouldConvertUniversal && !options.excludedSubFlagKeys.contains("$potentialCode::$subCode")
@@ -494,8 +542,15 @@ object CodeToNameAdvancedEngine {
                 orderedConvertedMap
             }
 
-            val prettyJson = JsonCodeToNameEngine.serializeOrderedJson(finalRootMap, JsonFormatStyle.PRETTY)
-            val compactJson = JsonCodeToNameEngine.serializeOrderedJson(finalRootMap, JsonFormatStyle.COMPACT)
+            val buildBoth = preferredStyle == null || totalUniversalCount <= 500
+            val prettyJson = if (buildBoth || preferredStyle == JsonFormatStyle.PRETTY) {
+                JsonCodeToNameEngine.serializeOrderedJson(finalRootMap, JsonFormatStyle.PRETTY)
+            } else ""
+            val compactJson = if (buildBoth || preferredStyle == JsonFormatStyle.COMPACT) {
+                JsonCodeToNameEngine.serializeOrderedJson(finalRootMap, JsonFormatStyle.COMPACT)
+            } else ""
+
+            val primaryOutForHash = prettyJson.ifEmpty { compactJson }
 
             val totalCodes = totalUniversalCount + totalSubFlagCount
             val totalMappedCodes = mappedUniversalCount + mappedSubFlagCount
@@ -554,11 +609,21 @@ object CodeToNameAdvancedEngine {
                 errorMessages = errorMessages
             )
 
+            com.example.data.perf.PerformanceDiagnosticsManager.recordTiming(
+                toolId = "code_to_name",
+                stage = com.example.data.perf.ProcessingStage.RESOLVING_NAMES,
+                durationMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(0L),
+                itemCount = totalUniversalCount
+            )
+            com.example.data.perf.PerformanceDiagnosticsManager.recordFileMetrics(
+                trimmed.length.toLong(), totalUniversalCount, totalSubFlagCount
+            )
+
             Result.success(
                 AdvancedCodeToNameResult(
                     baseResult = baseResult,
                     inputChecksum = MetaToolsSharedUtils.sha256(trimmed),
-                    outputChecksum = MetaToolsSharedUtils.sha256(prettyJson),
+                    outputChecksum = MetaToolsSharedUtils.sha256(primaryOutForHash),
                     verification = verification,
                     confidenceReport = confidenceReport,
                     collisions = collisions,
@@ -567,6 +632,9 @@ object CodeToNameAdvancedEngine {
                 )
             )
         } catch (e: Exception) {
+            com.example.data.perf.PerformanceDiagnosticsManager.recordFailure(
+                "code_to_name", com.example.data.perf.ProcessingStage.PARSING_JSON, e
+            )
             Result.failure(IllegalArgumentException("Failed to convert JSON: ${e.message}"))
         }
     }

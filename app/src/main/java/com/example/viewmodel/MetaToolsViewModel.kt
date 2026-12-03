@@ -14,10 +14,18 @@ import com.example.data.FlagAnalysisEngine
 import com.example.data.MappingCompareEngine
 import com.example.data.MappingDiagnosticsParser
 import com.example.data.MappingGovernanceEngine
+import com.example.data.MappingIndex
+import com.example.data.MappingIndexService
 import com.example.data.MappingIntelligenceAnalyzer
 import com.example.data.MappingResult
 import com.example.data.MetaConfigRepository
 import com.example.data.MetaToolsSharedUtils
+import com.example.data.StreamingJsonIo
+import com.example.data.perf.OperationProgressState
+import com.example.data.perf.PerformanceDiagnosticsManager
+import com.example.data.perf.ProcessingStage
+import com.example.model.AnalysisDashboardStats
+import com.example.model.AnalyzedUniversalFlag
 import com.example.model.BackupComparisonReport
 import com.example.model.BackupIntegrityReport
 import com.example.model.CatalogDisplayMode
@@ -62,9 +70,12 @@ import com.example.model.SourcePreviewInfo
 import com.example.model.SubFlag
 import com.example.model.ThreeWayComparisonReport
 import com.example.model.UniversalFlag
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -72,9 +83,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Locale
 
 enum class AppTab {
     HOME,
@@ -82,6 +96,28 @@ enum class AppTab {
     TOOLS,
     PROFILE
 }
+
+enum class ActiveToolTab {
+    MAPPING_COMPARE,
+    CODE_TO_NAME_CONVERTER,
+    FLAG_INFORMATION,
+    FLAG_ANALYSIS,
+    IBACKUP_CONVERTER,
+    FLAG_TRANSFER_MANAGER
+}
+
+data class CategoryCountsSummary(
+    val totalSubFlags: Int,
+    val enabledSubFlags: Int,
+    val modifiedCount: Int
+)
+
+data class FlagAnalysisUiComputedState(
+    val stats: AnalysisDashboardStats = AnalysisDashboardStats(0, 0, 0, 0, 0, 0, 0f),
+    val filteredFlags: List<AnalyzedUniversalFlag> = emptyList(),
+    val categoryGroups: Map<String, List<AnalyzedUniversalFlag>> = emptyMap(),
+    val categoryCounts: Map<String, CategoryCountsSummary> = emptyMap()
+)
 
 sealed class UiEvent {
     data class ShowToast(val message: String) : UiEvent()
@@ -96,6 +132,15 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _currentTab = MutableStateFlow(AppTab.FLAGS)
     val currentTab: StateFlow<AppTab> = _currentTab.asStateFlow()
+
+    private val _activeToolTab = MutableStateFlow(ActiveToolTab.MAPPING_COMPARE)
+    val activeToolTab: StateFlow<ActiveToolTab> = _activeToolTab.asStateFlow()
+
+    private val _showDiagnosticsScreen = MutableStateFlow(false)
+    val showDiagnosticsScreen: StateFlow<Boolean> = _showDiagnosticsScreen.asStateFlow()
+
+    private val _operationProgress = MutableStateFlow<OperationProgressState?>(null)
+    val operationProgress: StateFlow<OperationProgressState?> = _operationProgress.asStateFlow()
 
     private val _isLoading = MutableStateFlow(true)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
@@ -112,6 +157,10 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
     // Expanded category ID (null if none expanded, or set of expanded category IDs)
     private val _expandedCategories = MutableStateFlow<Set<String>>(emptySet())
     val expandedCategories: StateFlow<Set<String>> = _expandedCategories.asStateFlow()
+
+    // Incremental pagination limit per category on Flags tab (preserved across tab switches)
+    private val _categoryDisplayLimits = MutableStateFlow<Map<String, Int>>(emptyMap())
+    val categoryDisplayLimits: StateFlow<Map<String, Int>> = _categoryDisplayLimits.asStateFlow()
 
     // Expanded universal flags IDs (for sub-flag disclosure)
     private val _expandedFlags = MutableStateFlow<Set<String>>(emptySet())
@@ -338,7 +387,20 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
     private val _hasSavedAnalysisSession = MutableStateFlow(false)
     val hasSavedAnalysisSession: StateFlow<Boolean> = _hasSavedAnalysisSession.asStateFlow()
 
+    private val _flagAnalysisComputed = MutableStateFlow(FlagAnalysisUiComputedState())
+    val flagAnalysisComputed: StateFlow<FlagAnalysisUiComputedState> = _flagAnalysisComputed.asStateFlow()
+
+    private val _expandedAnalysisCategories = MutableStateFlow<Set<String>>(emptySet())
+    val expandedAnalysisCategories: StateFlow<Set<String>> = _expandedAnalysisCategories.asStateFlow()
+
+    private val _analysisCategoryDisplayLimits = MutableStateFlow<Map<String, Int>>(emptyMap())
+    val analysisCategoryDisplayLimits: StateFlow<Map<String, Int>> = _analysisCategoryDisplayLimits.asStateFlow()
+
     private var rawLoadedBackupContent: String = ""
+    private var compareJob: Job? = null
+    private var analysisImportJob: Job? = null
+    private var analysisExportJob: Job? = null
+    private var metricsRefreshJob: Job? = null
 
     init {
         loadRecentSearches()
@@ -351,10 +413,10 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
         loadCompareHistoryAndLastSession()
         loadFlagAnalysisSavedData()
 
-        // Debounced search trigger
+        // Debounced Flags search trigger (250ms) backed by indexed MappingIndex
         viewModelScope.launch {
             _searchQuery
-                .debounce(200)
+                .debounce(250)
                 .distinctUntilChanged()
                 .collectLatest { query ->
                     if (query.trim().isEmpty()) {
@@ -368,10 +430,104 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
                     }
                 }
         }
+
+        // Background computed stats + debounced search/filter/grouping for Flag Analysis (never runs on Main)
+        viewModelScope.launch {
+            val debouncedQueryFlow = _flagAnalysisSearchQuery.debounce(250).distinctUntilChanged()
+            combine(
+                _flagAnalysisState,
+                debouncedQueryFlow,
+                _flagAnalysisFilter,
+                _originalStateFilter,
+                _modifiedStateFilter
+            ) { state, query, activeFilter, origFilter, modFilter ->
+                Triple(state, query, Triple(activeFilter, origFilter, modFilter))
+            }.collectLatest { (state, query, filters) ->
+                if (state == null) {
+                    _flagAnalysisComputed.value = FlagAnalysisUiComputedState()
+                    return@collectLatest
+                }
+                val computed = withContext(Dispatchers.Default) {
+                    val stats = FlagAnalysisEngine.calculateDashboardStats(state.flags)
+                    val filtered = filterAnalysisFlagsInternal(
+                        flags = state.flags,
+                        query = query,
+                        filter = filters.first,
+                        origFilter = filters.second,
+                        modFilter = filters.third
+                    )
+                    val grouped = filtered.groupBy { it.category }
+                    val counts = HashMap<String, CategoryCountsSummary>(grouped.size)
+                    for ((cat, list) in grouped) {
+                        var subTot = 0
+                        var subEn = 0
+                        var modCnt = 0
+                        for (f in list) {
+                            subTot += f.totalSubFlags
+                            for (s in f.subFlags) {
+                                if (s.isEnabled) subEn++
+                                if (s.isModified) modCnt++
+                            }
+                        }
+                        counts[cat] = CategoryCountsSummary(subTot, subEn, modCnt)
+                    }
+                    FlagAnalysisUiComputedState(
+                        stats = stats,
+                        filteredFlags = filtered,
+                        categoryGroups = grouped,
+                        categoryCounts = counts
+                    )
+                }
+                _flagAnalysisComputed.value = computed
+            }
+        }
     }
 
     fun selectTab(tab: AppTab) {
         _currentTab.value = tab
+    }
+
+    fun selectToolTab(tab: ActiveToolTab) {
+        _activeToolTab.value = tab
+    }
+
+    fun openDiagnostics() {
+        _showDiagnosticsScreen.value = true
+    }
+
+    fun closeDiagnostics() {
+        _showDiagnosticsScreen.value = false
+    }
+
+    fun cancelActiveOperation() {
+        compareJob?.cancel(CancellationException("User cancelled"))
+        analysisImportJob?.cancel(CancellationException("User cancelled"))
+        analysisExportJob?.cancel(CancellationException("User cancelled"))
+        _operationProgress.value?.jobId?.let { PerformanceDiagnosticsManager.cancelJob(it) }
+        _operationProgress.value = OperationProgressState(
+            isActive = false,
+            stage = ProcessingStage.CANCELLED,
+            toolId = _operationProgress.value?.toolId ?: "metatools",
+            detail = "Operation cancelled",
+            isCancelled = true
+        )
+    }
+
+    fun dismissOperationProgress() {
+        if (_operationProgress.value?.isActive != true) {
+            _operationProgress.value = null
+        }
+    }
+
+    fun clearRoomCacheAndMetrics() {
+        viewModelScope.launch(Dispatchers.IO) {
+            MappingIndexService.invalidateAll()
+            val dao = com.example.data.db.MetaToolsDatabase.getInstance(getApplication()).metaToolsDao()
+            dao.clearMappingSnapshot("BUILTIN")
+            dao.clearMappingSnapshot("CUSTOM")
+            PerformanceDiagnosticsManager.resetMetrics()
+            _uiEvents.emit(UiEvent.ShowToast("Mapping cache and diagnostics cleared"))
+        }
     }
 
     fun openSettings() {
@@ -404,12 +560,22 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
         saveRecentSearch(query)
     }
 
+    fun loadMoreCategoryFlags(categoryId: String, step: Int = 60) {
+        val currentMap = _categoryDisplayLimits.value.toMutableMap()
+        currentMap[categoryId] = (currentMap[categoryId] ?: 60) + step
+        _categoryDisplayLimits.value = currentMap
+    }
+
     fun toggleCategory(categoryId: String) {
         val current = _expandedCategories.value.toMutableSet()
         if (current.contains(categoryId)) {
             current.remove(categoryId)
         } else {
             current.add(categoryId)
+            val limits = _categoryDisplayLimits.value
+            if (!limits.containsKey(categoryId)) {
+                _categoryDisplayLimits.value = limits + (categoryId to 60)
+            }
             // Load flags for this category if not yet cached
             if (!_categoryFlagsMap.value.containsKey(categoryId)) {
                 viewModelScope.launch {
@@ -700,10 +866,30 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
             }
             return
         }
-        viewModelScope.launch {
+        compareJob?.cancel(CancellationException("Replaced by new comparison"))
+        val jobId = PerformanceDiagnosticsManager.startJob(
+            toolId = "mapping_compare",
+            title = "Compare ${old.getLabel()} vs ${new.getLabel()}",
+            stage = ProcessingStage.COMPARING_FILES
+        )
+        compareJob = viewModelScope.launch {
             _isComparing.value = true
+            _operationProgress.value = OperationProgressState(
+                isActive = true,
+                stage = ProcessingStage.COMPARING_FILES,
+                toolId = "mapping_compare",
+                detail = "Streaming & comparing mappings...",
+                jobId = jobId
+            )
             try {
-                val report = repository.compareMappings(old, new)
+                val report = PerformanceDiagnosticsManager.measureStage(
+                    toolId = "mapping_compare",
+                    stage = ProcessingStage.COMPARING_FILES,
+                    itemCountProvider = { it.catalogFlags.size }
+                ) {
+                    repository.compareMappings(old, new)
+                }
+                ensureActive()
                 _comparisonReport.value = report
                 _multiFileReport.value = null
                 _sessionDiffReport.value = null
@@ -717,17 +903,44 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
                 rebuildGovernanceAsync(report)
                 repository.saveComparisonToHistory(report)
                 _compareHistory.value = repository.loadCompareHistoryList()
+                PerformanceDiagnosticsManager.finishJob(jobId, success = true)
+                _operationProgress.value = OperationProgressState(
+                    isActive = false,
+                    stage = ProcessingStage.COMPLETED,
+                    toolId = "mapping_compare",
+                    detail = "Compared ${report.catalogFlags.size} flags",
+                    progress = 1f
+                )
                 _uiEvents.emit(
                     UiEvent.ShowToast(
                         "Comparison complete: +${report.totalNewCount} new, -${report.totalRemovedCount} removed, ~${report.totalUpdatedCount} updated"
                     )
                 )
+            } catch (ce: CancellationException) {
+                PerformanceDiagnosticsManager.finishJob(jobId, success = false, cancelled = true)
+                _operationProgress.value = OperationProgressState(
+                    isActive = false,
+                    stage = ProcessingStage.CANCELLED,
+                    toolId = "mapping_compare",
+                    detail = "Comparison cancelled",
+                    isCancelled = true
+                )
             } catch (e: Exception) {
+                PerformanceDiagnosticsManager.recordFailure("mapping_compare", ProcessingStage.COMPARING_FILES, e)
+                PerformanceDiagnosticsManager.finishJob(jobId, success = false)
+                _operationProgress.value = OperationProgressState(
+                    isActive = false,
+                    stage = ProcessingStage.FAILED,
+                    toolId = "mapping_compare",
+                    detail = "Comparison failed",
+                    errorMessage = e.message
+                )
                 _uiEvents.emit(UiEvent.ShowToast("Comparison failed: ${e.message}"))
             } finally {
                 _isComparing.value = false
             }
         }
+        compareJob?.let { PerformanceDiagnosticsManager.attachJobHandle(jobId, it) }
     }
 
     // 3-File & Multi-File Comparison Management
@@ -1238,18 +1451,25 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
         categoryOverride: String? = null,
         selectedOnly: Boolean = false
     ) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch {
             try {
-                val content = buildExportContentForReport(
-                    report = report,
-                    type = type,
-                    format = format,
-                    categoryOverride = categoryOverride,
-                    selectedOnly = selectedOnly
-                )
-                getApplication<Application>().contentResolver.openOutputStream(uri)?.use { out ->
-                    out.write(content.toByteArray(Charsets.UTF_8))
-                } ?: throw IllegalStateException("Could not open destination stream")
+                val content = withContext(Dispatchers.Default) {
+                    buildExportContentForReport(
+                        report = report,
+                        type = type,
+                        format = format,
+                        categoryOverride = categoryOverride,
+                        selectedOnly = selectedOnly
+                    )
+                }
+                withContext(Dispatchers.IO) {
+                    StreamingJsonIo.writeTextToUriStreaming(
+                        context = getApplication(),
+                        uri = uri,
+                        content = content,
+                        toolId = "mapping_compare"
+                    )
+                }
                 _uiEvents.emit(
                     UiEvent.ShowToast(
                         if (selectedOnly) "Exported ${_selectedResultKeys.value.size} selected items (${format.extension.uppercase()})"
@@ -1522,9 +1742,12 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
     fun saveRawTextToUri(uri: Uri, content: String, successToast: String) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                getApplication<Application>().contentResolver.openOutputStream(uri)?.use { out ->
-                    out.write(content.toByteArray(Charsets.UTF_8))
-                } ?: throw IllegalStateException("Cannot open output stream")
+                StreamingJsonIo.writeTextToUriStreaming(
+                    context = getApplication(),
+                    uri = uri,
+                    content = content,
+                    toolId = "mapping_compare"
+                )
                 _uiEvents.emit(UiEvent.ShowToast(successToast))
             } catch (e: Exception) {
                 _uiEvents.emit(UiEvent.ShowToast("Save failed: ${e.message}"))
@@ -1532,14 +1755,16 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    suspend fun getMappingIndexByType(useCustom: Boolean): MappingIndex {
+        return MappingIndexService.getOrLoadIndex(getApplication(), useCustom)
+    }
+
+    suspend fun getActiveMappingIndex(): MappingIndex {
+        return MappingIndexService.getOrLoadActiveIndex(getApplication())
+    }
+
     suspend fun loadMappingFlagsByType(useCustom: Boolean): List<UniversalFlag> {
-        val src = if (useCustom && repository.hasCustomMappingAvailable()) {
-            val activeCustom = repository.getAvailableCompareSources().firstOrNull { it is CompareSource.ActiveCustom }
-            activeCustom ?: CompareSource.BuiltIn
-        } else {
-            CompareSource.BuiltIn
-        }
-        return repository.loadFlagsFromSource(src)
+        return MappingIndexService.getOrLoadIndex(getApplication(), useCustom).flags
     }
 
     // ==========================================
@@ -1552,46 +1777,76 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
         _hasSavedAnalysisSession.value = FlagAnalysisAdvancedEngine.hasSavedAnalysisSession(app)
     }
 
-    private fun refreshAnalysisMetrics(
+    private fun scheduleRefreshAnalysisMetrics(
         state: ParsedBackupState,
-        history: List<FlagChangeHistoryEntry> = _analysisChangeHistory.value
+        history: List<FlagChangeHistoryEntry> = _analysisChangeHistory.value,
+        immediate: Boolean = false
     ) {
-        _analysisCategoryStats.value = FlagAnalysisAdvancedEngine.getCategoryDistributionStats(state.flags)
-        val rawForIntegrity = rawLoadedBackupContent.ifEmpty {
-            FlagAnalysisEngine.generateExportContent(state).getOrNull() ?: "{}"
+        metricsRefreshJob?.cancel()
+        metricsRefreshJob = viewModelScope.launch(Dispatchers.Default) {
+            if (!immediate) delay(450L)
+            ensureActive()
+            val stats = FlagAnalysisAdvancedEngine.getCategoryDistributionStats(state.flags)
+            _analysisCategoryStats.value = stats
+            val integrity = FlagAnalysisAdvancedEngine.verifyBackupIntegrity(state, rawContent = "")
+            _analysisIntegrityReport.value = integrity
+            withContext(Dispatchers.IO) {
+                ensureActive()
+                FlagAnalysisAdvancedEngine.saveAnalysisSessionSnapshot(getApplication(), state, history)
+            }
+            _hasSavedAnalysisSession.value = true
         }
-        _analysisIntegrityReport.value = FlagAnalysisAdvancedEngine.verifyBackupIntegrity(state, rawForIntegrity)
-        FlagAnalysisAdvancedEngine.saveAnalysisSessionSnapshot(getApplication(), state, history)
-        _hasSavedAnalysisSession.value = true
+    }
+
+    fun toggleAnalysisCategoryExpanded(categoryName: String) {
+        val next = _expandedAnalysisCategories.value.toMutableSet()
+        if (next.contains(categoryName)) {
+            next.remove(categoryName)
+        } else {
+            next.add(categoryName)
+            val limits = _analysisCategoryDisplayLimits.value
+            if (!limits.containsKey(categoryName)) {
+                _analysisCategoryDisplayLimits.value = limits + (categoryName to 50)
+            }
+        }
+        _expandedAnalysisCategories.value = next
+    }
+
+    fun loadMoreAnalysisCategoryFlags(categoryName: String, step: Int = 50) {
+        val limits = _analysisCategoryDisplayLimits.value.toMutableMap()
+        limits[categoryName] = (limits[categoryName] ?: 50) + step
+        _analysisCategoryDisplayLimits.value = limits
     }
 
     fun restoreSavedFlagAnalysisSession() {
         viewModelScope.launch {
-            val mappingFlags = repository.getAllFlags()
+            val idx = MappingIndexService.getOrLoadActiveIndex(getApplication())
             val loaded = withContext(Dispatchers.IO) {
-                FlagAnalysisAdvancedEngine.loadSavedAnalysisSession(getApplication(), mappingFlags)
+                FlagAnalysisAdvancedEngine.loadSavedAnalysisSession(getApplication(), idx.flags)
             }
             if (loaded != null) {
                 val (restoredState, restoredRaw, restoredHistory) = loaded
-                rawLoadedBackupContent = restoredRaw
+                rawLoadedBackupContent = restoredRaw.takeIf { it.length <= 262_144 } ?: ""
                 _flagAnalysisState.value = restoredState
                 _analysisChangeHistory.value = restoredHistory
                 _selectedAnalysisSubFlags.value = emptySet()
+                _expandedAnalysisCategories.value = emptySet()
+                _analysisCategoryDisplayLimits.value = emptyMap()
                 _flagAnalysisSearchQuery.value = ""
                 _flagAnalysisFilter.value = FlagAnalysisFilter.ALL
                 _originalStateFilter.value = OriginalStateFilter.ANY
                 _modifiedStateFilter.value = ModifiedStateFilter.ANY
                 val slot = LoadedBackupSlot(
                     state = restoredState,
-                    rawContent = restoredRaw,
-                    checksum = MetaToolsSharedUtils.shortChecksum(restoredRaw),
+                    rawContent = "",
+                    checksum = restoredState.fileChecksumSha256.ifEmpty { MetaToolsSharedUtils.shortChecksum(restoredRaw) },
                     detectedSchemaLabel = FlagAnalysisAdvancedEngine.identifyBackupType(restoredState)
                 )
                 if (_loadedBackupSlots.value.none { it.checksum == slot.checksum }) {
                     _loadedBackupSlots.value = (listOf(slot) + _loadedBackupSlots.value).take(5)
                 }
                 _activeBackupSlotId.value = _loadedBackupSlots.value.firstOrNull { it.checksum == slot.checksum }?.id
-                refreshAnalysisMetrics(restoredState, restoredHistory)
+                scheduleRefreshAnalysisMetrics(restoredState, restoredHistory, immediate = true)
                 _uiEvents.emit(UiEvent.ShowToast("Restored previous session (${restoredState.fileName})"))
             } else {
                 _hasSavedAnalysisSession.value = false
@@ -1605,63 +1860,269 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
         _hasSavedAnalysisSession.value = false
     }
 
-    fun loadBackupForAnalysis(content: String, fileName: String) {
-        viewModelScope.launch {
+    fun importBackupFromUriForAnalysis(uri: Uri, fallbackName: String = "imported_backup.json") {
+        analysisImportJob?.cancel(CancellationException("Replaced by new backup import"))
+        val jobId = PerformanceDiagnosticsManager.startJob(
+            toolId = "flag_analysis",
+            title = "Analyze $fallbackName",
+            stage = ProcessingStage.READING_FILE
+        )
+        analysisImportJob = viewModelScope.launch {
             _isAnalyzingBackup.value = true
+            _operationProgress.value = OperationProgressState(
+                isActive = true,
+                stage = ProcessingStage.READING_FILE,
+                toolId = "flag_analysis",
+                detail = "Opening $fallbackName...",
+                jobId = jobId
+            )
             try {
-                val mappingFlags = repository.getAllFlags()
-                val result = FlagAnalysisEngine.parseBackup(content, fileName, mappingFlags)
-                if (result.isSuccess) {
-                    val state = result.getOrThrow()
-                    rawLoadedBackupContent = content
-                    _flagAnalysisState.value = state
-                    _flagAnalysisSearchQuery.value = ""
-                    _flagAnalysisFilter.value = FlagAnalysisFilter.ALL
-                    _originalStateFilter.value = OriginalStateFilter.ANY
-                    _modifiedStateFilter.value = ModifiedStateFilter.ANY
-                    _selectedAnalysisSubFlags.value = emptySet()
-                    _analysisChangeHistory.value = emptyList()
-                    val checksum = MetaToolsSharedUtils.shortChecksum(content)
-                    val existingSlot = _loadedBackupSlots.value.firstOrNull {
-                        it.state.fileName == fileName && it.checksum == checksum
-                    }
-                    val activeSlot = if (existingSlot != null) {
-                        existingSlot
-                    } else {
-                        val newSlot = LoadedBackupSlot(
-                            state = state,
-                            rawContent = content,
-                            checksum = checksum,
-                            detectedSchemaLabel = FlagAnalysisAdvancedEngine.identifyBackupType(state)
-                        )
-                        _loadedBackupSlots.value = (_loadedBackupSlots.value + newSlot).takeLast(5)
-                        newSlot
-                    }
-                    _activeBackupSlotId.value = activeSlot.id
-                    refreshAnalysisMetrics(state, emptyList())
-                    val app = getApplication<Application>()
-                    MetaToolsSharedUtils.recordRecentFile(
-                        app,
-                        com.example.data.RecentFileEntry(
-                            toolId = "flag_analysis",
-                            fileName = fileName,
-                            summary = "${state.totalUniversalFlags} flags • ${state.totalSubFlags} sub-flags"
-                        )
-                    )
-                    _uiEvents.emit(
-                        UiEvent.ShowToast(
-                            "Loaded ${state.fileName}: ${state.totalUniversalFlags} flags, ${state.totalSubFlags} sub-flags"
-                        )
-                    )
-                } else {
-                    _uiEvents.emit(UiEvent.ShowToast("Analysis failed: ${result.exceptionOrNull()?.message}"))
+                val app = getApplication<Application>()
+                val desc = withContext(Dispatchers.IO) {
+                    StreamingJsonIo.querySafFileDescriptor(app, uri, fallbackName)
                 }
+                _operationProgress.value = _operationProgress.value?.copy(
+                    stage = ProcessingStage.BUILDING_INDEX,
+                    detail = "Loading shared MetaConfig index..."
+                )
+                val mappingIdx = MappingIndexService.getOrLoadActiveIndex(app)
+                PerformanceDiagnosticsManager.updateJobStage(jobId, ProcessingStage.RESOLVING_NAMES)
+                _operationProgress.value = _operationProgress.value?.copy(
+                    stage = ProcessingStage.RESOLVING_NAMES,
+                    detail = "Streaming JSON & resolving names..."
+                )
+
+                val result = withContext(Dispatchers.IO) {
+                    ensureActive()
+                    app.contentResolver.openInputStream(uri)?.use { input ->
+                        FlagAnalysisEngine.parseBackupStream(
+                            inputStream = input,
+                            fileName = desc.displayName,
+                            mappingFlags = mappingIdx.flags,
+                            mappingIndex = mappingIdx,
+                            knownByteSize = desc.byteSize
+                        )
+                    } ?: Result.failure(IllegalStateException("Could not open selected file from storage."))
+                }
+                applyParsedAnalysisResult(result, desc.displayName, "", jobId)
+            } catch (ce: CancellationException) {
+                PerformanceDiagnosticsManager.finishJob(jobId, success = false, cancelled = true)
+                _operationProgress.value = OperationProgressState(
+                    isActive = false,
+                    stage = ProcessingStage.CANCELLED,
+                    toolId = "flag_analysis",
+                    detail = "Analysis cancelled",
+                    isCancelled = true
+                )
             } catch (e: Exception) {
+                PerformanceDiagnosticsManager.recordFailure("flag_analysis", ProcessingStage.PARSING_JSON, e)
+                PerformanceDiagnosticsManager.finishJob(jobId, success = false)
+                _operationProgress.value = OperationProgressState(
+                    isActive = false,
+                    stage = ProcessingStage.FAILED,
+                    toolId = "flag_analysis",
+                    detail = "Error loading backup",
+                    errorMessage = e.message
+                )
                 _uiEvents.emit(UiEvent.ShowToast("Error loading backup: ${e.message}"))
             } finally {
                 _isAnalyzingBackup.value = false
             }
         }
+        analysisImportJob?.let { PerformanceDiagnosticsManager.attachJobHandle(jobId, it) }
+    }
+
+    fun loadBackupForAnalysis(content: String, fileName: String) {
+        analysisImportJob?.cancel(CancellationException("Replaced by new backup import"))
+        val jobId = PerformanceDiagnosticsManager.startJob(
+            toolId = "flag_analysis",
+            title = "Analyze $fileName",
+            stage = ProcessingStage.PARSING_JSON
+        )
+        analysisImportJob = viewModelScope.launch {
+            _isAnalyzingBackup.value = true
+            _operationProgress.value = OperationProgressState(
+                isActive = true,
+                stage = ProcessingStage.PARSING_JSON,
+                toolId = "flag_analysis",
+                detail = "Parsing $fileName...",
+                jobId = jobId
+            )
+            try {
+                val mappingIdx = MappingIndexService.getOrLoadActiveIndex(getApplication())
+                val result = withContext(Dispatchers.Default) {
+                    ensureActive()
+                    FlagAnalysisEngine.parseBackup(content, fileName, mappingIdx.flags, mappingIdx)
+                }
+                applyParsedAnalysisResult(result, fileName, content, jobId)
+            } catch (ce: CancellationException) {
+                PerformanceDiagnosticsManager.finishJob(jobId, success = false, cancelled = true)
+                _operationProgress.value = OperationProgressState(
+                    isActive = false,
+                    stage = ProcessingStage.CANCELLED,
+                    toolId = "flag_analysis",
+                    detail = "Analysis cancelled",
+                    isCancelled = true
+                )
+            } catch (e: Exception) {
+                PerformanceDiagnosticsManager.recordFailure("flag_analysis", ProcessingStage.PARSING_JSON, e)
+                PerformanceDiagnosticsManager.finishJob(jobId, success = false)
+                _operationProgress.value = OperationProgressState(
+                    isActive = false,
+                    stage = ProcessingStage.FAILED,
+                    toolId = "flag_analysis",
+                    detail = "Error loading backup",
+                    errorMessage = e.message
+                )
+                _uiEvents.emit(UiEvent.ShowToast("Error loading backup: ${e.message}"))
+            } finally {
+                _isAnalyzingBackup.value = false
+            }
+        }
+        analysisImportJob?.let { PerformanceDiagnosticsManager.attachJobHandle(jobId, it) }
+    }
+
+    private suspend fun applyParsedAnalysisResult(
+        result: Result<ParsedBackupState>,
+        fileName: String,
+        rawTextIfSmall: String,
+        jobId: String
+    ) {
+        if (result.isSuccess) {
+            val state = result.getOrThrow()
+            PerformanceDiagnosticsManager.updateJobStage(jobId, ProcessingStage.ANALYZING_ENTRIES, state.totalUniversalFlags, state.totalUniversalFlags)
+            rawLoadedBackupContent = rawTextIfSmall.takeIf { it.length <= 262_144 } ?: ""
+            _flagAnalysisState.value = state
+            _flagAnalysisSearchQuery.value = ""
+            _flagAnalysisFilter.value = FlagAnalysisFilter.ALL
+            _originalStateFilter.value = OriginalStateFilter.ANY
+            _modifiedStateFilter.value = ModifiedStateFilter.ANY
+            _selectedAnalysisSubFlags.value = emptySet()
+            _expandedAnalysisCategories.value = emptySet()
+            _analysisCategoryDisplayLimits.value = emptyMap()
+            _analysisChangeHistory.value = emptyList()
+
+            val checksum = state.fileChecksumSha256.ifEmpty {
+                if (rawTextIfSmall.isNotEmpty()) MetaToolsSharedUtils.shortChecksum(rawTextIfSmall) else state.fileName
+            }
+            val existingSlot = _loadedBackupSlots.value.firstOrNull {
+                it.state.fileName == fileName && it.checksum == checksum
+            }
+            val activeSlot = if (existingSlot != null) {
+                existingSlot
+            } else {
+                val newSlot = LoadedBackupSlot(
+                    state = state,
+                    rawContent = "",
+                    checksum = checksum,
+                    detectedSchemaLabel = FlagAnalysisAdvancedEngine.identifyBackupType(state)
+                )
+                _loadedBackupSlots.value = (_loadedBackupSlots.value + newSlot).takeLast(5)
+                newSlot
+            }
+            _activeBackupSlotId.value = activeSlot.id
+            scheduleRefreshAnalysisMetrics(state, emptyList(), immediate = true)
+
+            val app = getApplication<Application>()
+            withContext(Dispatchers.IO) {
+                MetaToolsSharedUtils.recordRecentFile(
+                    app,
+                    com.example.data.RecentFileEntry(
+                        toolId = "flag_analysis",
+                        fileName = fileName,
+                        summary = "${state.totalUniversalFlags} flags • ${state.totalSubFlags} sub-flags"
+                    )
+                )
+            }
+            PerformanceDiagnosticsManager.recordFileMetrics(
+                byteSize = state.byteSize,
+                universalCount = state.totalUniversalFlags,
+                subFlagCount = state.totalSubFlags
+            )
+            PerformanceDiagnosticsManager.finishJob(jobId, success = true)
+            _operationProgress.value = OperationProgressState(
+                isActive = false,
+                stage = ProcessingStage.COMPLETED,
+                toolId = "flag_analysis",
+                detail = "Analyzed ${state.totalUniversalFlags} flags",
+                progress = 1f,
+                processedCount = state.totalUniversalFlags,
+                totalCount = state.totalUniversalFlags
+            )
+            _uiEvents.emit(
+                UiEvent.ShowToast(
+                    "Loaded ${state.fileName}: ${state.totalUniversalFlags} flags, ${state.totalSubFlags} sub-flags"
+                )
+            )
+        } else {
+            val msg = result.exceptionOrNull()?.message ?: "Invalid backup"
+            PerformanceDiagnosticsManager.finishJob(jobId, success = false)
+            _operationProgress.value = OperationProgressState(
+                isActive = false,
+                stage = ProcessingStage.FAILED,
+                toolId = "flag_analysis",
+                detail = "Analysis failed",
+                errorMessage = msg
+            )
+            _uiEvents.emit(UiEvent.ShowToast("Analysis failed: $msg"))
+        }
+    }
+
+    fun exportAnalysisBackupToUri(uri: Uri, onComplete: (Result<Unit>) -> Unit = {}) {
+        val currentState = _flagAnalysisState.value ?: return
+        analysisExportJob?.cancel(CancellationException("Replaced by newer export"))
+        val jobId = PerformanceDiagnosticsManager.startJob(
+            toolId = "flag_analysis",
+            title = "Export ${currentState.fileName}",
+            stage = ProcessingStage.GENERATING_OUTPUT
+        )
+        analysisExportJob = viewModelScope.launch {
+            _operationProgress.value = OperationProgressState(
+                isActive = true,
+                stage = ProcessingStage.GENERATING_OUTPUT,
+                toolId = "flag_analysis",
+                detail = "Streaming backup export...",
+                jobId = jobId
+            )
+            try {
+                PerformanceDiagnosticsManager.updateJobStage(jobId, ProcessingStage.SAVING_FILE)
+                withContext(Dispatchers.IO) {
+                    StreamingJsonIo.writeToUriStreaming(
+                        context = getApplication(),
+                        uri = uri,
+                        toolId = "flag_analysis"
+                    ) { sink ->
+                        FlagAnalysisEngine.writeExportToSink(sink, currentState, pretty = true)
+                    }
+                }
+                PerformanceDiagnosticsManager.finishJob(jobId, success = true)
+                _operationProgress.value = OperationProgressState(
+                    isActive = false,
+                    stage = ProcessingStage.COMPLETED,
+                    toolId = "flag_analysis",
+                    detail = "Saved modified backup",
+                    progress = 1f
+                )
+                _uiEvents.emit(UiEvent.ShowToast("Exported backup saved successfully!"))
+                onComplete(Result.success(Unit))
+            } catch (ce: CancellationException) {
+                PerformanceDiagnosticsManager.finishJob(jobId, success = false, cancelled = true)
+                onComplete(Result.failure(ce))
+            } catch (e: Exception) {
+                PerformanceDiagnosticsManager.recordFailure("flag_analysis", ProcessingStage.SAVING_FILE, e)
+                PerformanceDiagnosticsManager.finishJob(jobId, success = false)
+                _operationProgress.value = OperationProgressState(
+                    isActive = false,
+                    stage = ProcessingStage.FAILED,
+                    toolId = "flag_analysis",
+                    detail = "Export failed",
+                    errorMessage = e.message
+                )
+                _uiEvents.emit(UiEvent.ShowToast("Export error: ${e.message}"))
+                onComplete(Result.failure(e))
+            }
+        }
+        analysisExportJob?.let { PerformanceDiagnosticsManager.attachJobHandle(jobId, it) }
     }
 
     fun toggleAnalysisSubFlag(universalCode: String, subCode: String) {
@@ -1686,24 +2147,26 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
         val updatedState = current.copy(flags = updatedFlags)
         _flagAnalysisState.value = updatedState
         _analysisChangeHistory.value = newHistory.take(300)
-        refreshAnalysisMetrics(updatedState, _analysisChangeHistory.value)
+        scheduleRefreshAnalysisMetrics(updatedState, _analysisChangeHistory.value)
     }
 
     fun setAnalysisCategoryState(category: String, enable: Boolean) {
         val current = _flagAnalysisState.value ?: return
-        val catKeys = FlagAnalysisAdvancedEngine.selectAllInCategory(current.flags, category)
-        val (updatedFlags, entries) = FlagAnalysisAdvancedEngine.applyBulkStateToSelectedSubFlags(
-            flags = current.flags,
-            selectedSubKeys = catKeys,
-            newEnabled = enable,
-            actionSource = "Category: $category"
-        )
-        val newHistory = (entries + _analysisChangeHistory.value).take(300)
-        val updatedState = current.copy(flags = updatedFlags)
-        _flagAnalysisState.value = updatedState
-        _analysisChangeHistory.value = newHistory
-        refreshAnalysisMetrics(updatedState, newHistory)
         viewModelScope.launch {
+            val (updatedFlags, entries) = withContext(Dispatchers.Default) {
+                val catKeys = FlagAnalysisAdvancedEngine.selectAllInCategory(current.flags, category)
+                FlagAnalysisAdvancedEngine.applyBulkStateToSelectedSubFlags(
+                    flags = current.flags,
+                    selectedSubKeys = catKeys,
+                    newEnabled = enable,
+                    actionSource = "Category: $category"
+                )
+            }
+            val newHistory = (entries + _analysisChangeHistory.value).take(300)
+            val updatedState = current.copy(flags = updatedFlags)
+            _flagAnalysisState.value = updatedState
+            _analysisChangeHistory.value = newHistory
+            scheduleRefreshAnalysisMetrics(updatedState, newHistory)
             _uiEvents.emit(
                 UiEvent.ShowToast("${if (enable) "Enabled" else "Disabled"} all flags in $category")
             )
@@ -1712,19 +2175,21 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun setAnalysisAllFlagsState(enable: Boolean) {
         val current = _flagAnalysisState.value ?: return
-        val allKeys = current.flags.flatMap { u -> u.subFlags.map { s -> "${u.code}::${s.subCode}" } }.toSet()
-        val (updatedFlags, entries) = FlagAnalysisAdvancedEngine.applyBulkStateToSelectedSubFlags(
-            flags = current.flags,
-            selectedSubKeys = allKeys,
-            newEnabled = enable,
-            actionSource = "Global ${if (enable) "Enable" else "Disable"}"
-        )
-        val newHistory = (entries + _analysisChangeHistory.value).take(300)
-        val updatedState = current.copy(flags = updatedFlags)
-        _flagAnalysisState.value = updatedState
-        _analysisChangeHistory.value = newHistory
-        refreshAnalysisMetrics(updatedState, newHistory)
         viewModelScope.launch {
+            val (updatedFlags, entries) = withContext(Dispatchers.Default) {
+                val allKeys = current.flags.flatMap { u -> u.subFlags.map { s -> "${u.code}::${s.subCode}" } }.toSet()
+                FlagAnalysisAdvancedEngine.applyBulkStateToSelectedSubFlags(
+                    flags = current.flags,
+                    selectedSubKeys = allKeys,
+                    newEnabled = enable,
+                    actionSource = "Global ${if (enable) "Enable" else "Disable"}"
+                )
+            }
+            val newHistory = (entries + _analysisChangeHistory.value).take(300)
+            val updatedState = current.copy(flags = updatedFlags)
+            _flagAnalysisState.value = updatedState
+            _analysisChangeHistory.value = newHistory
+            scheduleRefreshAnalysisMetrics(updatedState, newHistory)
             _uiEvents.emit(
                 UiEvent.ShowToast("${if (enable) "Enabled" else "Disabled"} all flags in backup")
             )
@@ -1753,26 +2218,28 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
         val updatedState = current.copy(flags = updatedFlags)
         _flagAnalysisState.value = updatedState
         _analysisChangeHistory.value = newHistory.take(300)
-        refreshAnalysisMetrics(updatedState, _analysisChangeHistory.value)
+        scheduleRefreshAnalysisMetrics(updatedState, _analysisChangeHistory.value)
     }
 
     fun resetAllAnalysisFlags() {
         val current = _flagAnalysisState.value ?: return
-        val modKeys = current.flags.flatMap { u ->
-            u.subFlags.filter { it.isModified }.map { "${u.code}::${it.subCode}" }
-        }.toSet()
-        val (updatedFlags, entries) = FlagAnalysisAdvancedEngine.applyBulkStateToSelectedSubFlags(
-            flags = current.flags,
-            selectedSubKeys = modKeys,
-            newEnabled = null,
-            actionSource = "Restore All"
-        )
-        val newHistory = (entries + _analysisChangeHistory.value).take(300)
-        val updatedState = current.copy(flags = updatedFlags)
-        _flagAnalysisState.value = updatedState
-        _analysisChangeHistory.value = newHistory
-        refreshAnalysisMetrics(updatedState, newHistory)
         viewModelScope.launch {
+            val (updatedFlags, entries) = withContext(Dispatchers.Default) {
+                val modKeys = current.flags.flatMap { u ->
+                    u.subFlags.filter { it.isModified }.map { "${u.code}::${it.subCode}" }
+                }.toSet()
+                FlagAnalysisAdvancedEngine.applyBulkStateToSelectedSubFlags(
+                    flags = current.flags,
+                    selectedSubKeys = modKeys,
+                    newEnabled = null,
+                    actionSource = "Restore All"
+                )
+            }
+            val newHistory = (entries + _analysisChangeHistory.value).take(300)
+            val updatedState = current.copy(flags = updatedFlags)
+            _flagAnalysisState.value = updatedState
+            _analysisChangeHistory.value = newHistory
+            scheduleRefreshAnalysisMetrics(updatedState, newHistory)
             _uiEvents.emit(UiEvent.ShowToast("Reset all modified flags to original state"))
         }
     }
@@ -1803,7 +2270,12 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun invertAnalysisSelection() {
         val current = _flagAnalysisState.value ?: return
-        _selectedAnalysisSubFlags.value = FlagAnalysisAdvancedEngine.invertSelection(current.flags, _selectedAnalysisSubFlags.value)
+        viewModelScope.launch {
+            val inverted = withContext(Dispatchers.Default) {
+                FlagAnalysisAdvancedEngine.invertSelection(current.flags, _selectedAnalysisSubFlags.value)
+            }
+            _selectedAnalysisSubFlags.value = inverted
+        }
     }
 
     fun clearAnalysisSelection() {
@@ -1819,18 +2291,20 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
             false -> "Bulk Disable (${sel.size})"
             null -> "Bulk Restore (${sel.size})"
         }
-        val (updatedFlags, entries) = FlagAnalysisAdvancedEngine.applyBulkStateToSelectedSubFlags(
-            flags = current.flags,
-            selectedSubKeys = sel,
-            newEnabled = enable,
-            actionSource = actionLabel
-        )
-        val newHistory = (entries + _analysisChangeHistory.value).take(300)
-        val updatedState = current.copy(flags = updatedFlags)
-        _flagAnalysisState.value = updatedState
-        _analysisChangeHistory.value = newHistory
-        refreshAnalysisMetrics(updatedState, newHistory)
         viewModelScope.launch {
+            val (updatedFlags, entries) = withContext(Dispatchers.Default) {
+                FlagAnalysisAdvancedEngine.applyBulkStateToSelectedSubFlags(
+                    flags = current.flags,
+                    selectedSubKeys = sel,
+                    newEnabled = enable,
+                    actionSource = actionLabel
+                )
+            }
+            val newHistory = (entries + _analysisChangeHistory.value).take(300)
+            val updatedState = current.copy(flags = updatedFlags)
+            _flagAnalysisState.value = updatedState
+            _analysisChangeHistory.value = newHistory
+            scheduleRefreshAnalysisMetrics(updatedState, newHistory)
             val verb = when (enable) {
                 true -> "Enabled"
                 false -> "Disabled"
@@ -1840,30 +2314,79 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun addBackupSlotForComparison(content: String, fileName: String) {
+    fun addBackupSlotFromUriForComparison(uri: Uri, fallbackName: String = "compare_backup.json") {
         viewModelScope.launch {
-            val mappingFlags = repository.getAllFlags()
-            val result = FlagAnalysisEngine.parseBackup(content, fileName, mappingFlags)
+            val app = getApplication<Application>()
+            val desc = withContext(Dispatchers.IO) { StreamingJsonIo.querySafFileDescriptor(app, uri, fallbackName) }
+            val idx = MappingIndexService.getOrLoadActiveIndex(app)
+            val result = withContext(Dispatchers.IO) {
+                app.contentResolver.openInputStream(uri)?.use { stream ->
+                    FlagAnalysisEngine.parseBackupStream(
+                        inputStream = stream,
+                        fileName = desc.displayName,
+                        mappingFlags = idx.flags,
+                        mappingIndex = idx,
+                        knownByteSize = desc.byteSize
+                    )
+                } ?: Result.failure(IllegalStateException("Could not open comparison file"))
+            }
             if (result.isSuccess) {
                 val parsed = result.getOrThrow()
                 val slot = LoadedBackupSlot(
                     state = parsed,
-                    rawContent = content,
-                    checksum = MetaToolsSharedUtils.shortChecksum(content),
+                    rawContent = "",
+                    checksum = parsed.fileChecksumSha256,
+                    detectedSchemaLabel = FlagAnalysisAdvancedEngine.identifyBackupType(parsed)
+                )
+                _loadedBackupSlots.value = (_loadedBackupSlots.value + slot).takeLast(5)
+                val current = _flagAnalysisState.value
+                if (current != null) {
+                    _multiBackupCompareReport.value = withContext(Dispatchers.Default) {
+                        FlagAnalysisAdvancedEngine.compareBackups(
+                            stateA = current,
+                            stateB = slot.state,
+                            useCurrentStateA = true,
+                            useCurrentStateB = true,
+                            labelA = "${current.fileName} (Active)",
+                            labelB = slot.state.fileName
+                        )
+                    }
+                }
+                _uiEvents.emit(UiEvent.ShowToast("Added comparison slot: ${desc.displayName}"))
+            } else {
+                _uiEvents.emit(UiEvent.ShowToast("Invalid backup slot: ${result.exceptionOrNull()?.message}"))
+            }
+        }
+    }
+
+    fun addBackupSlotForComparison(content: String, fileName: String) {
+        viewModelScope.launch {
+            val idx = MappingIndexService.getOrLoadActiveIndex(getApplication())
+            val result = withContext(Dispatchers.Default) {
+                FlagAnalysisEngine.parseBackup(content, fileName, idx.flags, idx)
+            }
+            if (result.isSuccess) {
+                val parsed = result.getOrThrow()
+                val slot = LoadedBackupSlot(
+                    state = parsed,
+                    rawContent = "",
+                    checksum = parsed.fileChecksumSha256.ifEmpty { MetaToolsSharedUtils.shortChecksum(content) },
                     detectedSchemaLabel = FlagAnalysisAdvancedEngine.identifyBackupType(parsed)
                 )
                 val updated = (_loadedBackupSlots.value + slot).takeLast(5)
                 _loadedBackupSlots.value = updated
                 val current = _flagAnalysisState.value
                 if (current != null) {
-                    _multiBackupCompareReport.value = FlagAnalysisAdvancedEngine.compareBackups(
-                        stateA = current,
-                        stateB = slot.state,
-                        useCurrentStateA = true,
-                        useCurrentStateB = true,
-                        labelA = "${current.fileName} (Active)",
-                        labelB = slot.state.fileName
-                    )
+                    _multiBackupCompareReport.value = withContext(Dispatchers.Default) {
+                        FlagAnalysisAdvancedEngine.compareBackups(
+                            stateA = current,
+                            stateB = slot.state,
+                            useCurrentStateA = true,
+                            useCurrentStateB = true,
+                            labelA = "${current.fileName} (Active)",
+                            labelB = slot.state.fileName
+                        )
+                    }
                 }
                 _uiEvents.emit(UiEvent.ShowToast("Added comparison slot: $fileName"))
             } else {
@@ -1877,8 +2400,10 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
         _flagAnalysisState.value = slot.state
         _activeBackupSlotId.value = slot.id
         _selectedAnalysisSubFlags.value = emptySet()
+        _expandedAnalysisCategories.value = emptySet()
+        _analysisCategoryDisplayLimits.value = emptyMap()
         _analysisChangeHistory.value = emptyList()
-        refreshAnalysisMetrics(slot.state, emptyList())
+        scheduleRefreshAnalysisMetrics(slot.state, emptyList(), immediate = true)
         viewModelScope.launch {
             _uiEvents.emit(UiEvent.ShowToast("Switched to slot: ${slot.state.fileName}"))
         }
@@ -1886,25 +2411,33 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun compareBeforeAfterCurrentEdits() {
         val current = _flagAnalysisState.value ?: return
-        _multiBackupCompareReport.value = FlagAnalysisAdvancedEngine.compareBackups(
-            stateA = current,
-            stateB = current,
-            useCurrentStateA = false,
-            useCurrentStateB = true,
-            labelA = "${current.fileName} (Before Edits)",
-            labelB = "${current.fileName} (After Edits)"
-        )
+        viewModelScope.launch {
+            _multiBackupCompareReport.value = withContext(Dispatchers.Default) {
+                FlagAnalysisAdvancedEngine.compareBackups(
+                    stateA = current,
+                    stateB = current,
+                    useCurrentStateA = false,
+                    useCurrentStateB = true,
+                    labelA = "${current.fileName} (Before Edits)",
+                    labelB = "${current.fileName} (After Edits)"
+                )
+            }
+        }
     }
 
     fun compareTwoLoadedSlots(slotA: LoadedBackupSlot, slotB: LoadedBackupSlot) {
-        _multiBackupCompareReport.value = FlagAnalysisAdvancedEngine.compareBackups(
-            stateA = slotA.state,
-            stateB = slotB.state,
-            useCurrentStateA = true,
-            useCurrentStateB = true,
-            labelA = slotA.state.fileName,
-            labelB = slotB.state.fileName
-        )
+        viewModelScope.launch {
+            _multiBackupCompareReport.value = withContext(Dispatchers.Default) {
+                FlagAnalysisAdvancedEngine.compareBackups(
+                    stateA = slotA.state,
+                    stateB = slotB.state,
+                    useCurrentStateA = true,
+                    useCurrentStateB = true,
+                    labelA = slotA.state.fileName,
+                    labelB = slotB.state.fileName
+                )
+            }
+        }
     }
 
     fun removeBackupSlot(slotId: String) {
@@ -1924,13 +2457,17 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun applyAnalysisCollection(collection: SavedFlagCollection) {
         val current = _flagAnalysisState.value ?: return
-        val (updatedFlags, entries) = FlagAnalysisAdvancedEngine.applyCollectionToFlags(current.flags, collection)
-        val newHistory = (entries + _analysisChangeHistory.value).take(300)
-        val updatedState = current.copy(flags = updatedFlags)
-        _flagAnalysisState.value = updatedState
-        _analysisChangeHistory.value = newHistory
-        refreshAnalysisMetrics(updatedState, newHistory)
-        viewModelScope.launch { _uiEvents.emit(UiEvent.ShowToast("Applied '${collection.name}': ${entries.size} changes")) }
+        viewModelScope.launch {
+            val (updatedFlags, entries) = withContext(Dispatchers.Default) {
+                FlagAnalysisAdvancedEngine.applyCollectionToFlags(current.flags, collection)
+            }
+            val newHistory = (entries + _analysisChangeHistory.value).take(300)
+            val updatedState = current.copy(flags = updatedFlags)
+            _flagAnalysisState.value = updatedState
+            _analysisChangeHistory.value = newHistory
+            scheduleRefreshAnalysisMetrics(updatedState, newHistory)
+            _uiEvents.emit(UiEvent.ShowToast("Applied '${collection.name}': ${entries.size} changes"))
+        }
     }
 
     fun deleteAnalysisCollection(collectionId: String) {
@@ -1957,18 +2494,17 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun undoAnalysisChangeEntry(entry: FlagChangeHistoryEntry) {
         val current = _flagAnalysisState.value ?: return
-        val updatedFlags = current.flags.map { u ->
-            if (u.code == entry.universalCode) {
-                u.copy(subFlags = u.subFlags.map { s ->
-                    if (s.subCode == entry.subCode) s.copy(isEnabled = entry.previousState) else s
-                })
-            } else u
-        }
+        val updatedFlags = FlagAnalysisEngine.updateSubFlagState(
+            flags = current.flags,
+            universalCode = entry.universalCode,
+            subCode = entry.subCode,
+            newEnabled = entry.previousState
+        )
         val remaining = _analysisChangeHistory.value.filterNot { it.id == entry.id }
         val updatedState = current.copy(flags = updatedFlags)
         _flagAnalysisState.value = updatedState
         _analysisChangeHistory.value = remaining
-        refreshAnalysisMetrics(updatedState, remaining)
+        scheduleRefreshAnalysisMetrics(updatedState, remaining)
     }
 
     fun clearAnalysisHistory() {
@@ -1992,17 +2528,63 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun clearFlagAnalysis() {
+        analysisImportJob?.cancel(CancellationException("Cleared analysis"))
+        metricsRefreshJob?.cancel()
         _flagAnalysisState.value = null
+        _flagAnalysisComputed.value = FlagAnalysisUiComputedState()
         _flagAnalysisSearchQuery.value = ""
         _flagAnalysisFilter.value = FlagAnalysisFilter.ALL
         _originalStateFilter.value = OriginalStateFilter.ANY
         _modifiedStateFilter.value = ModifiedStateFilter.ANY
         _selectedAnalysisSubFlags.value = emptySet()
+        _expandedAnalysisCategories.value = emptySet()
+        _analysisCategoryDisplayLimits.value = emptyMap()
         _analysisChangeHistory.value = emptyList()
         _analysisIntegrityReport.value = null
         _analysisCategoryStats.value = emptyList()
         _multiBackupCompareReport.value = null
         _collectionComparisonResult.value = null
         _activeBackupSlotId.value = null
+    }
+
+    private fun filterAnalysisFlagsInternal(
+        flags: List<AnalyzedUniversalFlag>,
+        query: String,
+        filter: FlagAnalysisFilter,
+        origFilter: OriginalStateFilter,
+        modFilter: ModifiedStateFilter
+    ): List<AnalyzedUniversalFlag> {
+        val trimmed = query.trim().lowercase(Locale.ROOT)
+        return flags.mapNotNull { uFlag ->
+            if (!FlagAnalysisAdvancedEngine.matchesOriginalAndModifiedFilters(uFlag, origFilter, modFilter)) {
+                return@mapNotNull null
+            }
+            val matchesQuery = if (trimmed.isEmpty()) {
+                true
+            } else {
+                uFlag.name.lowercase(Locale.ROOT).contains(trimmed) ||
+                    uFlag.code.contains(trimmed) ||
+                    uFlag.category.lowercase(Locale.ROOT).contains(trimmed) ||
+                    uFlag.subFlags.any {
+                        it.name.lowercase(Locale.ROOT).contains(trimmed) || it.subCode.contains(trimmed)
+                    }
+            }
+            if (!matchesQuery) return@mapNotNull null
+
+            val filteredSubFlags = when (filter) {
+                FlagAnalysisFilter.ALL -> uFlag.subFlags
+                FlagAnalysisFilter.ENABLED -> uFlag.subFlags.filter { it.isEnabled }
+                FlagAnalysisFilter.DISABLED -> uFlag.subFlags.filter { !it.isEnabled }
+                FlagAnalysisFilter.MODIFIED -> uFlag.subFlags.filter { it.isModified }
+                FlagAnalysisFilter.UNKNOWN -> uFlag.subFlags.filter { it.isUnknown || uFlag.isUnknown }
+            }
+
+            if (filteredSubFlags.isNotEmpty() || (filter == FlagAnalysisFilter.UNKNOWN && uFlag.isUnknown)) {
+                if (filteredSubFlags === uFlag.subFlags) uFlag
+                else uFlag.copy(subFlags = if (filteredSubFlags.isNotEmpty()) filteredSubFlags else uFlag.subFlags)
+            } else {
+                null
+            }
+        }
     }
 }

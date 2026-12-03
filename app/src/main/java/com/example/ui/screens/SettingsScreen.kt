@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -185,6 +186,26 @@ fun SettingsScreen(
                 viewModel.clearRecentSearches()
             },
             testTag = "settings_clear_search_history"
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Text(
+            text = "DEVELOPER TOOLS",
+            color = TextTertiary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.5.sp
+        )
+
+        SettingsActionRow(
+            title = "Performance Diagnostics",
+            subtitle = "Heap usage, cache metrics, stage timings & background jobs",
+            icon = Icons.Default.Speed,
+            onClick = {
+                viewModel.openDiagnostics()
+            },
+            testTag = "settings_performance_diagnostics"
         )
     }
 }

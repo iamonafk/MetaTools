@@ -473,43 +473,61 @@ object FlagTransferEngine {
     fun executeTransfer(
         currentDestination: List<TransferUniversalFlag>,
         nonConflicting: List<TransferUniversalFlag>,
-        resolvedConflicts: List<TransferConflictItem>
+        resolvedConflicts: List<TransferConflictItem>,
+        renumberAtEnd: Boolean = true
     ): ExecutedTransferResult {
-        val resultList = currentDestination.toMutableList()
+        val resultList = ArrayList<TransferUniversalFlag>(currentDestination.size + nonConflicting.size + resolvedConflicts.size)
+        resultList.addAll(currentDestination)
+        val indexById = HashMap<String, Int>((resultList.size * 1.4f).toInt().coerceAtLeast(16))
+        for (i in resultList.indices) {
+            indexById[resultList[i].id] = i
+        }
+
         var copied = 0
         var skipped = 0
-        val transferredSourceIds = HashSet<String>()
-        val summaryLines = ArrayList<String>()
+        val transferredSourceIds = HashSet<String>(nonConflicting.size + resolvedConflicts.size)
+        val summaryLines = ArrayList<String>(minOf(200, nonConflicting.size + resolvedConflicts.size))
         val now = System.currentTimeMillis()
 
         // 1. Add all non-conflicting incoming entries
         for (incoming in nonConflicting) {
-            val cloned = cloneForDestination(incoming, resultList.size + 1, now)
+            val newIdx = resultList.size
+            val cloned = cloneForDestination(incoming, newIdx + 1, now)
             resultList.add(cloned)
+            indexById[cloned.id] = newIdx
             copied++
             transferredSourceIds.add(incoming.id)
-            summaryLines.add("Copied ${incoming.code}:${incoming.name} (${incoming.subFlags.size} subflags)")
+            if (summaryLines.size < 200) {
+                summaryLines.add("Copied ${incoming.code}:${incoming.name} (${incoming.subFlags.size} subflags)")
+            }
         }
 
-        // 2. Apply conflict resolutions
+        // 2. Apply conflict resolutions in O(1)
         for (conflict in resolvedConflicts) {
             val incoming = conflict.incomingFlag
-            val existingIdx = resultList.indexOfFirst { it.id == conflict.existingFlagInB.id }
+            val existingIdx = indexById[conflict.existingFlagInB.id] ?: -1
             when (conflict.selectedAction) {
                 ConflictResolutionAction.SKIP -> {
                     skipped++
-                    summaryLines.add("Skipped duplicate ${incoming.code}:${incoming.name}")
+                    if (summaryLines.size < 200) {
+                        summaryLines.add("Skipped duplicate ${incoming.code}:${incoming.name}")
+                    }
                 }
                 ConflictResolutionAction.REPLACE -> {
                     val replacement = cloneForDestination(incoming, if (existingIdx >= 0) existingIdx + 1 else resultList.size + 1, now)
                     if (existingIdx >= 0) {
                         resultList[existingIdx] = replacement
+                        indexById[replacement.id] = existingIdx
                     } else {
+                        val newIdx = resultList.size
                         resultList.add(replacement)
+                        indexById[replacement.id] = newIdx
                     }
                     copied++
                     transferredSourceIds.add(incoming.id)
-                    summaryLines.add("Replaced ${incoming.code}:${incoming.name}")
+                    if (summaryLines.size < 200) {
+                        summaryLines.add("Replaced ${incoming.code}:${incoming.name}")
+                    }
                 }
                 ConflictResolutionAction.MERGE_SUBFLAGS -> {
                     if (existingIdx >= 0) {
@@ -524,21 +542,28 @@ object FlagTransferEngine {
                         )
                         copied++
                         transferredSourceIds.add(incoming.id)
-                        summaryLines.add("Merged ${incoming.subFlags.size} subflags into ${existing.code}:${existing.name}")
+                        if (summaryLines.size < 200) {
+                            summaryLines.add("Merged ${incoming.subFlags.size} subflags into ${existing.code}:${existing.name}")
+                        }
                     }
                 }
                 ConflictResolutionAction.KEEP_BOTH -> {
-                    val cloned = cloneForDestination(incoming, resultList.size + 1, now)
+                    val newIdx = resultList.size
+                    val cloned = cloneForDestination(incoming, newIdx + 1, now)
                     resultList.add(cloned)
+                    indexById[cloned.id] = newIdx
                     copied++
                     transferredSourceIds.add(incoming.id)
-                    summaryLines.add("Kept both ${incoming.code}:${incoming.name}")
+                    if (summaryLines.size < 200) {
+                        summaryLines.add("Kept both ${incoming.code}:${incoming.name}")
+                    }
                 }
             }
         }
 
+        val finalDest = if (renumberAtEnd) renumberSequences(resultList) else resultList
         return ExecutedTransferResult(
-            updatedDestination = renumberSequences(resultList),
+            updatedDestination = finalDest,
             copiedCount = copied,
             skippedCount = skipped,
             transferredFlagIds = transferredSourceIds,
@@ -568,28 +593,37 @@ object FlagTransferEngine {
         existing: List<TransferSubFlag>,
         incoming: List<TransferSubFlag>
     ): List<TransferSubFlag> {
-        val merged = existing.toMutableList()
+        val merged = ArrayList<TransferSubFlag>(existing.size + incoming.size)
+        merged.addAll(existing)
+        val byName = HashMap<String, Int>(existing.size * 2 + 4)
+        val byCode = HashMap<String, Int>(existing.size * 2 + 4)
+        for (i in existing.indices) {
+            val cur = existing[i]
+            if (cur.name.isNotBlank()) byName.putIfAbsent(cur.name.lowercase(Locale.ROOT), i)
+            if (cur.code.isNotBlank()) byCode.putIfAbsent(cur.code, i)
+        }
         for (inc in incoming) {
-            val matchIdx = merged.indexOfFirst { cur ->
-                (!inc.isUnknown && inc.name.isNotBlank() && cur.name.equals(inc.name, ignoreCase = true)) ||
-                    (inc.code.isNotBlank() && cur.code == inc.code)
-            }
-            if (matchIdx >= 0) {
+            val nameIdx = if (!inc.isUnknown && inc.name.isNotBlank()) byName[inc.name.lowercase(Locale.ROOT)] else null
+            val codeIdx = if (inc.code.isNotBlank()) byCode[inc.code] else null
+            val matchIdx = nameIdx ?: codeIdx
+            if (matchIdx != null && matchIdx >= 0) {
                 merged[matchIdx] = inc.copy(
                     id = merged[matchIdx].id,
                     number = matchIdx + 1,
                     isModified = true
                 )
             } else {
-                merged.add(
-                    inc.copy(
-                        id = UUID.randomUUID().toString(),
-                        number = merged.size + 1
-                    )
+                val newIdx = merged.size
+                val added = inc.copy(
+                    id = UUID.randomUUID().toString(),
+                    number = newIdx + 1
                 )
+                merged.add(added)
+                if (added.name.isNotBlank()) byName.putIfAbsent(added.name.lowercase(Locale.ROOT), newIdx)
+                if (added.code.isNotBlank()) byCode.putIfAbsent(added.code, newIdx)
             }
         }
-        return merged.mapIndexed { idx, s -> s.copy(number = idx + 1) }
+        return merged.mapIndexed { idx, s -> if (s.number == idx + 1) s else s.copy(number = idx + 1) }
     }
 
     // --- File A vs File B Full Comparison & Conflict Analysis ---

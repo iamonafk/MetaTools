@@ -44,28 +44,41 @@ object MappingDiagnosticsParser {
         var countedBytes = 0L
 
         return try {
-            val allBytes = inputStream.readBytes()
-            countedBytes = if (knownByteSize >= 0L) knownByteSize else allBytes.size.toLong()
-            val buffer = Buffer().write(allBytes)
-            parseBufferedSource(
-                bufferedSource = buffer,
-                sourceName = sourceName,
-                byteSize = countedBytes,
-                validFlags = validFlags,
-                previewEntries = previewEntries,
-                duplicateUniversalEntries = duplicateUniversalEntries,
-                duplicateSubFlagEntries = duplicateSubFlagEntries,
-                malformedEntries = malformedEntries,
-                missingNameEntries = missingNameEntries,
-                unknownCategoryEntries = unknownCategoryEntries,
-                emptySubFlagEntries = emptySubFlagEntries,
-                subFlagConsistencyIssues = subFlagConsistencyIssues,
-                seenUniversalNames = seenUniversalNames,
-                seenUniversalCodes = seenUniversalCodes
-            ) { count, subCount ->
-                rawEntryCount = count
-                totalSubFlagsCount = subCount
+            val startNs = System.nanoTime()
+            val counting = CountingOkioSource(inputStream.source())
+            val bufferedSource = counting.buffer()
+            val result = bufferedSource.use { src ->
+                parseBufferedSource(
+                    bufferedSource = src,
+                    sourceName = sourceName,
+                    byteSize = if (knownByteSize >= 0L) knownByteSize else 0L,
+                    validFlags = validFlags,
+                    previewEntries = previewEntries,
+                    duplicateUniversalEntries = duplicateUniversalEntries,
+                    duplicateSubFlagEntries = duplicateSubFlagEntries,
+                    malformedEntries = malformedEntries,
+                    missingNameEntries = missingNameEntries,
+                    unknownCategoryEntries = unknownCategoryEntries,
+                    emptySubFlagEntries = emptySubFlagEntries,
+                    subFlagConsistencyIssues = subFlagConsistencyIssues,
+                    seenUniversalNames = seenUniversalNames,
+                    seenUniversalCodes = seenUniversalCodes
+                ) { count, subCount ->
+                    rawEntryCount = count
+                    totalSubFlagsCount = subCount
+                }
             }
+            countedBytes = if (knownByteSize >= 0L) knownByteSize else counting.bytesReadCount
+            val durationMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(0L)
+            com.example.data.perf.PerformanceDiagnosticsManager.recordTiming(
+                toolId = "mapping_diagnostics",
+                stage = com.example.data.perf.ProcessingStage.PARSING_JSON,
+                durationMs = durationMs,
+                itemCount = result.validEntryCount,
+                byteSize = countedBytes,
+                success = result.isValid
+            )
+            if (result.byteSize == countedBytes) result else result.copy(byteSize = countedBytes)
         } catch (e: Exception) {
             MappingParseDiagnostics(
                 sourceName = sourceName,

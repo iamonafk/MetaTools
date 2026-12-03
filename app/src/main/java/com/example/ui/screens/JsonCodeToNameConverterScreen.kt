@@ -28,7 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -93,9 +93,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.BatchControlSignal
 import com.example.data.CodeToNameAdvancedEngine
 import com.example.data.JsonCodeToNameEngine
+import com.example.data.MappingIndex
 import com.example.data.MetaToolsSharedUtils
 import com.example.data.RecentFileEntry
 import com.example.data.RecentOperationEntry
+import com.example.data.StreamingJsonIo
+import com.example.data.perf.OperationProgressState
+import com.example.data.perf.PerformanceDiagnosticsManager
+import com.example.data.perf.ProcessingStage
 import com.example.model.AdvancedCodeToNameResult
 import com.example.model.BatchConversionItem
 import com.example.model.BatchItemStatus
@@ -104,6 +109,7 @@ import com.example.model.CodeToNameMappingSource
 import com.example.model.CodeToNameRecoveryDraft
 import com.example.model.CodeToNameResult
 import com.example.model.ConversionHistoryItem
+import com.example.model.ConvertedUniversalFlag
 import com.example.model.JsonFormatDetectionReport
 import com.example.model.JsonFormatStyle
 import com.example.model.ManualCodeCorrection
@@ -115,6 +121,7 @@ import com.example.ui.components.CodeToNameConfidenceAndVerificationCard
 import com.example.ui.components.CodeToNameConversionOptionsCard
 import com.example.ui.components.CodeToNameFormatDetectionCard
 import com.example.ui.components.CodeToNameManualOverridesCard
+import com.example.ui.components.OperationProgressBanner
 import com.example.ui.components.QuickTextExportModal
 import com.example.ui.components.RecentActivityDrawerCard
 import com.example.ui.components.ToolEmptyStateCard
@@ -133,11 +140,13 @@ import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
 import com.example.ui.theme.WarningYellow
 import com.example.viewmodel.MetaToolsViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.BufferedReader
-import java.io.InputStreamReader
 import java.util.Locale
 
 enum class ConverterViewTab {
@@ -171,15 +180,19 @@ fun JsonCodeToNameConverterScreen(
     var importedFileName by remember { mutableStateOf("backup.json") }
     var selectedMappingSource by remember { mutableStateOf(CodeToNameMappingSource.BUILT_IN) }
     var formatStyle by remember { mutableStateOf(JsonFormatStyle.PRETTY) }
-    var viewTab by remember { mutableStateOf(ConverterViewTab.INPUT_JSON) }
+    var viewTab by remember { mutableStateOf(ConverterViewTab.CONVERTED_JSON) }
     var isConverting by remember { mutableStateOf(false) }
     var entryProgressProcessed by remember { mutableIntStateOf(0) }
     var entryProgressTotal by remember { mutableIntStateOf(0) }
     var conversionResult by remember { mutableStateOf<CodeToNameResult?>(null) }
     var advancedResult by remember { mutableStateOf<AdvancedCodeToNameResult?>(null) }
     var searchConvertedQuery by remember { mutableStateOf("") }
+    var filteredConvertedFlags by remember { mutableStateOf<List<ConvertedUniversalFlag>>(emptyList()) }
+    var convertedVisibleLimit by remember { mutableIntStateOf(60) }
 
-    // Advanced Engine State
+    // Shared Mapping Index State
+    var builtInIndex by remember { mutableStateOf<MappingIndex?>(null) }
+    var customIndex by remember { mutableStateOf<MappingIndex?>(null) }
     var builtInFlags by remember { mutableStateOf<List<UniversalFlag>>(emptyList()) }
     var customFlags by remember { mutableStateOf<List<UniversalFlag>>(emptyList()) }
     var activeMappingFlags by remember { mutableStateOf<List<UniversalFlag>>(emptyList()) }
@@ -190,6 +203,9 @@ fun JsonCodeToNameConverterScreen(
     var manualCorrections by remember { mutableStateOf<List<ManualCodeCorrection>>(emptyList()) }
     var recoveryDraft by remember { mutableStateOf<CodeToNameRecoveryDraft?>(null) }
     var draftBannerDismissed by remember { mutableStateOf(false) }
+
+    var activeJob by remember { mutableStateOf<Job?>(null) }
+    var operationProgress by remember { mutableStateOf<OperationProgressState?>(null) }
 
     // Batch Queue State
     var batchQueue by remember { mutableStateOf<List<BatchConversionItem>>(emptyList()) }
@@ -217,22 +233,30 @@ fun JsonCodeToNameConverterScreen(
         onBack()
     }
 
-    fun refreshRecentActivity() {
-        recentFiles = MetaToolsSharedUtils.getRecentFiles(context, "code_to_name")
-        recentOps = MetaToolsSharedUtils.getRecentOperations(context, "code_to_name")
+    suspend fun refreshRecentActivity() {
+        withContext(Dispatchers.IO) {
+            recentFiles = MetaToolsSharedUtils.getRecentFiles(context, "code_to_name")
+            recentOps = MetaToolsSharedUtils.getRecentOperations(context, "code_to_name")
+        }
     }
 
-    // Load both Built-in & Custom mappings + manual overrides + draft + recent on mount
+    // Load both Built-in & Custom MappingIndexes + manual overrides + draft + recent off-Main
     LaunchedEffect(hasCustomMapping) {
-        withContext(Dispatchers.IO) {
-            val bi = viewModel.loadMappingFlagsByType(useCustom = false)
-            val cu = if (hasCustomMapping) viewModel.loadMappingFlagsByType(useCustom = true) else emptyList()
-            builtInFlags = bi
-            customFlags = cu
-            activeMappingFlags = if (selectedMappingSource == CodeToNameMappingSource.CUSTOM && cu.isNotEmpty()) cu else bi
+        val biIdx = viewModel.getMappingIndexByType(useCustom = false)
+        val cuIdx = if (hasCustomMapping) viewModel.getMappingIndexByType(useCustom = true) else null
+        builtInIndex = biIdx
+        customIndex = cuIdx
+        builtInFlags = biIdx.flags
+        customFlags = cuIdx?.flags ?: emptyList()
+        activeMappingFlags = if (selectedMappingSource == CodeToNameMappingSource.CUSTOM && cuIdx != null && cuIdx.flags.isNotEmpty()) {
+            cuIdx.flags
+        } else {
+            biIdx.flags
         }
-        manualCorrections = CodeToNameAdvancedEngine.loadManualCorrections(context)
-        recoveryDraft = CodeToNameAdvancedEngine.loadRecoveryDraft(context)
+        withContext(Dispatchers.IO) {
+            manualCorrections = CodeToNameAdvancedEngine.loadManualCorrections(context)
+            recoveryDraft = CodeToNameAdvancedEngine.loadRecoveryDraft(context)
+        }
         refreshRecentActivity()
     }
 
@@ -244,18 +268,30 @@ fun JsonCodeToNameConverterScreen(
         }
     }
 
-    // Live smart format & mapping match-rate detection
-    LaunchedEffect(inputJsonText, builtInFlags, customFlags) {
-        if (inputJsonText.isBlank()) {
+    // Debounced smart format & mapping match-rate detection off-Main
+    LaunchedEffect(inputJsonText, builtInIndex, customIndex) {
+        val text = inputJsonText
+        if (text.isBlank()) {
             detectionReport = null
-        } else {
-            detectionReport = withContext(Dispatchers.Default) {
-                CodeToNameAdvancedEngine.analyzeInputJson(inputJsonText, builtInFlags, customFlags)
-            }
+            return@LaunchedEffect
+        }
+        delay(350L)
+        val report = withContext(Dispatchers.Default) {
+            ensureActive()
+            CodeToNameAdvancedEngine.analyzeInputJson(
+                inputJson = text,
+                builtInFlags = builtInFlags,
+                customFlags = customFlags,
+                builtInIndex = builtInIndex,
+                customIndex = customIndex
+            )
+        }
+        detectionReport = report
+        withContext(Dispatchers.IO) {
             CodeToNameAdvancedEngine.saveRecoveryDraft(
                 context,
                 CodeToNameRecoveryDraft(
-                    inputJson = inputJsonText,
+                    inputJson = text,
                     fileName = importedFileName,
                     mappingSource = selectedMappingSource,
                     timestamp = System.currentTimeMillis()
@@ -264,34 +300,91 @@ fun JsonCodeToNameConverterScreen(
         }
     }
 
+    // Debounced converted flag search off-Main with automatic pagination reset
+    LaunchedEffect(searchConvertedQuery, conversionResult) {
+        val all = conversionResult?.convertedFlags.orEmpty()
+        if (searchConvertedQuery.isBlank()) {
+            filteredConvertedFlags = all
+            convertedVisibleLimit = 60
+            return@LaunchedEffect
+        }
+        delay(280L)
+        val q = searchConvertedQuery.trim().lowercase(Locale.ROOT)
+        filteredConvertedFlags = withContext(Dispatchers.Default) {
+            ensureActive()
+            all.filter { uFlag ->
+                uFlag.formattedKey.lowercase(Locale.ROOT).contains(q) ||
+                    uFlag.numericCode.contains(q) ||
+                    uFlag.subFlags.any {
+                        it.formattedOutputString.lowercase(Locale.ROOT).contains(q) || it.numericCode.contains(q)
+                    }
+            }
+        }
+        convertedVisibleLimit = 60
+    }
+
+    fun cancelActiveJob() {
+        activeJob?.cancel(CancellationException("User cancelled"))
+        activeJob = null
+        isConverting = false
+        operationProgress?.jobId?.let { PerformanceDiagnosticsManager.cancelJob(it) }
+        operationProgress = OperationProgressState(
+            isActive = false,
+            stage = ProcessingStage.CANCELLED,
+            toolId = "code_to_name",
+            detail = "Conversion cancelled",
+            isCancelled = true
+        )
+    }
+
     // SAF Import Launcher (Single)
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
             coroutineScope.launch {
+                val jobId = PerformanceDiagnosticsManager.startJob(
+                    toolId = "code_to_name",
+                    title = "Import JSON File",
+                    stage = ProcessingStage.READING_FILE
+                )
+                operationProgress = OperationProgressState(
+                    isActive = true,
+                    stage = ProcessingStage.READING_FILE,
+                    toolId = "code_to_name",
+                    detail = "Reading selected JSON...",
+                    jobId = jobId
+                )
                 try {
-                    val name = MetaToolsSharedUtils.queryDisplayName(context, uri) ?: "backup.json"
-                    val content = withContext(Dispatchers.IO) {
-                        context.contentResolver.openInputStream(uri)?.use { stream ->
-                            BufferedReader(InputStreamReader(stream)).readText()
-                        } ?: throw IllegalStateException("Unable to read file")
+                    val (desc, content) = withContext(Dispatchers.IO) {
+                        StreamingJsonIo.readUriTextStreaming(context, uri, "code_to_name")
                     }
                     inputJsonText = content
-                    importedFileName = name
-                    validationNotice = "Imported $name successfully"
-                    MetaToolsSharedUtils.recordRecentFile(
-                        context,
-                        RecentFileEntry(
-                            toolId = "code_to_name",
-                            fileName = name,
-                            uriString = uri.toString(),
-                            summary = MetaToolsSharedUtils.formatBytes(content.toByteArray().size.toLong())
+                    importedFileName = desc.displayName
+                    validationNotice = "Imported ${desc.displayName} (${MetaToolsSharedUtils.formatBytes(desc.byteSize)})"
+                    withContext(Dispatchers.IO) {
+                        MetaToolsSharedUtils.recordRecentFile(
+                            context,
+                            RecentFileEntry(
+                                toolId = "code_to_name",
+                                fileName = desc.displayName,
+                                uriString = uri.toString(),
+                                summary = MetaToolsSharedUtils.formatBytes(desc.byteSize)
+                            )
                         )
-                    )
+                    }
                     refreshRecentActivity()
-                    Toast.makeText(context, "Loaded $name", Toast.LENGTH_SHORT).show()
+                    PerformanceDiagnosticsManager.finishJob(jobId, success = true)
+                    operationProgress = null
+                    Toast.makeText(context, "Loaded ${desc.displayName}", Toast.LENGTH_SHORT).show()
                 } catch (e: Exception) {
+                    PerformanceDiagnosticsManager.finishJob(jobId, success = false)
+                    operationProgress = OperationProgressState(
+                        isActive = false,
+                        stage = ProcessingStage.FAILED,
+                        toolId = "code_to_name",
+                        errorMessage = e.message
+                    )
                     Toast.makeText(context, "Error importing: ${e.message}", Toast.LENGTH_LONG).show()
                 }
             }
@@ -307,14 +400,11 @@ fun JsonCodeToNameConverterScreen(
                 val added = withContext(Dispatchers.IO) {
                     uris.mapNotNull { uri ->
                         runCatching {
-                            val name = MetaToolsSharedUtils.queryDisplayName(context, uri) ?: "backup.json"
-                            val raw = context.contentResolver.openInputStream(uri)?.use { s ->
-                                BufferedReader(InputStreamReader(s)).readText()
-                            } ?: ""
+                            val (desc, raw) = StreamingJsonIo.readUriTextStreaming(context, uri, "code_to_name")
                             BatchConversionItem(
-                                fileName = name,
+                                fileName = desc.displayName,
                                 rawContent = raw,
-                                byteSize = raw.toByteArray().size.toLong()
+                                byteSize = desc.byteSize
                             )
                         }.getOrNull()
                     }
@@ -325,28 +415,23 @@ fun JsonCodeToNameConverterScreen(
         }
     }
 
-    // SAF Export Launcher (Single)
+    // SAF Export Launcher (Single — streaming JsonWriter directly to Uri)
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri: Uri? ->
-        if (uri != null && conversionResult != null) {
+        val res = conversionResult
+        if (uri != null && res != null) {
             coroutineScope.launch {
                 try {
-                    val content = if (formatStyle == JsonFormatStyle.PRETTY) {
-                        conversionResult!!.convertedJsonPretty
-                    } else {
-                        conversionResult!!.convertedJsonCompact
-                    }
                     withContext(Dispatchers.IO) {
-                        context.contentResolver.openOutputStream(uri)?.use { out ->
-                            out.write(content.toByteArray(Charsets.UTF_8))
-                            out.flush()
-                        } ?: throw IllegalStateException("Could not write destination file")
+                        StreamingJsonIo.writeToUriStreaming(context, uri, "code_to_name") { sink ->
+                            JsonCodeToNameEngine.writeConvertedResultToSink(sink, res, formatStyle)
+                        }
+                        MetaToolsSharedUtils.recordOperation(
+                            context,
+                            RecentOperationEntry("code_to_name", "Exported $importedFileName", "${formatStyle.name} JSON (${res.stats.totalUniversalFlags} flags)")
+                        )
                     }
-                    MetaToolsSharedUtils.recordOperation(
-                        context,
-                        RecentOperationEntry("code_to_name", "Exported $importedFileName", "${formatStyle.name} JSON (${content.length} chars)")
-                    )
                     refreshRecentActivity()
                     Toast.makeText(context, "Exported JSON saved successfully!", Toast.LENGTH_LONG).show()
                     showExportDialog = false
@@ -366,11 +451,9 @@ fun JsonCodeToNameConverterScreen(
         if (uri != null && res != null) {
             coroutineScope.launch {
                 try {
-                    val content = if (formatStyle == JsonFormatStyle.PRETTY) res.convertedJsonPretty else res.convertedJsonCompact
                     withContext(Dispatchers.IO) {
-                        context.contentResolver.openOutputStream(uri)?.use { out ->
-                            out.write(content.toByteArray(Charsets.UTF_8))
-                            out.flush()
+                        StreamingJsonIo.writeToUriStreaming(context, uri, "code_to_name") { sink ->
+                            JsonCodeToNameEngine.writeConvertedResultToSink(sink, res, formatStyle)
                         }
                     }
                     Toast.makeText(context, "Saved ${item.fileName}", Toast.LENGTH_SHORT).show()
@@ -391,10 +474,7 @@ fun JsonCodeToNameConverterScreen(
             coroutineScope.launch {
                 try {
                     withContext(Dispatchers.IO) {
-                        context.contentResolver.openOutputStream(uri)?.use { out ->
-                            out.write(quickExportContent.toByteArray(Charsets.UTF_8))
-                            out.flush()
-                        }
+                        StreamingJsonIo.writeTextToUriStreaming(context, uri, quickExportContent, "code_to_name")
                     }
                     Toast.makeText(context, "Report saved to storage", Toast.LENGTH_SHORT).show()
                 } catch (e: Exception) {
@@ -410,31 +490,56 @@ fun JsonCodeToNameConverterScreen(
             return
         }
 
-        coroutineScope.launch {
+        activeJob?.cancel(CancellationException("Restarted conversion"))
+        val jobId = PerformanceDiagnosticsManager.startJob(
+            toolId = "code_to_name",
+            title = "Convert $importedFileName",
+            stage = ProcessingStage.BUILDING_INDEX
+        )
+        val launched = coroutineScope.launch {
             isConverting = true
             entryProgressProcessed = 0
             entryProgressTotal = 0
+            operationProgress = OperationProgressState(
+                isActive = true,
+                stage = ProcessingStage.BUILDING_INDEX,
+                toolId = "code_to_name",
+                detail = "Preparing shared mapping index...",
+                jobId = jobId
+            )
             try {
-                val flags = withContext(Dispatchers.IO) {
-                    val bi = builtInFlags.ifEmpty { viewModel.loadMappingFlagsByType(useCustom = false) }
-                    val cu = if (selectedMappingSource == CodeToNameMappingSource.CUSTOM && viewModel.hasCustomMapping.value) {
-                        customFlags.ifEmpty { viewModel.loadMappingFlagsByType(useCustom = true) }
-                    } else emptyList()
-                    builtInFlags = bi
-                    if (cu.isNotEmpty()) customFlags = cu
-                    if (selectedMappingSource == CodeToNameMappingSource.CUSTOM && cu.isNotEmpty()) cu else bi
+                val useCustom = selectedMappingSource == CodeToNameMappingSource.CUSTOM && viewModel.hasCustomMapping.value
+                val biIdx = builtInIndex ?: viewModel.getMappingIndexByType(useCustom = false).also {
+                    builtInIndex = it
+                    builtInFlags = it.flags
                 }
+                val cuIdx = if (useCustom) {
+                    customIndex ?: viewModel.getMappingIndexByType(useCustom = true).also {
+                        customIndex = it
+                        customFlags = it.flags
+                    }
+                } else null
+                val activeIdx = if (useCustom && cuIdx != null && cuIdx.flags.isNotEmpty()) cuIdx else biIdx
+
+                PerformanceDiagnosticsManager.updateJobStage(jobId, ProcessingStage.RESOLVING_NAMES)
+                operationProgress = operationProgress?.copy(
+                    stage = ProcessingStage.RESOLVING_NAMES,
+                    detail = "Mapping numeric codes to names..."
+                )
 
                 val result = withContext(Dispatchers.Default) {
+                    ensureActive()
                     CodeToNameAdvancedEngine.convertAdvanced(
                         inputJson = inputJsonText,
-                        mappingFlags = flags,
+                        mappingFlags = activeIdx.flags,
                         manualCorrections = manualCorrections,
                         options = overrideOptions,
                         onEntryProgress = { proc, tot ->
                             entryProgressProcessed = proc
                             entryProgressTotal = tot
-                        }
+                        },
+                        mappingIndex = activeIdx,
+                        preferredStyle = formatStyle
                     )
                 }
 
@@ -445,22 +550,26 @@ fun JsonCodeToNameConverterScreen(
                     conversionResult = res
                     viewTab = ConverterViewTab.CONVERTED_JSON
 
-                    saveConversionHistory(
-                        prefs = prefs,
-                        fileName = importedFileName,
-                        mapping = if (selectedMappingSource == CodeToNameMappingSource.BUILT_IN) "Askxtylishh.json" else "Custom Mapping",
-                        stats = res.stats
-                    )
-                    MetaToolsSharedUtils.recordOperation(
-                        context,
-                        RecentOperationEntry(
-                            toolId = "code_to_name",
-                            title = "Converted $importedFileName",
-                            detail = "${res.stats.mappedUniversalFlags}/${res.stats.totalUniversalFlags} universal • ${String.format(Locale.US, "%.1f", res.stats.mappingCoveragePercentage)}%",
-                            success = true
+                    withContext(Dispatchers.IO) {
+                        saveConversionHistory(
+                            prefs = prefs,
+                            fileName = importedFileName,
+                            mapping = if (selectedMappingSource == CodeToNameMappingSource.BUILT_IN) "Askxtylishh.json" else "Custom Mapping",
+                            stats = res.stats
                         )
-                    )
+                        MetaToolsSharedUtils.recordOperation(
+                            context,
+                            RecentOperationEntry(
+                                toolId = "code_to_name",
+                                title = "Converted $importedFileName",
+                                detail = "${res.stats.mappedUniversalFlags}/${res.stats.totalUniversalFlags} universal • ${String.format(Locale.US, "%.1f", res.stats.mappingCoveragePercentage)}%",
+                                success = true
+                            )
+                        )
+                    }
                     refreshRecentActivity()
+                    PerformanceDiagnosticsManager.finishJob(jobId, success = true)
+                    operationProgress = null
 
                     Toast.makeText(
                         context,
@@ -469,19 +578,42 @@ fun JsonCodeToNameConverterScreen(
                     ).show()
                 } else {
                     val msg = result.exceptionOrNull()?.message ?: "Conversion failed"
-                    MetaToolsSharedUtils.recordOperation(
-                        context,
-                        RecentOperationEntry("code_to_name", "Conversion Failed: $importedFileName", msg, success = false)
+                    PerformanceDiagnosticsManager.finishJob(jobId, success = false)
+                    operationProgress = OperationProgressState(
+                        isActive = false,
+                        stage = ProcessingStage.FAILED,
+                        toolId = "code_to_name",
+                        errorMessage = msg,
+                        canRetry = true
                     )
+                    withContext(Dispatchers.IO) {
+                        MetaToolsSharedUtils.recordOperation(
+                            context,
+                            RecentOperationEntry("code_to_name", "Conversion Failed: $importedFileName", msg, success = false)
+                        )
+                    }
                     refreshRecentActivity()
                     Toast.makeText(context, "Conversion failed: $msg", Toast.LENGTH_LONG).show()
                 }
+            } catch (_: CancellationException) {
+                PerformanceDiagnosticsManager.finishJob(jobId, success = false, cancelled = true)
             } catch (e: Exception) {
+                PerformanceDiagnosticsManager.recordFailure("code_to_name", ProcessingStage.RESOLVING_NAMES, e)
+                PerformanceDiagnosticsManager.finishJob(jobId, success = false)
+                operationProgress = OperationProgressState(
+                    isActive = false,
+                    stage = ProcessingStage.FAILED,
+                    toolId = "code_to_name",
+                    errorMessage = e.message,
+                    canRetry = true
+                )
                 Toast.makeText(context, "Error: ${e.message}", Toast.LENGTH_LONG).show()
             } finally {
                 isConverting = false
             }
         }
+        PerformanceDiagnosticsManager.attachJobHandle(jobId, launched)
+        activeJob = launched
     }
 
     fun executeBatchConversion(retryFailedOnly: Boolean) {
@@ -490,13 +622,8 @@ fun JsonCodeToNameConverterScreen(
             batchSignal.reset()
             isBatchRunning = true
             try {
-                val flags = withContext(Dispatchers.IO) {
-                    if (selectedMappingSource == CodeToNameMappingSource.CUSTOM && viewModel.hasCustomMapping.value) {
-                        customFlags.ifEmpty { viewModel.loadMappingFlagsByType(useCustom = true) }
-                    } else {
-                        builtInFlags.ifEmpty { viewModel.loadMappingFlagsByType(useCustom = false) }
-                    }
-                }
+                val useCustom = selectedMappingSource == CodeToNameMappingSource.CUSTOM && viewModel.hasCustomMapping.value
+                val activeIdx = viewModel.getMappingIndexByType(useCustom = useCustom)
                 val indices = batchQueue.indices.filter { idx ->
                     val st = batchQueue[idx].status
                     if (retryFailedOnly) (st == BatchItemStatus.FAILED || st == BatchItemStatus.CANCELLED) else true
@@ -517,11 +644,14 @@ fun JsonCodeToNameConverterScreen(
                     }
 
                     val convResult = withContext(Dispatchers.Default) {
+                        ensureActive()
                         CodeToNameAdvancedEngine.convertAdvanced(
                             inputJson = current.rawContent,
-                            mappingFlags = flags,
+                            mappingFlags = activeIdx.flags,
                             manualCorrections = manualCorrections,
-                            options = conversionOptions
+                            options = conversionOptions,
+                            mappingIndex = activeIdx,
+                            preferredStyle = formatStyle
                         )
                     }
                     batchQueue = batchQueue.toMutableList().also { list ->
@@ -542,10 +672,12 @@ fun JsonCodeToNameConverterScreen(
                     }
                 }
                 val done = batchQueue.count { it.status == BatchItemStatus.COMPLETED }
-                MetaToolsSharedUtils.recordOperation(
-                    context,
-                    RecentOperationEntry("code_to_name", "Batch Conversion", "$done/${batchQueue.size} files succeeded")
-                )
+                withContext(Dispatchers.IO) {
+                    MetaToolsSharedUtils.recordOperation(
+                        context,
+                        RecentOperationEntry("code_to_name", "Batch Conversion", "$done/${batchQueue.size} files succeeded")
+                    )
+                }
                 refreshRecentActivity()
             } finally {
                 isBatchRunning = false
@@ -647,6 +779,17 @@ fun JsonCodeToNameConverterScreen(
         )
 
         Spacer(modifier = Modifier.height(6.dp))
+
+        operationProgress?.let { progress ->
+            OperationProgressBanner(
+                state = progress,
+                onCancel = { cancelActiveJob() },
+                onDismiss = { operationProgress = null },
+                onRetry = if (progress.canRetry) { { executeConversion() } } else null,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                testTag = "c2n_operation_progress_banner"
+            )
+        }
 
         LazyColumn(
             modifier = Modifier
@@ -1245,27 +1388,30 @@ fun JsonCodeToNameConverterScreen(
                                     )
                                 }
 
-                                val activeDisplayContent = when (viewTab) {
-                                    ConverterViewTab.CONVERTED_JSON -> {
-                                        if (formatStyle == JsonFormatStyle.PRETTY) {
-                                            conversionResult!!.convertedJsonPretty
-                                        } else {
-                                            conversionResult!!.convertedJsonCompact
+                                val activeDisplayContent = remember(viewTab, formatStyle, conversionResult, advancedResult, inputJsonText) {
+                                    val fullText = when (viewTab) {
+                                        ConverterViewTab.CONVERTED_JSON -> {
+                                            JsonCodeToNameEngine.getFormattedOutput(conversionResult!!, formatStyle)
+                                        }
+                                        ConverterViewTab.INPUT_JSON -> inputJsonText
+                                        ConverterViewTab.SIDE_BY_SIDE -> {
+                                            val afterSnippet = JsonCodeToNameEngine.getFormattedOutput(conversionResult!!, formatStyle).take(12_000)
+                                            "// BEFORE (Code-Based JSON):\n" +
+                                                inputJsonText.take(600) + (if (inputJsonText.length > 600) "\n... [truncated]" else "") +
+                                                "\n\n// AFTER (Name-Based JSON):\n" + afterSnippet
+                                        }
+                                        ConverterViewTab.DIFF_VIEW -> {
+                                            val diffs = advancedResult?.diffItems.orEmpty()
+                                            if (diffs.isEmpty()) "No code-to-name replacements applied."
+                                            else diffs.take(150).joinToString("\n") { d ->
+                                                "[${d.scope} | ${d.category}] ${d.originalKeyOrEntry}  ==>  ${d.convertedKeyOrEntry}"
+                                            } + if (diffs.size > 150) "\n... (${diffs.size - 150} more changes)" else ""
                                         }
                                     }
-                                    ConverterViewTab.INPUT_JSON -> inputJsonText
-                                    ConverterViewTab.SIDE_BY_SIDE -> {
-                                        "// BEFORE (Code-Based JSON):\n" +
-                                            inputJsonText.take(600) + (if (inputJsonText.length > 600) "\n... [truncated]" else "") +
-                                            "\n\n// AFTER (Name-Based JSON):\n" +
-                                            conversionResult!!.convertedJsonPretty
-                                    }
-                                    ConverterViewTab.DIFF_VIEW -> {
-                                        val diffs = advancedResult?.diffItems.orEmpty()
-                                        if (diffs.isEmpty()) "No code-to-name replacements applied."
-                                        else diffs.take(150).joinToString("\n") { d ->
-                                            "[${d.scope} | ${d.category}] ${d.originalKeyOrEntry}  ==>  ${d.convertedKeyOrEntry}"
-                                        } + if (diffs.size > 150) "\n... (${diffs.size - 150} more changes)" else ""
+                                    if (fullText.length > 24_000) {
+                                        fullText.take(24_000) + "\n\n... [Preview capped at 24K chars for smooth UI — Export JSON saves full output]"
+                                    } else {
+                                        fullText
                                     }
                                 }
 
@@ -1309,13 +1455,13 @@ fun JsonCodeToNameConverterScreen(
 
                                     OutlinedButton(
                                         onClick = {
-                                            val content = if (formatStyle == JsonFormatStyle.PRETTY) {
-                                                conversionResult!!.convertedJsonPretty
-                                            } else {
-                                                conversionResult!!.convertedJsonCompact
+                                            coroutineScope.launch {
+                                                val content = withContext(Dispatchers.Default) {
+                                                    JsonCodeToNameEngine.getFormattedOutput(conversionResult!!, formatStyle)
+                                                }
+                                                clipboardManager.setText(AnnotatedString(content))
+                                                Toast.makeText(context, "Copied converted JSON to clipboard", Toast.LENGTH_SHORT).show()
                                             }
-                                            clipboardManager.setText(AnnotatedString(content))
-                                            Toast.makeText(context, "Copied converted JSON to clipboard", Toast.LENGTH_SHORT).show()
                                         },
                                         modifier = Modifier.weight(1f),
                                         shape = RoundedCornerShape(8.dp),
@@ -1329,16 +1475,16 @@ fun JsonCodeToNameConverterScreen(
 
                                     OutlinedButton(
                                         onClick = {
-                                            val content = if (formatStyle == JsonFormatStyle.PRETTY) {
-                                                conversionResult!!.convertedJsonPretty
-                                            } else {
-                                                conversionResult!!.convertedJsonCompact
+                                            coroutineScope.launch {
+                                                val content = withContext(Dispatchers.Default) {
+                                                    JsonCodeToNameEngine.getFormattedOutput(conversionResult!!, formatStyle)
+                                                }
+                                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                                    type = "application/json"
+                                                    putExtra(Intent.EXTRA_TEXT, content)
+                                                }
+                                                context.startActivity(Intent.createChooser(sendIntent, "Share Converted JSON"))
                                             }
-                                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                                type = "application/json"
-                                                putExtra(Intent.EXTRA_TEXT, content)
-                                            }
-                                            context.startActivity(Intent.createChooser(sendIntent, "Share Converted JSON"))
                                         },
                                         modifier = Modifier.weight(0.9f),
                                         shape = RoundedCornerShape(8.dp),
@@ -1404,19 +1550,12 @@ fun JsonCodeToNameConverterScreen(
                         }
                     }
 
-                    val filteredFlags = conversionResult!!.convertedFlags.filter { uFlag ->
-                        if (searchConvertedQuery.isBlank()) true
-                        else {
-                            val q = searchConvertedQuery.trim().lowercase()
-                            uFlag.formattedKey.lowercase().contains(q) ||
-                                uFlag.numericCode.contains(q) ||
-                                uFlag.subFlags.any {
-                                    it.formattedOutputString.lowercase().contains(q) || it.numericCode.contains(q)
-                                }
-                        }
-                    }
+                    val visibleConverted = filteredConvertedFlags.take(convertedVisibleLimit)
 
-                    items(filteredFlags) { flag ->
+                    itemsIndexed(
+                        items = visibleConverted,
+                        key = { idx, f -> "c2n_${f.numericCode}_$idx" }
+                    ) { _, flag ->
                         ConvertedFlagCard(
                             flag = flag,
                             category = advancedResult?.flagCategories?.get(flag.numericCode) ?: "Other",
@@ -1441,6 +1580,23 @@ fun JsonCodeToNameConverterScreen(
                                 executeConversion(nextOpts)
                             }
                         )
+                    }
+
+                    if (convertedVisibleLimit < filteredConvertedFlags.size) {
+                        item(key = "c2n_load_more") {
+                            OutlinedButton(
+                                onClick = { convertedVisibleLimit += 60 },
+                                modifier = Modifier.fillMaxWidth().testTag("button_c2n_load_more"),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(
+                                    text = "Show 60 more entries (${filteredConvertedFlags.size - visibleConverted.size} remaining)",
+                                    color = AccentGreen,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                     }
                 }
             } else if (activeSubTab == CodeToNameSubTab.BATCH) {
@@ -1606,7 +1762,6 @@ fun JsonCodeToNameConverterScreen(
                             .clip(RoundedCornerShape(8.dp))
                             .background(Color(0xFF161616))
                             .padding(8.dp)
-                            .verticalScroll(rememberScrollState())
                     ) {
                         if (unmappedItems.isEmpty()) {
                             Text(
@@ -1615,8 +1770,14 @@ fun JsonCodeToNameConverterScreen(
                                 fontSize = 12.sp
                             )
                         } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                unmappedItems.forEach { item ->
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                itemsIndexed(
+                                    items = unmappedItems,
+                                    key = { idx, item -> "unm_${item.universalCode}_${item.subFlagCode}_$idx" }
+                                ) { _, item ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1681,10 +1842,27 @@ fun JsonCodeToNameConverterScreen(
         }
     }
 
-    // Modal: Individual Code Lookup
+    // Modal: Individual Code Lookup (Debounced O(1) MappingIndex lookup off-Main)
     if (showLookupDialog) {
         var lookupQuery by remember { mutableStateOf("") }
         var lookupResults by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+        val activeIdx = if (selectedMappingSource == CodeToNameMappingSource.CUSTOM && customIndex != null) {
+            customIndex
+        } else {
+            builtInIndex
+        }
+
+        LaunchedEffect(lookupQuery, activeMappingFlags, activeIdx) {
+            if (lookupQuery.isBlank()) {
+                lookupResults = emptyList()
+                return@LaunchedEffect
+            }
+            delay(180L)
+            lookupResults = withContext(Dispatchers.Default) {
+                ensureActive()
+                JsonCodeToNameEngine.lookupCode(lookupQuery, activeMappingFlags, mappingIndex = activeIdx)
+            }
+        }
 
         Dialog(onDismissRequest = { showLookupDialog = false }) {
             Card(
@@ -1715,10 +1893,7 @@ fun JsonCodeToNameConverterScreen(
 
                     OutlinedTextField(
                         value = lookupQuery,
-                        onValueChange = {
-                            lookupQuery = it
-                            lookupResults = JsonCodeToNameEngine.lookupCode(it, activeMappingFlags)
-                        },
+                        onValueChange = { lookupQuery = it },
                         placeholder = { Text("Enter numeric universal or subflag code...", fontSize = 12.sp) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -1788,7 +1963,10 @@ fun JsonCodeToNameConverterScreen(
 
     // Modal: Conversion History
     if (showHistoryDialog) {
-        val historyList = remember { loadConversionHistory(prefs) }
+        var historyList by remember { mutableStateOf<List<ConversionHistoryItem>>(emptyList()) }
+        LaunchedEffect(showHistoryDialog) {
+            historyList = withContext(Dispatchers.IO) { loadConversionHistory(prefs) }
+        }
 
         Dialog(onDismissRequest = { showHistoryDialog = false }) {
             Card(

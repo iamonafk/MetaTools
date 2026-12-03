@@ -1,0 +1,571 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.MetaToolsSharedUtils
+import com.example.data.perf.PerformanceDiagnosticsManager
+import com.example.ui.theme.AccentGreen
+import com.example.ui.theme.AccentGreenContainer
+import com.example.ui.theme.AmoledBackground
+import com.example.ui.theme.AmoledBorder
+import com.example.ui.theme.AmoledCard
+import com.example.ui.theme.DangerRed
+import com.example.ui.theme.InfoBlue
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.TextTertiary
+import com.example.ui.theme.WarningYellow
+import com.example.viewmodel.MetaToolsViewModel
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun PerformanceDiagnosticsScreen(
+    viewModel: MetaToolsViewModel,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val snapshot by PerformanceDiagnosticsManager.snapshot.collectAsStateWithLifecycle()
+
+    BackHandler {
+        onBack()
+    }
+
+    LaunchedEffect(Unit) {
+        PerformanceDiagnosticsManager.refreshSnapshot()
+    }
+
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .background(AmoledBackground)
+            .testTag("performance_diagnostics_screen"),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item(key = "diag_header") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.testTag("button_diagnostics_back")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = TextPrimary
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = "Performance Diagnostics",
+                            color = TextPrimary,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Developer telemetry, memory headroom, cache & jobs",
+                            color = TextSecondary,
+                            fontSize = 11.5.sp
+                        )
+                    }
+                }
+
+                IconButton(
+                    onClick = { PerformanceDiagnosticsManager.refreshSnapshot() },
+                    modifier = Modifier.testTag("button_diagnostics_refresh")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = "Refresh metrics",
+                        tint = AccentGreen
+                    )
+                }
+            }
+        }
+
+        // Action Bar
+        item(key = "diag_actions") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = {
+                        val report = PerformanceDiagnosticsManager.exportSanitizedReport()
+                        viewModel.shareText(report, "MetaTools Performance Diagnostics")
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("button_diagnostics_export_report")
+                ) {
+                    Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Export Sanitized Report", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+
+                OutlinedButton(
+                    onClick = { viewModel.clearRoomCacheAndMetrics() },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = WarningYellow),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("button_diagnostics_clear_cache")
+                ) {
+                    Icon(Icons.Default.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Clear Cache & Metrics", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        // Memory Telemetry Card
+        item(key = "diag_memory") {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp)),
+                colors = CardDefaults.cardColors(containerColor = AmoledCard),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "MEMORY TELEMETRY",
+                        color = TextTertiary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.5.sp
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "JVM Heap: ${MetaToolsSharedUtils.formatBytes(snapshot.usedHeapBytes)} / ${MetaToolsSharedUtils.formatBytes(snapshot.maxHeapBytes)}",
+                            color = TextPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                        Text(
+                            text = String.format(Locale.US, "%.1f%%", snapshot.usedHeapPercent),
+                            color = if (snapshot.usedHeapPercent > 80f) DangerRed else AccentGreen,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = { (snapshot.usedHeapPercent / 100f).coerceIn(0f, 1f) },
+                        color = if (snapshot.usedHeapPercent > 80f) DangerRed else AccentGreen,
+                        trackColor = Color(0xFF222222),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        DiagStatTile(
+                            label = "Peak Heap",
+                            value = MetaToolsSharedUtils.formatBytes(snapshot.peakMemoryBytes),
+                            color = InfoBlue,
+                            modifier = Modifier.weight(1f)
+                        )
+                        DiagStatTile(
+                            label = "Native Heap",
+                            value = MetaToolsSharedUtils.formatBytes(snapshot.nativeHeapBytes),
+                            color = TextPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        DiagStatTile(
+                            label = "Free Headroom",
+                            value = MetaToolsSharedUtils.formatBytes(snapshot.freeHeapBytes),
+                            color = AccentGreen,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Index Cache & Last File Metrics Card
+        item(key = "diag_cache_file") {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp)),
+                colors = CardDefaults.cardColors(containerColor = AmoledCard),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "MAPPING INDEX & DATASET METRICS",
+                        color = TextTertiary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.5.sp
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        DiagStatTile(
+                            label = "Last File",
+                            value = MetaToolsSharedUtils.formatBytes(snapshot.lastLoadedFileSizeBytes),
+                            color = TextPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        DiagStatTile(
+                            label = "Universal",
+                            value = snapshot.lastUniversalFlagCount.toString(),
+                            color = AccentGreen,
+                            modifier = Modifier.weight(1f)
+                        )
+                        DiagStatTile(
+                            label = "Sub-Flags",
+                            value = snapshot.lastSubFlagCount.toString(),
+                            color = InfoBlue,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        DiagStatTile(
+                            label = "Cache Hits",
+                            value = snapshot.cacheHitCount.toString(),
+                            color = AccentGreen,
+                            modifier = Modifier.weight(1f)
+                        )
+                        DiagStatTile(
+                            label = "Cache Misses",
+                            value = snapshot.cacheMissCount.toString(),
+                            color = WarningYellow,
+                            modifier = Modifier.weight(1f)
+                        )
+                        DiagStatTile(
+                            label = "Completed",
+                            value = snapshot.completedOperationsCount.toString(),
+                            color = TextPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        DiagStatTile(
+                            label = "Failed / Canc",
+                            value = "${snapshot.failedOperationsCount}/${snapshot.cancelledOperationsCount}",
+                            color = if (snapshot.failedOperationsCount > 0) DangerRed else TextSecondary,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (snapshot.activeMappingSourceName.isNotBlank()) {
+                        Text(
+                            text = "Source: ${snapshot.activeMappingSourceName} (${snapshot.activeMappingFingerprint.take(12)})",
+                            color = TextSecondary,
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                }
+            }
+        }
+
+        // Last Error Card
+        if (snapshot.lastError != null) {
+            val err = snapshot.lastError!!
+            item(key = "diag_last_error") {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, DangerRed.copy(alpha = 0.55f), RoundedCornerShape(12.dp)),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF1F1111)),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "LAST RECORDED ERROR • ${err.toolId} (${err.stage.label})",
+                            color = DangerRed,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "${err.errorType}: ${err.message}",
+                            color = Color(0xFFFFCCCC),
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+        }
+
+        // Active Background Jobs
+        item(key = "diag_active_jobs_hdr") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "ACTIVE BACKGROUND JOBS (${snapshot.activeJobs.size})",
+                    color = TextTertiary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.5.sp
+                )
+                if (snapshot.activeJobs.isNotEmpty()) {
+                    OutlinedButton(
+                        onClick = { PerformanceDiagnosticsManager.cancelAllJobs() },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = DangerRed),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.testTag("button_diagnostics_cancel_all")
+                    ) {
+                        Text("Cancel All", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        if (snapshot.activeJobs.isEmpty()) {
+            item(key = "diag_no_jobs") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(AmoledCard)
+                        .border(1.dp, AmoledBorder, RoundedCornerShape(10.dp))
+                        .padding(14.dp)
+                ) {
+                    Text(
+                        text = "No active background jobs running.",
+                        color = TextSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        } else {
+            items(
+                items = snapshot.activeJobs,
+                key = { "job_${it.jobId}" }
+            ) { job ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(AmoledCard)
+                        .border(1.dp, AccentGreen.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${job.title} • ${job.stage.label}",
+                            color = TextPrimary,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${job.toolId} • ${job.processedCount}/${job.totalCount}",
+                            color = AccentGreen,
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                    IconButton(
+                        onClick = { PerformanceDiagnosticsManager.cancelJob(job.jobId) },
+                        modifier = Modifier.testTag("cancel_job_${job.jobId}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Cancel,
+                            contentDescription = "Cancel job",
+                            tint = DangerRed
+                        )
+                    }
+                }
+            }
+        }
+
+        // Stage Timings Header
+        item(key = "diag_timings_hdr") {
+            Text(
+                text = "RECENT STAGE TIMINGS (${snapshot.recentTimings.size})",
+                color = TextTertiary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.5.sp,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
+
+        if (snapshot.recentTimings.isEmpty()) {
+            item(key = "diag_no_timings") {
+                Text(
+                    text = "No stage timings recorded yet. Import, analyze, or compare files to capture telemetry.",
+                    color = TextSecondary,
+                    fontSize = 12.sp
+                )
+            }
+        } else {
+            items(
+                items = snapshot.recentTimings,
+                key = { "timing_${it.id}" }
+            ) { rec ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(AmoledCard)
+                        .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${rec.toolId} • ${rec.stage.label}",
+                            color = if (rec.success) TextPrimary else DangerRed,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val metaParts = buildList {
+                            if (rec.itemCount > 0) add("${rec.itemCount} items")
+                            if (rec.byteSize > 0L) add(MetaToolsSharedUtils.formatBytes(rec.byteSize))
+                            add(formatClock(rec.timestamp))
+                        }
+                        Text(
+                            text = metaParts.joinToString(" • "),
+                            color = TextTertiary,
+                            fontSize = 10.5.sp
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (rec.success) AccentGreenContainer else Color(0xFF331414))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "${rec.durationMs} ms",
+                            color = if (rec.success) AccentGreen else DangerRed,
+                            fontSize = 11.5.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiagStatTile(
+    label: String,
+    value: String,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(AmoledBackground)
+            .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+            .padding(vertical = 8.dp, horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = value,
+            color = color,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        HorizontalDivider(
+            color = AmoledBorder,
+            modifier = Modifier.padding(vertical = 3.dp)
+        )
+        Text(
+            text = label,
+            color = TextTertiary,
+            fontSize = 10.sp,
+            maxLines = 1
+        )
+    }
+}
+
+private fun formatClock(ts: Long): String {
+    return SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(ts))
+}

@@ -1,5 +1,7 @@
 package com.example.data
 
+import com.example.data.perf.PerformanceDiagnosticsManager
+import com.example.data.perf.ProcessingStage
 import com.example.model.AnalysisDashboardStats
 import com.example.model.AnalyzedSubFlag
 import com.example.model.AnalyzedUniversalFlag
@@ -10,146 +12,373 @@ import com.example.model.ModifiedFlagItem
 import com.example.model.ParsedBackupState
 import com.example.model.UniversalFlag
 import com.example.model.UnmappedFlagItem
-import org.json.JSONArray
-import org.json.JSONException
+import com.squareup.moshi.JsonReader
+import okio.Buffer
+import okio.BufferedSink
+import okio.HashingSource
+import okio.buffer
+import okio.source
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.InputStream
 import java.util.Locale
 
 object FlagAnalysisEngine {
 
     /**
      * Parses an imported iBackup or normal JSON backup string against the active mapping database.
-     * Extracts all universal flags, subflags, and their current enabled states.
-     * Retains original raw JSON structures for lossless export.
      */
     fun parseBackup(
         content: String,
         fileName: String,
-        mappingFlags: List<UniversalFlag>
+        mappingFlags: List<UniversalFlag>,
+        mappingIndex: MappingIndex? = null
     ): Result<ParsedBackupState> {
         val trimmed = content.trim()
         if (trimmed.isEmpty()) {
             return Result.failure(IllegalArgumentException("Imported file is empty."))
         }
+        val bytes = trimmed.toByteArray(Charsets.UTF_8)
+        return parseBackupStream(
+            inputStream = ByteArrayInputStream(bytes),
+            fileName = fileName,
+            mappingFlags = mappingFlags,
+            mappingIndex = mappingIndex,
+            knownByteSize = bytes.size.toLong()
+        )
+    }
 
+    /**
+     * Streaming Moshi JsonReader parser for Flag Analysis.
+     * Eliminates org.json.JSONObject DOM trees and duplicate string copies while preserving
+     * envelope metadata, unknown properties, _qe_overrides_, duplicate key detection, and SHA-256 checksums.
+     */
+    fun parseBackupStream(
+        inputStream: InputStream,
+        fileName: String,
+        mappingFlags: List<UniversalFlag>,
+        mappingIndex: MappingIndex? = null,
+        knownByteSize: Long = -1L,
+        onProgress: ((parsedFlags: Int) -> Unit)? = null
+    ): Result<ParsedBackupState> {
+        val startNs = System.nanoTime()
         return try {
-            val rootJson = JSONObject(trimmed)
+            val counting = CountingOkioSource(inputStream.source())
+            val hashing = HashingSource.sha256(counting)
+            val bufferedSource = hashing.buffer()
 
-            // Detect whether this is an iBackup envelope or a standalone JSON backup
-            val isIbackup = rootJson.has("backup") && rootJson.opt("backup") is JSONObject
-            val fileType = if (isIbackup) BackupFileType.IBACKUP else BackupFileType.JSON
-
-            val backupObj: JSONObject = if (isIbackup) {
-                rootJson.getJSONObject("backup")
+            val universalMap: Map<String, UniversalFlag> = if (mappingIndex != null && mappingIndex.flags === mappingFlags) {
+                mappingIndex.universalByCode
             } else {
-                rootJson
+                HashMap<String, UniversalFlag>(mappingFlags.size.coerceAtLeast(16)).apply {
+                    for (f in mappingFlags) {
+                        val c = f.code.trim()
+                        if (c.isNotEmpty() && !containsKey(c)) put(c, f)
+                    }
+                }
             }
+            val subLookupIndex = if (mappingIndex != null && mappingIndex.flags === mappingFlags) mappingIndex else null
 
-            val manifestVersion = if (isIbackup) rootJson.optInt("manifest_version", 2) else null
-            val infoObj = if (isIbackup) rootJson.optJSONObject("info") else null
-            val info = infoObj?.let {
-                IBackupInfo(
-                    id = it.optLong("id", System.currentTimeMillis()),
-                    releaseId = it.optString("release_id", ""),
-                    name = it.optString("name", fileName.substringBeforeLast('.')),
-                    author = it.optString("author", "MetaTools User"),
-                    authorId = it.optLong("author_id", 0L),
-                    version = it.optString("version", "1"),
-                    releaseDate = it.optString("release_date", ""),
-                    changelog = it.optString("changelog", "")
-                )
-            }
+            var isIbackup = false
+            var manifestVersion: Int? = null
+            var info: IBackupInfo? = null
+            val rootHeaderExtraRaw = LinkedHashMap<String, String>()
+            val rootBackupExtraRaw = LinkedHashMap<String, String>()
+            val rootFlags = ArrayList<AnalyzedUniversalFlag>(512)
+            val rootSeenKeys = HashSet<String>(512)
+            val rootDuplicateKeys = ArrayList<String>()
+            val rootUnsupported = ArrayList<String>()
+            var rootHasQe = false
+            var rootNamedCount = 0
+            var rootCodeCount = 0
 
-            // Index mapping flags for quick lookup
-            val universalMap = HashMap<String, UniversalFlag>(mappingFlags.size)
-            for (f in mappingFlags) {
-                universalMap[f.code.trim()] = f
-            }
+            var backupExtraRaw: LinkedHashMap<String, String>? = null
+            var backupFlags: ArrayList<AnalyzedUniversalFlag>? = null
+            var backupDuplicateKeys: ArrayList<String>? = null
+            var backupUnsupported: ArrayList<String>? = null
+            var backupHasQe = false
+            var backupNamedCount = 0
+            var backupCodeCount = 0
 
-            val analyzedFlags = ArrayList<AnalyzedUniversalFlag>()
-
-            val keys = backupObj.keys()
-            while (keys.hasNext()) {
-                val key = keys.next()
-                if (key == "qe_overrides") {
-                    continue
+            bufferedSource.use { src ->
+                if (!src.request(1L) && counting.bytesReadCount == 0L) {
+                    return Result.failure(IllegalArgumentException("Imported file is empty."))
+                }
+                val reader = JsonReader.of(src)
+                reader.isLenient = true
+                if (reader.peek() != JsonReader.Token.BEGIN_OBJECT) {
+                    return Result.failure(IllegalArgumentException("Invalid JSON format: Root must be a JSON object."))
                 }
 
-                val value = backupObj.opt(key)
-                if (value !is JSONArray) {
-                    continue
+                reader.beginObject()
+                while (reader.hasNext()) {
+                    val rootKey = reader.nextName()
+                    val peek = reader.peek()
+                    when {
+                        rootKey == "backup" && peek == JsonReader.Token.BEGIN_OBJECT -> {
+                            isIbackup = true
+                            val bFlags = ArrayList<AnalyzedUniversalFlag>(512)
+                            val bExtra = LinkedHashMap<String, String>()
+                            val bSeen = HashSet<String>(512)
+                            val bDup = ArrayList<String>()
+                            val bUnsup = ArrayList<String>()
+
+                            reader.beginObject()
+                            while (reader.hasNext()) {
+                                val bKey = reader.nextName()
+                                if (!bSeen.add(bKey) && bDup.size < 200) {
+                                    bDup.add(bKey)
+                                }
+                                if (bKey == "_qe_overrides_" || bKey == "qe_overrides") {
+                                    backupHasQe = true
+                                    bExtra[bKey] = StreamingJsonIo.readCurrentValueAsRawJson(reader)
+                                    continue
+                                }
+                                val bPeek = reader.peek()
+                                if (bPeek != JsonReader.Token.BEGIN_ARRAY) {
+                                    val rawVal = StreamingJsonIo.readCurrentValueAsRawJson(reader)
+                                    bExtra[bKey] = rawVal
+                                    if (bUnsup.size < 200) {
+                                        bUnsup.add("Key '$bKey' has non-array value type (${bPeek.name})")
+                                    }
+                                    continue
+                                }
+                                if (bKey.contains(':') && bKey.substringAfter(':').trim().isNotEmpty()) {
+                                    backupNamedCount++
+                                } else {
+                                    backupCodeCount++
+                                }
+                                val parsedFlag = readUniversalFlagEntryStreaming(
+                                    reader = reader,
+                                    key = bKey,
+                                    universalMap = universalMap,
+                                    subLookupIndex = subLookupIndex,
+                                    unsupportedOut = bUnsup
+                                )
+                                bFlags.add(parsedFlag)
+                                if (onProgress != null && bFlags.size % 500 == 0) {
+                                    onProgress(bFlags.size)
+                                }
+                            }
+                            reader.endObject()
+
+                            backupFlags = bFlags
+                            backupExtraRaw = bExtra
+                            backupDuplicateKeys = bDup
+                            backupUnsupported = bUnsup
+                        }
+
+                        rootKey == "backup" -> {
+                            return Result.failure(
+                                IllegalArgumentException("Invalid JSON format: 'backup' field exists but is not a valid JSON object.")
+                            )
+                        }
+
+                        rootKey == "manifest_version" -> {
+                            val rawVal = StreamingJsonIo.readCurrentValueAsRawJson(reader)
+                            rootHeaderExtraRaw[rootKey] = rawVal
+                            manifestVersion = rawVal.toIntOrNull()
+                        }
+
+                        rootKey == "info" && peek == JsonReader.Token.BEGIN_OBJECT -> {
+                            val rawInfo = StreamingJsonIo.readCurrentValueAsRawJson(reader)
+                            rootHeaderExtraRaw[rootKey] = rawInfo
+                            info = parseIBackupInfoSafe(rawInfo, fileName)
+                        }
+
+                        else -> {
+                            if (!rootSeenKeys.add(rootKey) && rootDuplicateKeys.size < 200) {
+                                rootDuplicateKeys.add(rootKey)
+                            }
+                            if (rootKey == "_qe_overrides_" || rootKey == "qe_overrides") {
+                                rootHasQe = true
+                                val rawVal = StreamingJsonIo.readCurrentValueAsRawJson(reader)
+                                rootHeaderExtraRaw[rootKey] = rawVal
+                                rootBackupExtraRaw[rootKey] = rawVal
+                            } else if (peek != JsonReader.Token.BEGIN_ARRAY) {
+                                val rawVal = StreamingJsonIo.readCurrentValueAsRawJson(reader)
+                                rootHeaderExtraRaw[rootKey] = rawVal
+                                rootBackupExtraRaw[rootKey] = rawVal
+                                if (rootUnsupported.size < 200) {
+                                    rootUnsupported.add("Key '$rootKey' has non-array value type (${peek.name})")
+                                }
+                            } else {
+                                if (rootKey.contains(':') && rootKey.substringAfter(':').trim().isNotEmpty()) {
+                                    rootNamedCount++
+                                } else {
+                                    rootCodeCount++
+                                }
+                                val parsedFlag = readUniversalFlagEntryStreaming(
+                                    reader = reader,
+                                    key = rootKey,
+                                    universalMap = universalMap,
+                                    subLookupIndex = subLookupIndex,
+                                    unsupportedOut = rootUnsupported
+                                )
+                                rootFlags.add(parsedFlag)
+                                if (onProgress != null && rootFlags.size % 500 == 0) {
+                                    onProgress(rootFlags.size)
+                                }
+                            }
+                        }
+                    }
                 }
-
-                val universalCode = key.trimEnd(':').trim()
-                val mappedUniversal = universalMap[universalCode]
-
-                val isUniversalUnknown = mappedUniversal == null
-                val flagName = mappedUniversal?.name ?: "Unknown Flag ($universalCode)"
-                val category = when {
-                    mappedUniversal != null && mappedUniversal.category.isNotBlank() -> mappedUniversal.category
-                    mappedUniversal != null -> MetaConfigParser.detectCategory(mappedUniversal.name)
-                    else -> "Other"
-                }
-
-                val subFlagMap = mappedUniversal?.subFlags?.associateBy { it.code.trim() } ?: emptyMap()
-
-                val subFlagsList = ArrayList<AnalyzedSubFlag>(value.length())
-                for (i in 0 until value.length()) {
-                    val entryStr = value.optString(i, "").trim()
-                    if (entryStr.isEmpty()) continue
-
-                    val (subCode, isEnabled) = parseSubFlagEntry(entryStr)
-                    val mappedSub = subFlagMap[subCode]
-                    val isSubUnknown = mappedSub == null
-                    val subName = mappedSub?.name ?: "Unknown Sub-Flag ($subCode)"
-
-                    subFlagsList.add(
-                        AnalyzedSubFlag(
-                            subCode = subCode,
-                            name = subName,
-                            isUnknown = isSubUnknown,
-                            isEnabled = isEnabled,
-                            originalEnabled = isEnabled,
-                            rawEntryString = entryStr
-                        )
-                    )
-                }
-
-                analyzedFlags.add(
-                    AnalyzedUniversalFlag(
-                        code = universalCode,
-                        rawKey = key,
-                        name = flagName,
-                        category = category,
-                        isUnknown = isUniversalUnknown,
-                        subFlags = subFlagsList
-                    )
-                )
+                reader.endObject()
             }
 
-            // Sort: Known flags first, then alphabetically by name
-            analyzedFlags.sortWith(
+            val actualBytes = if (knownByteSize >= 0L) knownByteSize else counting.bytesReadCount
+            val shaHex = hashing.hash.hex()
+            val finalFlags = backupFlags ?: rootFlags
+            finalFlags.sortWith(
                 compareBy<AnalyzedUniversalFlag> { it.isUnknown }
                     .thenBy { it.category }
                     .thenBy { it.name }
             )
 
+            val fileType = if (isIbackup) BackupFileType.IBACKUP else BackupFileType.JSON
+            val finalManifest = if (isIbackup) (manifestVersion ?: 2) else manifestVersion
+            val finalExtra = backupExtraRaw ?: rootBackupExtraRaw
+            val finalDup = backupDuplicateKeys ?: rootDuplicateKeys
+            val finalUnsup = backupUnsupported ?: rootUnsupported
+            val finalHasQe = if (isIbackup) backupHasQe else rootHasQe
+            val finalNamedCount = if (isIbackup) backupNamedCount else rootNamedCount
+            val finalCodeCount = if (isIbackup) backupCodeCount else rootCodeCount
+            val totalSubs = finalFlags.sumOf { it.totalSubFlags }
+
+            val durationMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(0L)
+            PerformanceDiagnosticsManager.recordTiming(
+                toolId = "flag_analysis",
+                stage = ProcessingStage.PARSING_JSON,
+                durationMs = durationMs,
+                itemCount = finalFlags.size,
+                byteSize = actualBytes
+            )
+            PerformanceDiagnosticsManager.recordFileMetrics(actualBytes, finalFlags.size, totalSubs)
+
             val parsedState = ParsedBackupState(
                 fileName = fileName,
                 fileType = fileType,
-                rawRootJson = rootJson,
-                rawBackupJson = backupObj,
+                rawRootJson = JSONObject(),
+                rawBackupJson = JSONObject(),
                 info = info,
-                manifestVersion = manifestVersion,
-                flags = analyzedFlags
+                manifestVersion = finalManifest,
+                flags = finalFlags,
+                envelopeHeaderRawJson = if (isIbackup) rootHeaderExtraRaw else emptyMap(),
+                preservedBackupExtraRawJson = finalExtra,
+                duplicateRawKeys = finalDup,
+                unsupportedRawEntries = finalUnsup,
+                fileChecksumSha256 = shaHex,
+                byteSize = actualBytes,
+                hasQeOverrides = finalHasQe,
+                namedKeysCount = finalNamedCount,
+                codeKeysCount = finalCodeCount
             )
-
             Result.success(parsedState)
-        } catch (e: JSONException) {
-            Result.failure(IllegalArgumentException("Invalid JSON format: ${e.message}"))
+        } catch (oom: OutOfMemoryError) {
+            PerformanceDiagnosticsManager.recordFailure("flag_analysis", ProcessingStage.PARSING_JSON, oom)
+            Result.failure(IllegalStateException("File exceeds available device memory."))
         } catch (e: Exception) {
-            Result.failure(e)
+            PerformanceDiagnosticsManager.recordFailure("flag_analysis", ProcessingStage.PARSING_JSON, e)
+            Result.failure(IllegalArgumentException("Invalid JSON format: ${e.message}"))
         }
+    }
+
+    private fun readUniversalFlagEntryStreaming(
+        reader: JsonReader,
+        key: String,
+        universalMap: Map<String, UniversalFlag>,
+        subLookupIndex: MappingIndex?,
+        unsupportedOut: MutableList<String>
+    ): AnalyzedUniversalFlag {
+        val universalCode = key.substringBefore(':').trim()
+        val mappedUniversal = universalMap[universalCode]
+        val isUniversalUnknown = mappedUniversal == null
+        val flagName = mappedUniversal?.name ?: "Unknown Flag ($universalCode)"
+        val category = when {
+            mappedUniversal != null && mappedUniversal.category.isNotBlank() -> mappedUniversal.category
+            mappedUniversal != null -> MetaConfigParser.detectCategory(mappedUniversal.name)
+            else -> "Other"
+        }
+
+        val subFlagMap = if (subLookupIndex == null && mappedUniversal != null && mappedUniversal.subFlags.isNotEmpty()) {
+            mappedUniversal.subFlags.associateBy { it.code.trim() }
+        } else null
+
+        val subFlagsList = ArrayList<AnalyzedSubFlag>(4)
+        var arrIdx = 0
+        reader.beginArray()
+        while (reader.hasNext()) {
+            val tok = reader.peek()
+            if (tok != JsonReader.Token.STRING) {
+                reader.skipValue()
+                if (unsupportedOut.size < 200) {
+                    unsupportedOut.add("Non-string subflag entry at $key[$arrIdx]")
+                }
+                arrIdx++
+                continue
+            }
+            val entryStr = reader.nextString().trim()
+            arrIdx++
+            if (entryStr.isEmpty()) continue
+
+            if (!entryStr.contains(':') && unsupportedOut.size < 200) {
+                unsupportedOut.add("Missing ':' delimiter in $key: '$entryStr'")
+            } else {
+                val lower = entryStr.lowercase(Locale.ROOT)
+                val hasBool = lower.endsWith("true") || lower.endsWith("false") ||
+                    lower.endsWith(": 1") || lower.endsWith(":1") ||
+                    lower.endsWith(": 0") || lower.endsWith(":0")
+                if (!hasBool && unsupportedOut.size < 200) {
+                    unsupportedOut.add("Non-boolean value in $key -> '$entryStr'")
+                }
+            }
+
+            val (subCode, isEnabled) = parseSubFlagEntry(entryStr)
+            val mappedSub = if (subLookupIndex != null) {
+                subLookupIndex.subByParentAndCode[MappingIndex.composeKey(universalCode, subCode)]
+            } else {
+                subFlagMap?.get(subCode)
+            }
+            val isSubUnknown = mappedSub == null
+            val subName = mappedSub?.name ?: "Unknown Sub-Flag ($subCode)"
+
+            subFlagsList.add(
+                AnalyzedSubFlag(
+                    subCode = subCode,
+                    name = subName,
+                    isUnknown = isSubUnknown,
+                    isEnabled = isEnabled,
+                    originalEnabled = isEnabled,
+                    rawEntryString = entryStr
+                )
+            )
+        }
+        reader.endArray()
+
+        return AnalyzedUniversalFlag(
+            code = universalCode,
+            rawKey = key,
+            name = flagName,
+            category = category,
+            isUnknown = isUniversalUnknown,
+            subFlags = subFlagsList
+        )
+    }
+
+    private fun parseIBackupInfoSafe(rawJson: String, fileName: String): IBackupInfo? {
+        return runCatching {
+            val o = JSONObject(rawJson)
+            IBackupInfo(
+                id = o.optLong("id", System.currentTimeMillis()),
+                releaseId = o.optString("release_id", ""),
+                name = o.optString("name", fileName.substringBeforeLast('.')),
+                author = o.optString("author", "MetaTools User"),
+                authorId = o.optLong("author_id", 0L),
+                version = o.optString("version", "1"),
+                releaseDate = o.optString("release_date", ""),
+                changelog = o.optString("changelog", "")
+            )
+        }.getOrNull()
     }
 
     /**
@@ -175,10 +404,11 @@ object FlagAnalysisEngine {
     /**
      * Generates a new subflag entry string preserving original colon spacing and layout.
      */
+    private val BOOL_REGEX = Regex("""(?i)\b(true|false)\b""")
+
     fun formatSubFlagEntry(originalEntry: String, newEnabled: Boolean): String {
-        val boolRegex = Regex("""(?i)\b(true|false)\b""")
-        return if (boolRegex.containsMatchIn(originalEntry)) {
-            originalEntry.replace(boolRegex, newEnabled.toString())
+        return if (BOOL_REGEX.containsMatchIn(originalEntry)) {
+            originalEntry.replace(BOOL_REGEX, newEnabled.toString())
         } else {
             val subCode = originalEntry.substringBefore(':').trim()
             "$subCode: : $newEnabled"
@@ -186,7 +416,7 @@ object FlagAnalysisEngine {
     }
 
     /**
-     * Updates an individual subflag's enabled state.
+     * Updates an individual subflag's enabled state without cloning unaffected elements' sublists.
      */
     fun updateSubFlagState(
         flags: List<AnalyzedUniversalFlag>,
@@ -194,49 +424,36 @@ object FlagAnalysisEngine {
         subCode: String,
         newEnabled: Boolean
     ): List<AnalyzedUniversalFlag> {
-        return flags.map { uFlag ->
-            if (uFlag.code == universalCode) {
-                val updatedSubFlags = uFlag.subFlags.map { sFlag ->
-                    if (sFlag.subCode == subCode) {
-                        sFlag.copy(isEnabled = newEnabled)
-                    } else {
-                        sFlag
-                    }
-                }
-                uFlag.copy(subFlags = updatedSubFlags)
-            } else {
-                uFlag
-            }
+        val idx = flags.indexOfFirst { it.code == universalCode }
+        if (idx < 0) return flags
+        val uFlag = flags[idx]
+        val updatedSubs = uFlag.subFlags.map { s ->
+            if (s.subCode == subCode) s.copy(isEnabled = newEnabled) else s
         }
+        val copy = ArrayList(flags)
+        copy[idx] = uFlag.copy(subFlags = updatedSubs)
+        return copy
     }
 
     /**
-     * Toggles an individual subflag's enabled state.
+     * Toggles an individual subflag's enabled state cleanly.
      */
     fun toggleSubFlagState(
         flags: List<AnalyzedUniversalFlag>,
         universalCode: String,
         subCode: String
     ): List<AnalyzedUniversalFlag> {
-        return flags.map { uFlag ->
-            if (uFlag.code == universalCode) {
-                val updatedSubFlags = uFlag.subFlags.map { sFlag ->
-                    if (sFlag.subCode == subCode) {
-                        sFlag.copy(isEnabled = !sFlag.isEnabled)
-                    } else {
-                        sFlag
-                    }
-                }
-                uFlag.copy(subFlags = updatedSubFlags)
-            } else {
-                uFlag
-            }
+        val idx = flags.indexOfFirst { it.code == universalCode }
+        if (idx < 0) return flags
+        val uFlag = flags[idx]
+        val updatedSubs = uFlag.subFlags.map { s ->
+            if (s.subCode == subCode) s.copy(isEnabled = !s.isEnabled) else s
         }
+        val copy = ArrayList(flags)
+        copy[idx] = uFlag.copy(subFlags = updatedSubs)
+        return copy
     }
 
-    /**
-     * Sets enabled state for all flags in a specific category.
-     */
     fun setCategoryFlagsState(
         flags: List<AnalyzedUniversalFlag>,
         category: String,
@@ -244,72 +461,46 @@ object FlagAnalysisEngine {
     ): List<AnalyzedUniversalFlag> {
         return flags.map { uFlag ->
             if (uFlag.category == category) {
-                val updatedSubFlags = uFlag.subFlags.map { sFlag ->
-                    sFlag.copy(isEnabled = newEnabled)
-                }
-                uFlag.copy(subFlags = updatedSubFlags)
+                uFlag.copy(subFlags = uFlag.subFlags.map { it.copy(isEnabled = newEnabled) })
             } else {
                 uFlag
             }
         }
     }
 
-    /**
-     * Sets enabled state for all flags across the entire backup.
-     */
     fun setAllFlagsState(
         flags: List<AnalyzedUniversalFlag>,
         newEnabled: Boolean
     ): List<AnalyzedUniversalFlag> {
         return flags.map { uFlag ->
-            val updatedSubFlags = uFlag.subFlags.map { sFlag ->
-                sFlag.copy(isEnabled = newEnabled)
-            }
-            uFlag.copy(subFlags = updatedSubFlags)
+            uFlag.copy(subFlags = uFlag.subFlags.map { it.copy(isEnabled = newEnabled) })
         }
     }
 
-    /**
-     * Resets a single subflag to its original state when imported.
-     */
     fun resetSubFlagToOriginal(
         flags: List<AnalyzedUniversalFlag>,
         universalCode: String,
         subCode: String
     ): List<AnalyzedUniversalFlag> {
-        return flags.map { uFlag ->
-            if (uFlag.code == universalCode) {
-                val updatedSubFlags = uFlag.subFlags.map { sFlag ->
-                    if (sFlag.subCode == subCode) {
-                        sFlag.copy(isEnabled = sFlag.originalEnabled)
-                    } else {
-                        sFlag
-                    }
-                }
-                uFlag.copy(subFlags = updatedSubFlags)
-            } else {
-                uFlag
-            }
+        val idx = flags.indexOfFirst { it.code == universalCode }
+        if (idx < 0) return flags
+        val uFlag = flags[idx]
+        val updatedSubs = uFlag.subFlags.map { s ->
+            if (s.subCode == subCode) s.copy(isEnabled = s.originalEnabled) else s
         }
+        val copy = ArrayList(flags)
+        copy[idx] = uFlag.copy(subFlags = updatedSubs)
+        return copy
     }
 
-    /**
-     * Resets all flags across the entire backup to their original imported states.
-     */
     fun resetAllFlagsToOriginal(
         flags: List<AnalyzedUniversalFlag>
     ): List<AnalyzedUniversalFlag> {
         return flags.map { uFlag ->
-            val updatedSubFlags = uFlag.subFlags.map { sFlag ->
-                sFlag.copy(isEnabled = sFlag.originalEnabled)
-            }
-            uFlag.copy(subFlags = updatedSubFlags)
+            uFlag.copy(subFlags = uFlag.subFlags.map { it.copy(isEnabled = it.originalEnabled) })
         }
     }
 
-    /**
-     * Collects all modified flags into a clean list for the Change Tracking / Compare view.
-     */
     fun getModifiedFlags(flags: List<AnalyzedUniversalFlag>): List<ModifiedFlagItem> {
         val list = ArrayList<ModifiedFlagItem>()
         for (uFlag in flags) {
@@ -332,9 +523,6 @@ object FlagAnalysisEngine {
         return list
     }
 
-    /**
-     * Finds all unmapped flags and subflags.
-     */
     fun getUnmappedFlags(flags: List<AnalyzedUniversalFlag>): List<UnmappedFlagItem> {
         val list = ArrayList<UnmappedFlagItem>()
         for (uFlag in flags) {
@@ -353,16 +541,20 @@ object FlagAnalysisEngine {
         return list
     }
 
-    /**
-     * Generates a category-wise summary report.
-     */
     fun getCategorySummaries(flags: List<AnalyzedUniversalFlag>): List<CategoryAnalysisSummary> {
         return flags.groupBy { it.category }
             .map { (cat, catFlags) ->
-                val totalSub = catFlags.sumOf { it.totalSubFlags }
-                val enabledSub = catFlags.sumOf { it.enabledSubFlags }
-                val disabledSub = catFlags.sumOf { it.disabledSubFlags }
-                val modifiedSub = catFlags.sumOf { f -> f.subFlags.count { it.isModified } }
+                var totalSub = 0
+                var enabledSub = 0
+                var disabledSub = 0
+                var modifiedSub = 0
+                for (f in catFlags) {
+                    totalSub += f.totalSubFlags
+                    for (s in f.subFlags) {
+                        if (s.isEnabled) enabledSub++ else disabledSub++
+                        if (s.isModified) modifiedSub++
+                    }
+                }
                 CategoryAnalysisSummary(
                     category = cat,
                     universalCount = catFlags.size,
@@ -378,20 +570,25 @@ object FlagAnalysisEngine {
             )
     }
 
-    /**
-     * Generates the real-time dashboard statistics.
-     */
     fun calculateDashboardStats(flags: List<AnalyzedUniversalFlag>): AnalysisDashboardStats {
-        val totalUniversal = flags.size
-        val totalSub = flags.sumOf { it.totalSubFlags }
-        val enabledSub = flags.sumOf { it.enabledSubFlags }
-        val disabledSub = flags.sumOf { it.disabledSubFlags }
-        val unknownCount = flags.count { it.isUnknown } + flags.sumOf { f -> f.subFlags.count { it.isUnknown } }
-        val modifiedCount = flags.sumOf { f -> f.subFlags.count { it.isModified } }
+        var totalSub = 0
+        var enabledSub = 0
+        var disabledSub = 0
+        var unknownCount = 0
+        var modifiedCount = 0
+        for (f in flags) {
+            if (f.isUnknown) unknownCount++
+            for (s in f.subFlags) {
+                totalSub++
+                if (s.isEnabled) enabledSub++ else disabledSub++
+                if (s.isUnknown) unknownCount++
+                if (s.isModified) modifiedCount++
+            }
+        }
         val percentage = if (totalSub == 0) 0f else (enabledSub.toFloat() / totalSub.toFloat()) * 100f
 
         return AnalysisDashboardStats(
-            totalUniversalFlags = totalUniversal,
+            totalUniversalFlags = flags.size,
             totalSubFlags = totalSub,
             enabledSubFlags = enabledSub,
             disabledSubFlags = disabledSub,
@@ -401,62 +598,140 @@ object FlagAnalysisEngine {
         )
     }
 
-    /**
-     * Validates the parsed backup before export.
-     * Returns a list of error strings, or empty list if valid.
-     */
     fun validateBackup(state: ParsedBackupState): List<String> {
         val errors = ArrayList<String>()
-
         if (state.flags.isEmpty()) {
             errors.add("Backup does not contain any universal flag entries.")
         }
-
         if (state.fileType == BackupFileType.IBACKUP) {
             if (state.manifestVersion == null || state.manifestVersion < 1) {
                 errors.add("iBackup manifest_version is missing or invalid.")
             }
         }
-
         return errors
     }
 
     /**
-     * Exports the updated backup preserving the original structure, metadata,
-     * untouched flags, and qe_overrides.
+     * Streams updated backup directly to an Okio BufferedSink preserving original metadata,
+     * _qe_overrides_, untouched keys, and exact entry layout — zero DOM clones.
+     */
+    fun writeExportToSink(
+        sink: BufferedSink,
+        state: ParsedBackupState,
+        pretty: Boolean = true
+    ) {
+        val startNs = System.nanoTime()
+        val writer = StreamingJsonIo.createJsonWriter(sink, pretty)
+        if (state.fileType == BackupFileType.IBACKUP) {
+            writer.beginObject()
+            var wroteManifest = false
+            if (state.envelopeHeaderRawJson.isNotEmpty()) {
+                for ((hk, hvRaw) in state.envelopeHeaderRawJson) {
+                    if (hk == "backup") continue
+                    if (hk == "manifest_version") wroteManifest = true
+                    writer.name(hk)
+                    StreamingJsonIo.writeRawJsonValue(writer, hvRaw)
+                }
+            } else {
+                val rKeys = state.rawRootJson.keys()
+                while (rKeys.hasNext()) {
+                    val k = rKeys.next()
+                    if (k == "backup") continue
+                    if (k == "manifest_version") wroteManifest = true
+                    writer.name(k)
+                    val v = state.rawRootJson.opt(k)
+                    StreamingJsonIo.writeRawJsonValue(
+                        writer,
+                        when (v) {
+                            is JSONObject, is org.json.JSONArray -> v.toString()
+                            JSONObject.NULL, null -> "null"
+                            is String -> JSONObject.quote(v)
+                            else -> v.toString()
+                        }
+                    )
+                }
+            }
+            if (!wroteManifest) {
+                writer.name("manifest_version")
+                writer.value((state.manifestVersion ?: 2).toLong())
+            }
+            writer.name("backup")
+            writeBackupPayloadToWriter(writer, state)
+            writer.endObject()
+        } else {
+            writeBackupPayloadToWriter(writer, state)
+        }
+        writer.flush()
+        PerformanceDiagnosticsManager.recordTiming(
+            toolId = "flag_analysis",
+            stage = ProcessingStage.GENERATING_OUTPUT,
+            durationMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(0L),
+            itemCount = state.flags.size
+        )
+    }
+
+    private fun writeBackupPayloadToWriter(
+        writer: com.squareup.moshi.JsonWriter,
+        state: ParsedBackupState
+    ) {
+        writer.beginObject()
+        val writtenKeys = HashSet<String>(state.flags.size * 4 / 3 + 16)
+        for (uFlag in state.flags) {
+            writtenKeys.add(uFlag.rawKey)
+            writer.name(uFlag.rawKey)
+            writer.beginArray()
+            for (sFlag in uFlag.subFlags) {
+                val entry = if (sFlag.isModified) {
+                    formatSubFlagEntry(sFlag.rawEntryString, sFlag.isEnabled)
+                } else {
+                    sFlag.rawEntryString.ifBlank { formatSubFlagEntry("${sFlag.subCode}: : ${sFlag.isEnabled}", sFlag.isEnabled) }
+                }
+                writer.value(entry)
+            }
+            writer.endArray()
+        }
+        if (state.preservedBackupExtraRawJson.isNotEmpty()) {
+            for ((ek, evRaw) in state.preservedBackupExtraRawJson) {
+                if (writtenKeys.add(ek)) {
+                    writer.name(ek)
+                    StreamingJsonIo.writeRawJsonValue(writer, evRaw)
+                }
+            }
+        } else {
+            val keys = state.rawBackupJson.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                if (writtenKeys.add(k)) {
+                    writer.name(k)
+                    val v = state.rawBackupJson.opt(k)
+                    StreamingJsonIo.writeRawJsonValue(
+                        writer,
+                        when (v) {
+                            is JSONObject, is org.json.JSONArray -> v.toString()
+                            JSONObject.NULL, null -> "null"
+                            is String -> JSONObject.quote(v)
+                            else -> v.toString()
+                        }
+                    )
+                }
+            }
+        }
+        writer.endObject()
+    }
+
+    /**
+     * Generates export JSON string via streaming Moshi JsonWriter.
      */
     fun generateExportContent(state: ParsedBackupState): Result<String> {
         return try {
-            // Build a clone of the original backup JSON
-            val updatedBackupJson = JSONObject(state.rawBackupJson.toString())
-
-            // Map each analyzed flag back into the JSON array
-            for (uFlag in state.flags) {
-                val array = JSONArray()
-                for (sFlag in uFlag.subFlags) {
-                    val updatedEntry = formatSubFlagEntry(sFlag.rawEntryString, sFlag.isEnabled)
-                    array.put(updatedEntry)
-                }
-                updatedBackupJson.put(uFlag.rawKey, array)
-            }
-
-            val finalOutput = if (state.fileType == BackupFileType.IBACKUP) {
-                val updatedRoot = JSONObject(state.rawRootJson.toString())
-                updatedRoot.put("backup", updatedBackupJson)
-                updatedRoot.toString(2)
-            } else {
-                updatedBackupJson.toString(2)
-            }
-
-            Result.success(finalOutput)
+            val buf = Buffer()
+            writeExportToSink(buf, state, pretty = true)
+            Result.success(buf.readUtf8())
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
-    /**
-     * Formats suggested filename for export.
-     */
     fun getSuggestedExportFileName(state: ParsedBackupState): String {
         val baseName = state.fileName.substringBeforeLast('.')
             .replace(Regex("""[^a-zA-Z0-9_\- ]"""), "_")

@@ -68,11 +68,20 @@ data class AnalyzedUniversalFlag(
 data class ParsedBackupState(
     val fileName: String,
     val fileType: BackupFileType,
-    val rawRootJson: JSONObject,
-    val rawBackupJson: JSONObject,
+    val rawRootJson: JSONObject = JSONObject(),
+    val rawBackupJson: JSONObject = JSONObject(),
     val info: IBackupInfo? = null,
     val manifestVersion: Int? = null,
-    val flags: List<AnalyzedUniversalFlag> = emptyList()
+    val flags: List<AnalyzedUniversalFlag> = emptyList(),
+    val envelopeHeaderRawJson: Map<String, String> = emptyMap(),
+    val preservedBackupExtraRawJson: Map<String, String> = emptyMap(),
+    val duplicateRawKeys: List<String> = emptyList(),
+    val unsupportedRawEntries: List<String> = emptyList(),
+    val fileChecksumSha256: String = "",
+    val byteSize: Long = 0L,
+    val hasQeOverrides: Boolean = false,
+    val namedKeysCount: Int = 0,
+    val codeKeysCount: Int = 0
 ) {
     val totalUniversalFlags: Int
         get() = flags.size

@@ -55,7 +55,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -78,6 +80,10 @@ import com.example.data.IBackupConverterEngine
 import com.example.data.MetaToolsSharedUtils
 import com.example.data.RecentFileEntry
 import com.example.data.RecentOperationEntry
+import com.example.data.StreamingJsonIo
+import com.example.data.perf.OperationProgressState
+import com.example.data.perf.PerformanceDiagnosticsManager
+import com.example.data.perf.ProcessingStage
 import com.example.model.BatchItemStatus
 import com.example.model.ConversionMode
 import com.example.model.ConverterState
@@ -88,6 +94,8 @@ import com.example.model.IBackupHistoryRecord
 import com.example.model.IBackupInfo
 import com.example.model.IBackupMetadataPreset
 import com.example.model.IBackupRecoverySession
+import com.example.model.IBackupStructureAnalysis
+import com.example.model.IBackupValidationReport
 import com.example.model.JsonFormatStyle
 import com.example.ui.components.BannerTone
 import com.example.ui.components.IBackupBatchQueueCard
@@ -95,6 +103,7 @@ import com.example.ui.components.IBackupHistoryCard
 import com.example.ui.components.IBackupMetadataPresetsAndTemplatesCard
 import com.example.ui.components.IBackupValidationAndStructureCard
 import com.example.ui.components.IBackupVerificationAndDiffCard
+import com.example.ui.components.OperationProgressBanner
 import com.example.ui.components.QuickTextExportModal
 import com.example.ui.components.RecentActivityDrawerCard
 import com.example.ui.components.ToolEmptyStateCard
@@ -115,11 +124,13 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
 import com.example.ui.theme.WarningYellow
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.BufferedReader
-import java.io.InputStreamReader
 import java.util.UUID
 
 private enum class IBackupSubTab {
@@ -142,17 +153,24 @@ fun IBackupConverterScreen(
     var state by remember { mutableStateOf(ConverterState()) }
     var showAdvancedMetadata by remember { mutableStateOf(false) }
     var showRawOutputPreview by remember { mutableStateOf(false) }
+    var loadedInputByteSize by remember { mutableLongStateOf(0L) }
 
-    // Advanced Feature State
+    // Advanced Feature State (loaded off-Main on mount)
     var formatStyle by remember { mutableStateOf(JsonFormatStyle.PRETTY) }
-    var presets by remember { mutableStateOf(IBackupAdvancedEngine.loadMetadataPresets(context)) }
-    var historyRecords by remember { mutableStateOf(IBackupAdvancedEngine.loadConversionHistory(context)) }
-    var recoverySession by remember { mutableStateOf(IBackupAdvancedEngine.loadRecoverySession(context)) }
-    var recentFiles by remember { mutableStateOf(MetaToolsSharedUtils.getRecentFiles(context, "ibackup_converter")) }
-    var recentOps by remember { mutableStateOf(MetaToolsSharedUtils.getRecentOperations(context, "ibackup_converter")) }
+    var presets by remember { mutableStateOf<List<IBackupMetadataPreset>>(emptyList()) }
+    var historyRecords by remember { mutableStateOf<List<IBackupHistoryRecord>>(emptyList()) }
+    var recoverySession by remember { mutableStateOf<IBackupRecoverySession?>(null) }
+    var recentFiles by remember { mutableStateOf<List<RecentFileEntry>>(emptyList()) }
+    var recentOps by remember { mutableStateOf<List<RecentOperationEntry>>(emptyList()) }
 
     var verificationResult by remember { mutableStateOf<IBackupConversionVerification?>(null) }
     var comparisonResult by remember { mutableStateOf<IBackupComparisonResult?>(null) }
+    var structureAnalysis by remember { mutableStateOf<IBackupStructureAnalysis?>(null) }
+    var extractedInfo by remember { mutableStateOf<IBackupInfo?>(null) }
+    var validationReport by remember { mutableStateOf<IBackupValidationReport?>(null) }
+
+    var activeJob by remember { mutableStateOf<Job?>(null) }
+    var operationProgress by remember { mutableStateOf<OperationProgressState?>(null) }
 
     // Batch Queue State
     var batchQueue by remember { mutableStateOf<List<IBackupBatchQueueItem>>(emptyList()) }
@@ -166,7 +184,18 @@ fun IBackupConverterScreen(
     var quickModalContent by remember { mutableStateOf("") }
     var quickModalSuggestedName by remember { mutableStateOf("export.json") }
 
-    // Live structural analysis & validation
+    // Initial preferences/history load off-Main
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            presets = IBackupAdvancedEngine.loadMetadataPresets(context)
+            historyRecords = IBackupAdvancedEngine.loadConversionHistory(context)
+            recoverySession = IBackupAdvancedEngine.loadRecoverySession(context)
+            recentFiles = MetaToolsSharedUtils.getRecentFiles(context, "ibackup_converter")
+            recentOps = MetaToolsSharedUtils.getRecentOperations(context, "ibackup_converter")
+        }
+    }
+
+    // Live structural analysis & validation (debounced on Dispatchers.Default)
     val draftInfo = remember(
         state.inputBackupName,
         state.inputAuthor,
@@ -187,17 +216,26 @@ fun IBackupConverterScreen(
         )
     }
 
-    val structureAnalysis = remember(state.rawInputContent) {
-        if (state.rawInputContent.isBlank()) null else IBackupAdvancedEngine.analyzeStructure(state.rawInputContent)
-    }
-
-    val extractedInfo = remember(state.rawInputContent) {
-        if (state.rawInputContent.isBlank()) null else IBackupAdvancedEngine.extractMetadataInfo(state.rawInputContent)
-    }
-
-    val validationReport = remember(state.rawInputContent, state.mode, draftInfo) {
-        if (state.rawInputContent.isBlank()) null
-        else IBackupAdvancedEngine.validateIBackupOrJson(state.rawInputContent, state.mode, draftInfo)
+    LaunchedEffect(state.rawInputContent, state.mode, draftInfo) {
+        val raw = state.rawInputContent
+        if (raw.isBlank()) {
+            structureAnalysis = null
+            extractedInfo = null
+            validationReport = null
+            return@LaunchedEffect
+        }
+        delay(280L)
+        withContext(Dispatchers.Default) {
+            ensureActive()
+            val struct = IBackupAdvancedEngine.analyzeStructure(raw)
+            ensureActive()
+            val info = IBackupAdvancedEngine.extractMetadataInfo(raw)
+            ensureActive()
+            val report = IBackupAdvancedEngine.validateIBackupOrJson(raw, state.mode, draftInfo)
+            structureAnalysis = struct
+            extractedInfo = info
+            validationReport = report
+        }
     }
 
     fun copyToClipboard(text: String, message: String) {
@@ -220,29 +258,59 @@ fun IBackupConverterScreen(
         onBack()
     }
 
+    fun cancelActiveJob() {
+        activeJob?.cancel(CancellationException("User cancelled"))
+        activeJob = null
+        state = state.copy(isProcessing = false)
+        operationProgress?.jobId?.let { PerformanceDiagnosticsManager.cancelJob(it) }
+        operationProgress = OperationProgressState(
+            isActive = false,
+            stage = ProcessingStage.CANCELLED,
+            toolId = "ibackup_converter",
+            detail = "Operation cancelled",
+            isCancelled = true
+        )
+    }
+
     // SAF Import Launcher (Single file)
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
-            coroutineScope.launch {
+            activeJob?.cancel(CancellationException("Superseded by new import"))
+            val jobId = PerformanceDiagnosticsManager.startJob(
+                toolId = "ibackup_converter",
+                title = "Import Backup File",
+                stage = ProcessingStage.READING_FILE
+            )
+            val job = coroutineScope.launch {
                 state = state.copy(isProcessing = true, errorMessage = null)
+                operationProgress = OperationProgressState(
+                    isActive = true,
+                    stage = ProcessingStage.READING_FILE,
+                    toolId = "ibackup_converter",
+                    detail = "Reading selected file...",
+                    jobId = jobId
+                )
                 try {
-                    val displayName = MetaToolsSharedUtils.queryDisplayName(context, uri) ?: "imported_file"
-                    val content = withContext(Dispatchers.IO) {
-                        context.contentResolver.openInputStream(uri)?.use { inputStream ->
-                            BufferedReader(InputStreamReader(inputStream)).readText()
-                        } ?: throw IllegalStateException("Could not read file from device")
+                    val (desc, content) = withContext(Dispatchers.IO) {
+                        StreamingJsonIo.readUriTextStreaming(context, uri, "ibackup_converter")
                     }
-
+                    loadedInputByteSize = desc.byteSize
+                    PerformanceDiagnosticsManager.updateJobStage(jobId, ProcessingStage.PARSING_JSON)
+                    operationProgress = operationProgress?.copy(
+                        stage = ProcessingStage.PARSING_JSON,
+                        detail = "Inspecting metadata (${desc.displayName})..."
+                    )
                     val parsedInfo = withContext(Dispatchers.Default) {
+                        ensureActive()
                         IBackupAdvancedEngine.extractMetadataInfo(content)
                     }
                     val inferredName = parsedInfo?.name?.takeIf { it.isNotBlank() }
-                        ?: displayName.substringBeforeLast('.')
+                        ?: desc.displayName.substringBeforeLast('.')
 
                     state = state.copy(
-                        sourceFileName = displayName,
+                        sourceFileName = desc.displayName,
                         rawInputContent = content,
                         isProcessing = false,
                         convertedOutput = null,
@@ -255,24 +323,41 @@ fun IBackupConverterScreen(
                     verificationResult = null
                     comparisonResult = null
 
-                    MetaToolsSharedUtils.recordRecentFile(
-                        context,
-                        RecentFileEntry(
-                            toolId = "ibackup_converter",
-                            fileName = displayName,
-                            uriString = uri.toString(),
-                            summary = MetaToolsSharedUtils.formatBytes(content.toByteArray(Charsets.UTF_8).size.toLong())
+                    withContext(Dispatchers.IO) {
+                        MetaToolsSharedUtils.recordRecentFile(
+                            context,
+                            RecentFileEntry(
+                                toolId = "ibackup_converter",
+                                fileName = desc.displayName,
+                                uriString = uri.toString(),
+                                summary = MetaToolsSharedUtils.formatBytes(desc.byteSize)
+                            )
                         )
-                    )
-                    recentFiles = MetaToolsSharedUtils.getRecentFiles(context, "ibackup_converter")
-                    Toast.makeText(context, "Loaded $displayName", Toast.LENGTH_SHORT).show()
+                        recentFiles = MetaToolsSharedUtils.getRecentFiles(context, "ibackup_converter")
+                    }
+                    PerformanceDiagnosticsManager.finishJob(jobId, success = true)
+                    operationProgress = null
+                    Toast.makeText(context, "Loaded ${desc.displayName}", Toast.LENGTH_SHORT).show()
+                } catch (_: CancellationException) {
+                    PerformanceDiagnosticsManager.finishJob(jobId, success = false, cancelled = true)
+                    state = state.copy(isProcessing = false)
                 } catch (e: Exception) {
+                    PerformanceDiagnosticsManager.recordFailure("ibackup_converter", ProcessingStage.READING_FILE, e)
+                    PerformanceDiagnosticsManager.finishJob(jobId, success = false)
                     state = state.copy(
                         isProcessing = false,
                         errorMessage = "Error reading file: ${e.message}"
                     )
+                    operationProgress = OperationProgressState(
+                        isActive = false,
+                        stage = ProcessingStage.FAILED,
+                        toolId = "ibackup_converter",
+                        errorMessage = e.message
+                    )
                 }
             }
+            PerformanceDiagnosticsManager.attachJobHandle(jobId, job)
+            activeJob = job
         }
     }
 
@@ -285,11 +370,8 @@ fun IBackupConverterScreen(
                 val added = withContext(Dispatchers.IO) {
                     uris.mapNotNull { uri ->
                         runCatching {
-                            val name = MetaToolsSharedUtils.queryDisplayName(context, uri) ?: "backup.json"
-                            val raw = context.contentResolver.openInputStream(uri)?.use {
-                                BufferedReader(InputStreamReader(it)).readText()
-                            }.orEmpty()
-                            if (raw.isBlank()) null else IBackupAdvancedEngine.createBatchQueueItem(name, raw)
+                            val (desc, raw) = StreamingJsonIo.readUriTextStreaming(context, uri, "ibackup_converter")
+                            if (raw.isBlank()) null else IBackupAdvancedEngine.createBatchQueueItem(desc.displayName, raw)
                         }.getOrNull()
                     }
                 }
@@ -308,10 +390,8 @@ fun IBackupConverterScreen(
         if (uri != null) {
             coroutineScope.launch {
                 try {
-                    val secondRaw = withContext(Dispatchers.IO) {
-                        context.contentResolver.openInputStream(uri)?.use {
-                            BufferedReader(InputStreamReader(it)).readText()
-                        } ?: throw IllegalStateException("Unable to read comparison file")
+                    val (_, secondRaw) = withContext(Dispatchers.IO) {
+                        StreamingJsonIo.readUriTextStreaming(context, uri, "ibackup_converter")
                     }
                     val leftPayload = state.rawInputContent.ifBlank { state.convertedOutput.orEmpty() }
                     if (leftPayload.isBlank()) {
@@ -336,16 +416,16 @@ fun IBackupConverterScreen(
         if (uri != null) {
             coroutineScope.launch {
                 try {
-                    val raw = withContext(Dispatchers.IO) {
-                        context.contentResolver.openInputStream(uri)?.use {
-                            BufferedReader(InputStreamReader(it)).readText()
-                        }.orEmpty()
+                    val (_, raw) = withContext(Dispatchers.IO) {
+                        StreamingJsonIo.readUriTextStreaming(context, uri, "ibackup_converter")
                     }
                     val parsed = IBackupAdvancedEngine.parsePresetsJson(raw)
                     if (parsed.isNotEmpty()) {
                         val merged = (parsed + presets).distinctBy { it.id }
                         presets = merged
-                        IBackupAdvancedEngine.saveMetadataPresets(context, merged)
+                        withContext(Dispatchers.IO) {
+                            IBackupAdvancedEngine.saveMetadataPresets(context, merged)
+                        }
                         Toast.makeText(context, "Imported ${parsed.size} preset(s)", Toast.LENGTH_SHORT).show()
                     } else {
                         Toast.makeText(context, "No valid presets found in JSON", Toast.LENGTH_SHORT).show()
@@ -363,14 +443,12 @@ fun IBackupConverterScreen(
             if (state.mode == ConversionMode.IBACKUP_TO_JSON) "application/json" else "application/octet-stream"
         )
     ) { uri: Uri? ->
-        if (uri != null && state.convertedOutput != null) {
+        val outText = state.convertedOutput
+        if (uri != null && outText != null) {
             coroutineScope.launch {
                 try {
                     withContext(Dispatchers.IO) {
-                        context.contentResolver.openOutputStream(uri)?.use { outputStream ->
-                            outputStream.write(state.convertedOutput!!.toByteArray(Charsets.UTF_8))
-                            outputStream.flush()
-                        } ?: throw IllegalStateException("Could not write to destination")
+                        StreamingJsonIo.writeTextToUriStreaming(context, uri, outText, "ibackup_converter")
                     }
                     Toast.makeText(context, "Saved file successfully!", Toast.LENGTH_LONG).show()
                 } catch (e: Exception) {
@@ -389,10 +467,7 @@ fun IBackupConverterScreen(
             coroutineScope.launch {
                 try {
                     withContext(Dispatchers.IO) {
-                        context.contentResolver.openOutputStream(uri)?.use { os ->
-                            os.write(item.outputContent.toByteArray(Charsets.UTF_8))
-                            os.flush()
-                        } ?: throw IllegalStateException("Could not open output stream")
+                        StreamingJsonIo.writeTextToUriStreaming(context, uri, item.outputContent, "ibackup_converter")
                     }
                     Toast.makeText(context, "Saved ${item.suggestedOutputName ?: item.fileName}", Toast.LENGTH_SHORT).show()
                 } catch (e: Exception) {
@@ -414,10 +489,7 @@ fun IBackupConverterScreen(
             coroutineScope.launch {
                 try {
                     withContext(Dispatchers.IO) {
-                        context.contentResolver.openOutputStream(uri)?.use { os ->
-                            os.write(quickModalContent.toByteArray(Charsets.UTF_8))
-                            os.flush()
-                        } ?: throw IllegalStateException("Could not open destination")
+                        StreamingJsonIo.writeTextToUriStreaming(context, uri, quickModalContent, "ibackup_converter")
                     }
                     Toast.makeText(context, "Saved $quickModalSuggestedName", Toast.LENGTH_SHORT).show()
                 } catch (e: Exception) {
@@ -433,123 +505,177 @@ fun IBackupConverterScreen(
             return
         }
 
-        coroutineScope.launch {
+        activeJob?.cancel(CancellationException("Restarted conversion"))
+        val jobId = PerformanceDiagnosticsManager.startJob(
+            toolId = "ibackup_converter",
+            title = "Convert ${state.sourceFileName ?: "Backup"}",
+            stage = ProcessingStage.GENERATING_OUTPUT
+        )
+        val job = coroutineScope.launch {
             state = state.copy(isProcessing = true, errorMessage = null)
-            val result = withContext(Dispatchers.IO) {
-                if (state.mode == ConversionMode.IBACKUP_TO_JSON) {
-                    IBackupAdvancedEngine.convertIbackupToJsonOrdered(
-                        inputContent = state.rawInputContent,
-                        sourceFileName = state.sourceFileName,
-                        formatStyle = formatStyle
-                    )
-                } else {
-                    val backupName = state.inputBackupName.trim().ifEmpty {
-                        state.sourceFileName?.substringBeforeLast('.') ?: "My Backup"
+            operationProgress = OperationProgressState(
+                isActive = true,
+                stage = ProcessingStage.GENERATING_OUTPUT,
+                toolId = "ibackup_converter",
+                detail = "Converting ${state.mode.displayName}...",
+                jobId = jobId
+            )
+            try {
+                val result = withContext(Dispatchers.Default) {
+                    ensureActive()
+                    if (state.mode == ConversionMode.IBACKUP_TO_JSON) {
+                        IBackupAdvancedEngine.convertIbackupToJsonOrdered(
+                            inputContent = state.rawInputContent,
+                            sourceFileName = state.sourceFileName,
+                            formatStyle = formatStyle
+                        )
+                    } else {
+                        val backupName = state.inputBackupName.trim().ifEmpty {
+                            state.sourceFileName?.substringBeforeLast('.') ?: "My Backup"
+                        }
+                        val authorName = state.inputAuthor.trim().ifEmpty { "MetaTools User" }
+                        val version = state.inputVersion.trim().ifEmpty { "1" }
+                        val changelog = state.inputChangelog.trim()
+
+                        val backupId = state.inputBackupId.toLongOrNull() ?: IBackupConverterEngine.generateRandomId()
+                        val authorId = state.inputAuthorId.toLongOrNull() ?: 0L
+
+                        val info = IBackupInfo(
+                            id = backupId,
+                            releaseId = IBackupConverterEngine.generateReleaseId(),
+                            name = backupName,
+                            author = authorName,
+                            authorId = authorId,
+                            version = version,
+                            releaseDate = IBackupConverterEngine.generateUtcTimestamp(),
+                            changelog = changelog
+                        )
+
+                        IBackupAdvancedEngine.convertJsonToIbackupOrdered(
+                            inputContent = state.rawInputContent,
+                            info = info,
+                            formatStyle = formatStyle,
+                            preserveExtraRootProperties = true
+                        )
                     }
-                    val authorName = state.inputAuthor.trim().ifEmpty { "MetaTools User" }
-                    val version = state.inputVersion.trim().ifEmpty { "1" }
-                    val changelog = state.inputChangelog.trim()
+                }
 
-                    val backupId = state.inputBackupId.toLongOrNull() ?: IBackupConverterEngine.generateRandomId()
-                    val authorId = state.inputAuthorId.toLongOrNull() ?: 0L
-
-                    val info = IBackupInfo(
-                        id = backupId,
-                        releaseId = IBackupConverterEngine.generateReleaseId(),
-                        name = backupName,
-                        author = authorName,
-                        authorId = authorId,
-                        version = version,
-                        releaseDate = IBackupConverterEngine.generateUtcTimestamp(),
-                        changelog = changelog
+                if (result.isSuccess) {
+                    val (output, preview, suggestedName) = result.getOrThrow()
+                    PerformanceDiagnosticsManager.updateJobStage(jobId, ProcessingStage.VALIDATING_BACKUP)
+                    operationProgress = operationProgress?.copy(
+                        stage = ProcessingStage.VALIDATING_BACKUP,
+                        detail = "Computing checksums & pre-save verification..."
+                    )
+                    val verification = withContext(Dispatchers.Default) {
+                        ensureActive()
+                        IBackupAdvancedEngine.verifyConversion(state.rawInputContent, output)
+                    }
+                    val diff = withContext(Dispatchers.Default) {
+                        ensureActive()
+                        IBackupAdvancedEngine.comparePayloads(state.rawInputContent, output)
+                    }
+                    verificationResult = verification
+                    comparisonResult = diff
+                    state = state.copy(
+                        isProcessing = false,
+                        convertedOutput = output,
+                        preview = preview,
+                        suggestedFileName = suggestedName,
+                        errorMessage = null
                     )
 
-                    IBackupAdvancedEngine.convertJsonToIbackupOrdered(
-                        inputContent = state.rawInputContent,
-                        info = info,
-                        formatStyle = formatStyle,
-                        preserveExtraRootProperties = true
+                    withContext(Dispatchers.IO) {
+                        val rec = IBackupHistoryRecord(
+                            id = UUID.randomUUID().toString(),
+                            timestamp = System.currentTimeMillis(),
+                            sourceFileName = state.sourceFileName ?: "pasted_input",
+                            suggestedOutputName = suggestedName,
+                            mode = state.mode,
+                            universalCount = preview.totalUniversalFlags,
+                            subFlagCount = preview.totalSubFlagEntries,
+                            inputSha256Short = verification.inputSha256.take(12),
+                            outputSha256Short = verification.outputSha256.take(12),
+                            validationPassed = verification.countsMatchExactly
+                        )
+                        IBackupAdvancedEngine.recordConversionHistory(context, rec)
+                        historyRecords = IBackupAdvancedEngine.loadConversionHistory(context)
+
+                        val session = IBackupRecoverySession(
+                            mode = state.mode,
+                            sourceFileName = state.sourceFileName,
+                            rawInputContent = state.rawInputContent,
+                            convertedOutput = output,
+                            inputBackupName = state.inputBackupName,
+                            inputAuthor = state.inputAuthor,
+                            inputVersion = state.inputVersion,
+                            inputChangelog = state.inputChangelog,
+                            inputBackupId = state.inputBackupId,
+                            inputAuthorId = state.inputAuthorId,
+                            savedAt = System.currentTimeMillis()
+                        )
+                        IBackupAdvancedEngine.saveRecoverySession(context, session)
+                        recoverySession = session
+
+                        MetaToolsSharedUtils.recordOperation(
+                            context,
+                            RecentOperationEntry(
+                                toolId = "ibackup_converter",
+                                title = "${state.mode.displayName}: ${state.sourceFileName ?: "Backup"}",
+                                detail = "${preview.totalUniversalFlags} universal • ${preview.totalSubFlagEntries} entries",
+                                success = true
+                            )
+                        )
+                        recentOps = MetaToolsSharedUtils.getRecentOperations(context, "ibackup_converter")
+                    }
+                    PerformanceDiagnosticsManager.finishJob(jobId, success = true)
+                    operationProgress = null
+                } else {
+                    val errMsg = result.exceptionOrNull()?.message ?: "Conversion failed"
+                    state = state.copy(
+                        isProcessing = false,
+                        errorMessage = errMsg
                     )
-                }
-            }
-
-            if (result.isSuccess) {
-                val (output, preview, suggestedName) = result.getOrThrow()
-                val verification = withContext(Dispatchers.Default) {
-                    IBackupAdvancedEngine.verifyConversion(state.rawInputContent, output)
-                }
-                val diff = withContext(Dispatchers.Default) {
-                    IBackupAdvancedEngine.comparePayloads(state.rawInputContent, output)
-                }
-                verificationResult = verification
-                comparisonResult = diff
-                state = state.copy(
-                    isProcessing = false,
-                    convertedOutput = output,
-                    preview = preview,
-                    suggestedFileName = suggestedName,
-                    errorMessage = null
-                )
-
-                val rec = IBackupHistoryRecord(
-                    id = UUID.randomUUID().toString(),
-                    timestamp = System.currentTimeMillis(),
-                    sourceFileName = state.sourceFileName ?: "pasted_input",
-                    suggestedOutputName = suggestedName,
-                    mode = state.mode,
-                    universalCount = preview.totalUniversalFlags,
-                    subFlagCount = preview.totalSubFlagEntries,
-                    inputSha256Short = verification.inputSha256.take(12),
-                    outputSha256Short = verification.outputSha256.take(12),
-                    validationPassed = verification.countsMatchExactly
-                )
-                IBackupAdvancedEngine.recordConversionHistory(context, rec)
-                historyRecords = IBackupAdvancedEngine.loadConversionHistory(context)
-
-                val session = IBackupRecoverySession(
-                    mode = state.mode,
-                    sourceFileName = state.sourceFileName,
-                    rawInputContent = state.rawInputContent,
-                    convertedOutput = output,
-                    inputBackupName = state.inputBackupName,
-                    inputAuthor = state.inputAuthor,
-                    inputVersion = state.inputVersion,
-                    inputChangelog = state.inputChangelog,
-                    inputBackupId = state.inputBackupId,
-                    inputAuthorId = state.inputAuthorId,
-                    savedAt = System.currentTimeMillis()
-                )
-                IBackupAdvancedEngine.saveRecoverySession(context, session)
-                recoverySession = session
-
-                MetaToolsSharedUtils.recordOperation(
-                    context,
-                    RecentOperationEntry(
+                    PerformanceDiagnosticsManager.finishJob(jobId, success = false)
+                    operationProgress = OperationProgressState(
+                        isActive = false,
+                        stage = ProcessingStage.FAILED,
                         toolId = "ibackup_converter",
-                        title = "${state.mode.displayName}: ${state.sourceFileName ?: "Backup"}",
-                        detail = "${preview.totalUniversalFlags} universal • ${preview.totalSubFlagEntries} entries",
-                        success = true
+                        errorMessage = errMsg,
+                        canRetry = true
                     )
+                    withContext(Dispatchers.IO) {
+                        MetaToolsSharedUtils.recordOperation(
+                            context,
+                            RecentOperationEntry(
+                                toolId = "ibackup_converter",
+                                title = "${state.mode.displayName} Failed",
+                                detail = errMsg,
+                                success = false
+                            )
+                        )
+                        recentOps = MetaToolsSharedUtils.getRecentOperations(context, "ibackup_converter")
+                    }
+                }
+            } catch (_: CancellationException) {
+                PerformanceDiagnosticsManager.finishJob(jobId, success = false, cancelled = true)
+                state = state.copy(isProcessing = false)
+            } catch (t: Throwable) {
+                val errMsg = t.message ?: "Conversion error"
+                PerformanceDiagnosticsManager.recordFailure("ibackup_converter", ProcessingStage.GENERATING_OUTPUT, t)
+                PerformanceDiagnosticsManager.finishJob(jobId, success = false)
+                state = state.copy(isProcessing = false, errorMessage = errMsg)
+                operationProgress = OperationProgressState(
+                    isActive = false,
+                    stage = ProcessingStage.FAILED,
+                    toolId = "ibackup_converter",
+                    errorMessage = errMsg,
+                    canRetry = true
                 )
-                recentOps = MetaToolsSharedUtils.getRecentOperations(context, "ibackup_converter")
-            } else {
-                val errMsg = result.exceptionOrNull()?.message ?: "Conversion failed"
-                state = state.copy(
-                    isProcessing = false,
-                    errorMessage = errMsg
-                )
-                MetaToolsSharedUtils.recordOperation(
-                    context,
-                    RecentOperationEntry(
-                        toolId = "ibackup_converter",
-                        title = "${state.mode.displayName} Failed",
-                        detail = errMsg,
-                        success = false
-                    )
-                )
-                recentOps = MetaToolsSharedUtils.getRecentOperations(context, "ibackup_converter")
             }
         }
+        PerformanceDiagnosticsManager.attachJobHandle(jobId, job)
+        activeJob = job
     }
 
     Column(
@@ -630,6 +756,16 @@ fun IBackupConverterScreen(
             selectedTab = activeSubTab,
             onSelectTab = { activeSubTab = it }
         )
+
+        operationProgress?.let { progress ->
+            OperationProgressBanner(
+                state = progress,
+                onCancel = { cancelActiveJob() },
+                onDismiss = { operationProgress = null },
+                onRetry = if (progress.canRetry) { { triggerConversion() } } else null,
+                testTag = "ibackup_operation_progress_banner"
+            )
+        }
 
         when (activeSubTab) {
             IBackupSubTab.SINGLE -> {
@@ -834,7 +970,9 @@ fun IBackupConverterScreen(
                             )
                             Spacer(modifier = Modifier.weight(1f))
                             Text(
-                                text = MetaToolsSharedUtils.formatBytes(state.rawInputContent.toByteArray(Charsets.UTF_8).size.toLong()),
+                                text = MetaToolsSharedUtils.formatBytes(
+                                    if (loadedInputByteSize > 0L) loadedInputByteSize else state.rawInputContent.length.toLong()
+                                ),
                                 color = TextTertiary,
                                 fontSize = 11.sp
                             )

@@ -61,7 +61,7 @@ object IBackupAdvancedEngine {
     fun analyzeStructure(rawInput: String): IBackupStructureAnalysis {
         val trimmed = rawInput.trim()
         val inputHash = MetaToolsSharedUtils.sha256(rawInput)
-        val byteSize = rawInput.toByteArray(Charsets.UTF_8).size.toLong()
+        val byteSize = rawInput.length.toLong()
         if (trimmed.isEmpty()) {
             return IBackupStructureAnalysis(
                 detectedStructure = IBackupInputStructure.INVALID,
@@ -84,56 +84,130 @@ object IBackupAdvancedEngine {
             )
         }
 
-        val duplicateKeys = MetaToolsSharedUtils.scanDuplicateJsonKeys(trimmed)
+        val duplicateKeys = ArrayList<String>()
         return try {
-            val root = JsonCodeToNameEngine.parseOrderedJson(trimmed)
-            val hasManifest = root.containsKey("manifest_version")
-            val manifestVal = (root["manifest_version"] as? Number)?.toInt()
-            val hasInfo = root["info"] is Map<*, *>
-            val hasBackup = root["backup"] is Map<*, *>
+            val reader = com.squareup.moshi.JsonReader.of(okio.Buffer().writeUtf8(trimmed))
+            reader.isLenient = true
+            if (reader.peek() != com.squareup.moshi.JsonReader.Token.BEGIN_OBJECT) {
+                throw IllegalArgumentException("Root is not a JSON object")
+            }
 
+            var hasManifest = false
+            var manifestVal: Int? = null
+            var hasInfo = false
+            var hasBackup = false
+            val extraRoot = ArrayList<String>()
             val knownRoot = setOf("manifest_version", "info", "backup")
-            val extraRoot = root.keys.filter { it !in knownRoot }
 
-            @Suppress("UNCHECKED_CAST")
-            val backupMap: Map<String, Any?> = if (hasBackup) {
-                root["backup"] as Map<String, Any?>
-            } else {
-                root
-            }
+            // Accumulators when backup object is NOT separated yet
+            val rootEmptyArrays = ArrayList<String>()
+            var rootQeCount = 0
+            var rootTotalUni = 0
+            var rootTotalSub = 0
+            var rootNumUni = 0
+            var rootNamedUni = 0
+            var rootUnknownProps = 0
 
-            val emptyArrays = ArrayList<String>()
-            var qeCount = 0
-            var totalUniversal = 0
-            var totalSubEntries = 0
-            var numericUniversals = 0
-            var namedUniversals = 0
-            var unknownProps = 0
+            val bEmptyArrays = ArrayList<String>()
+            var bQeCount = 0
+            var bTotalUni = 0
+            var bTotalSub = 0
+            var bNumUni = 0
+            var bNamedUni = 0
+            var bUnknownProps = 0
 
-            for ((key, value) in backupMap) {
-                if (key == "_qe_overrides_" || key == "qe_overrides") {
-                    if (value is List<*>) {
-                        qeCount += value.size
-                        if (value.isEmpty()) emptyArrays.add(key)
-                    } else {
-                        unknownProps++
+            val seenRoot = HashSet<String>(32)
+            reader.beginObject()
+            while (reader.hasNext()) {
+                val key = reader.nextName()
+                if (!seenRoot.add(key) && duplicateKeys.size < 200) duplicateKeys.add("$.$key")
+                if (key !in knownRoot) extraRoot.add(key)
+                val peek = reader.peek()
+                when {
+                    key == "manifest_version" -> {
+                        hasManifest = true
+                        manifestVal = reader.nextString().toIntOrNull()
                     }
-                    continue
-                }
-                if (value is List<*>) {
-                    totalUniversal++
-                    totalSubEntries += value.size
-                    if (value.isEmpty()) emptyArrays.add(key)
-                    val cleanKey = key.trimEnd(':').trim()
-                    if (cleanKey.isNotEmpty() && cleanKey.all { it.isDigit() }) {
-                        numericUniversals++
-                    } else {
-                        namedUniversals++
+                    key == "info" && peek == com.squareup.moshi.JsonReader.Token.BEGIN_OBJECT -> {
+                        hasInfo = true
+                        reader.skipValue()
                     }
-                } else {
-                    unknownProps++
+                    key == "backup" && peek == com.squareup.moshi.JsonReader.Token.BEGIN_OBJECT -> {
+                        hasBackup = true
+                        val seenBackup = HashSet<String>(256)
+                        reader.beginObject()
+                        while (reader.hasNext()) {
+                            val bk = reader.nextName()
+                            if (!seenBackup.add(bk) && duplicateKeys.size < 200) duplicateKeys.add("$.backup.$bk")
+                            val bPeek = reader.peek()
+                            if (bk == "_qe_overrides_" || bk == "qe_overrides") {
+                                if (bPeek == com.squareup.moshi.JsonReader.Token.BEGIN_ARRAY) {
+                                    var cnt = 0
+                                    reader.beginArray()
+                                    while (reader.hasNext()) { reader.skipValue(); cnt++ }
+                                    reader.endArray()
+                                    bQeCount += cnt
+                                    if (cnt == 0) bEmptyArrays.add(bk)
+                                } else {
+                                    bUnknownProps++
+                                    reader.skipValue()
+                                }
+                            } else if (bPeek == com.squareup.moshi.JsonReader.Token.BEGIN_ARRAY) {
+                                bTotalUni++
+                                var cnt = 0
+                                reader.beginArray()
+                                while (reader.hasNext()) { reader.skipValue(); cnt++ }
+                                reader.endArray()
+                                bTotalSub += cnt
+                                if (cnt == 0) bEmptyArrays.add(bk)
+                                val cleanKey = bk.substringBefore(':').trim()
+                                if (cleanKey.isNotEmpty() && cleanKey.all { it.isDigit() }) bNumUni++ else bNamedUni++
+                            } else {
+                                bUnknownProps++
+                                reader.skipValue()
+                            }
+                        }
+                        reader.endObject()
+                    }
+                    else -> {
+                        if (key == "_qe_overrides_" || key == "qe_overrides") {
+                            if (peek == com.squareup.moshi.JsonReader.Token.BEGIN_ARRAY) {
+                                var cnt = 0
+                                reader.beginArray()
+                                while (reader.hasNext()) { reader.skipValue(); cnt++ }
+                                reader.endArray()
+                                rootQeCount += cnt
+                                if (cnt == 0) rootEmptyArrays.add(key)
+                            } else {
+                                rootUnknownProps++
+                                reader.skipValue()
+                            }
+                        } else if (peek == com.squareup.moshi.JsonReader.Token.BEGIN_ARRAY) {
+                            rootTotalUni++
+                            var cnt = 0
+                            reader.beginArray()
+                            while (reader.hasNext()) { reader.skipValue(); cnt++ }
+                            reader.endArray()
+                            rootTotalSub += cnt
+                            if (cnt == 0) rootEmptyArrays.add(key)
+                            val cleanKey = key.substringBefore(':').trim()
+                            if (cleanKey.isNotEmpty() && cleanKey.all { it.isDigit() }) rootNumUni++ else rootNamedUni++
+                        } else {
+                            rootUnknownProps++
+                            reader.skipValue()
+                        }
+                    }
                 }
             }
+            reader.endObject()
+
+            val emptyArrays = if (hasBackup) bEmptyArrays else rootEmptyArrays
+            val qeCount = if (hasBackup) bQeCount else rootQeCount
+            val totalUniversal = if (hasBackup) bTotalUni else rootTotalUni
+            val totalSubEntries = if (hasBackup) bTotalSub else rootTotalSub
+            val numericUniversals = if (hasBackup) bNumUni else rootNumUni
+            val namedUniversals = if (hasBackup) bNamedUni else rootNamedUni
+            val unknownProps = if (hasBackup) bUnknownProps else rootUnknownProps
 
             val structure = when {
                 hasBackup || hasManifest || hasInfo -> IBackupInputStructure.IBACKUP_ENVELOPE
@@ -219,7 +293,9 @@ object IBackupAdvancedEngine {
             )
         }
 
-        val structureIssues = MetaToolsSharedUtils.validateJsonStructure(trimmed)
+        val structureIssues = if (trimmed.length <= 2_000_000) {
+            MetaToolsSharedUtils.validateJsonStructure(trimmed)
+        } else emptyList()
         for (err in structureIssues) {
             issues.add(
                 IBackupValidationIssue(
