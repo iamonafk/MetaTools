@@ -280,6 +280,7 @@ object FlagTransferStorage {
             arr.put(JSONObject().apply {
                 put("id", g.id)
                 put("name", g.name)
+                put("side", g.side.name)
                 put("flagCodes", JSONArray(g.flagCodes))
                 put("flagNames", JSONArray(g.flagNames))
                 put("subFlagKeys", JSONArray(g.subFlagKeys))
@@ -300,9 +301,12 @@ object FlagTransferStorage {
                 val codes = o.optJSONArray("flagCodes")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
                 val names = o.optJSONArray("flagNames")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
                 val subKeys = o.optJSONArray("subFlagKeys")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
+                val side = runCatching { TransferFileSide.valueOf(o.optString("side", TransferFileSide.FILE_A.name)) }
+                    .getOrDefault(TransferFileSide.FILE_A)
                 SavedSelectionGroup(
                     id = o.getString("id"),
                     name = o.getString("name"),
+                    side = side,
                     flagCodes = codes,
                     flagNames = names,
                     subFlagKeys = subKeys,

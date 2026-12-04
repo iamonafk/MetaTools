@@ -1,0 +1,1377 @@
+package com.example.ui.screens
+
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.FileOpen
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.MetaToolsSharedUtils
+import com.example.model.BackupMakerExportFormat
+import com.example.model.BackupMakerMappingChoice
+import com.example.model.BackupMakerSection
+import com.example.model.MakerDashboardStats
+import com.example.model.MakerFilterOption
+import com.example.model.MakerSearchTarget
+import com.example.model.MakerSortOrder
+import com.example.model.MakerUniversalFlag
+import com.example.model.MakerValueType
+import com.example.ui.components.BackupMakerExportSection
+import com.example.ui.components.BackupMakerPreviewSection
+import com.example.ui.components.BannerTone
+import com.example.ui.components.MakerAddCustomFlagDialog
+import com.example.ui.components.MakerBulkToolsDialog
+import com.example.ui.components.MakerFlagEditDialog
+import com.example.ui.components.MakerWorkspacesAndDraftsDialog
+import com.example.ui.components.OperationProgressBanner
+import com.example.ui.components.QuickTextExportModal
+import com.example.ui.components.TransferFilenamePromptDialog
+import com.example.ui.components.ValidationNoticeBanner
+import com.example.ui.theme.AccentGreen
+import com.example.ui.theme.AccentGreenContainer
+import com.example.ui.theme.AmoledBackground
+import com.example.ui.theme.AmoledBorder
+import com.example.ui.theme.AmoledCard
+import com.example.ui.theme.DangerRed
+import com.example.ui.theme.InfoBlue
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.TextTertiary
+import com.example.ui.theme.UpdatedOrange
+import com.example.viewmodel.BackupFileMakerViewModel
+import com.example.viewmodel.BackupMakerUiEvent
+import com.example.viewmodel.MetaToolsViewModel
+import kotlinx.coroutines.launch
+
+@Composable
+fun BackupFileMakerScreen(
+    metaToolsViewModel: MetaToolsViewModel,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    makerViewModel: BackupFileMakerViewModel = viewModel()
+) {
+    BackHandler { onBack() }
+
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val coroutineScope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        makerViewModel.events.collect { ev ->
+            when (ev) {
+                is BackupMakerUiEvent.Toast -> Toast.makeText(context, ev.message, Toast.LENGTH_SHORT).show()
+                is BackupMakerUiEvent.Share -> {
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, ev.text)
+                    }
+                    context.startActivity(Intent.createChooser(intent, ev.title))
+                }
+            }
+        }
+    }
+
+    val activeSection by makerViewModel.activeSection.collectAsStateWithLifecycle()
+    val workspaceId by makerViewModel.workspaceId.collectAsStateWithLifecycle()
+    val workspaceName by makerViewModel.workspaceName.collectAsStateWithLifecycle()
+    val mappingChoice by makerViewModel.mappingChoice.collectAsStateWithLifecycle()
+    val sourceLabel by makerViewModel.sourceLabel.collectAsStateWithLifecycle()
+    val allFlags by makerViewModel.flags.collectAsStateWithLifecycle()
+    val filteredFlags by makerViewModel.filteredFlags.collectAsStateWithLifecycle()
+    val searchQuery by makerViewModel.searchQuery.collectAsStateWithLifecycle()
+    val searchTarget by makerViewModel.searchTarget.collectAsStateWithLifecycle()
+    val filterOption by makerViewModel.filterOption.collectAsStateWithLifecycle()
+    val categoryFilter by makerViewModel.categoryFilter.collectAsStateWithLifecycle()
+    val sortOrder by makerViewModel.sortOrder.collectAsStateWithLifecycle()
+    val pageSize by makerViewModel.pageSize.collectAsStateWithLifecycle()
+    val visibleLimit by makerViewModel.visibleLimit.collectAsStateWithLifecycle()
+    val selectedFlagIds by makerViewModel.selectedFlagIds.collectAsStateWithLifecycle()
+    val selectedSubFlagIdsByParent by makerViewModel.selectedSubFlagIdsByParent.collectAsStateWithLifecycle()
+    val selectedCategories by makerViewModel.selectedCategories.collectAsStateWithLifecycle()
+    val expandedFlagIds by makerViewModel.expandedFlagIds.collectAsStateWithLifecycle()
+    val iBackupMeta by makerViewModel.iBackupMeta.collectAsStateWithLifecycle()
+    val instaAirMeta by makerViewModel.instaAirMeta.collectAsStateWithLifecycle()
+    val hushGramMeta by makerViewModel.hushGramMeta.collectAsStateWithLifecycle()
+    val qeOverridesRawJson by makerViewModel.qeOverridesRawJson.collectAsStateWithLifecycle()
+    val exportScope by makerViewModel.exportScope.collectAsStateWithLifecycle()
+    val previewFormat by makerViewModel.previewFormat.collectAsStateWithLifecycle()
+    val dashboardStats by makerViewModel.dashboardStats.collectAsStateWithLifecycle()
+    val categoryStats by makerViewModel.categoryStats.collectAsStateWithLifecycle()
+    val changeHistory by makerViewModel.changeHistory.collectAsStateWithLifecycle()
+    val workspaces by makerViewModel.workspaces.collectAsStateWithLifecycle()
+    val drafts by makerViewModel.drafts.collectAsStateWithLifecycle()
+    val presets by makerViewModel.presets.collectAsStateWithLifecycle()
+    val exportHistory by makerViewModel.exportHistory.collectAsStateWithLifecycle()
+    val canUndo by makerViewModel.canUndo.collectAsStateWithLifecycle()
+    val canRedo by makerViewModel.canRedo.collectAsStateWithLifecycle()
+    val hasRecoverySession by makerViewModel.hasRecoverySession.collectAsStateWithLifecycle()
+    val autoSaveEnabled by makerViewModel.autoSaveEnabled.collectAsStateWithLifecycle()
+    val operationProgress by makerViewModel.operationProgress.collectAsStateWithLifecycle()
+
+    var editingFlag by remember { mutableStateOf<MakerUniversalFlag?>(null) }
+    var showAddCustomDialog by remember { mutableStateOf(false) }
+    var showBulkToolsDialog by remember { mutableStateOf(false) }
+    var showWorkspacesDialog by remember { mutableStateOf(false) }
+    var promptExportFormat by remember { mutableStateOf<BackupMakerExportFormat?>(null) }
+    var pendingSafExport by remember { mutableStateOf<Pair<BackupMakerExportFormat, String>?>(null) }
+    var pendingMetadataImportFormat by remember { mutableStateOf<BackupMakerExportFormat?>(null) }
+    var pendingTemplateImportMode by remember { mutableStateOf(false) }
+    var previewReportKind by remember { mutableStateOf<String?>(null) }
+    var pendingReportExportKind by remember { mutableStateOf<String?>(null) }
+    var presetTitleInput by remember { mutableStateOf("") }
+
+    // SAF Launchers
+    val importMappingOrTemplateLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            val name = MetaToolsSharedUtils.queryDisplayName(context, uri) ?: "imported.json"
+            makerViewModel.importAdditionalMappingOrTemplateFromUri(uri, name, asCompatibleTemplate = pendingTemplateImportMode)
+        }
+    }
+
+    val importMetadataTemplateLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        val fmt = pendingMetadataImportFormat
+        if (uri != null && fmt != null) {
+            val name = MetaToolsSharedUtils.queryDisplayName(context, uri) ?: "template.json"
+            makerViewModel.importMetadataFromTemplateUri(uri, name, fmt)
+        }
+        pendingMetadataImportFormat = null
+    }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri: Uri? ->
+        val target = pendingSafExport
+        if (uri != null && target != null) {
+            makerViewModel.exportBackupToUri(uri, target.second, target.first, exportScope)
+        }
+        pendingSafExport = null
+    }
+
+    val exportReportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
+        val kind = pendingReportExportKind
+        if (uri != null && kind != null) {
+            makerViewModel.exportTextReportToUri(uri, kind)
+        }
+        pendingReportExportKind = null
+    }
+
+    val exportPresetsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
+        if (uri != null) makerViewModel.exportPresetsToUri(uri)
+    }
+
+    val importPresetsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) makerViewModel.importPresetsFromUri(uri)
+    }
+
+    val displayedFlags = remember(activeSection, filteredFlags, selectedFlagIds) {
+        when (activeSection) {
+            BackupMakerSection.SELECTED_FLAGS -> filteredFlags.filter { selectedFlagIds.contains(it.id) }
+            else -> filteredFlags
+        }
+    }
+    val pagedFlags = remember(displayedFlags, visibleLimit) { displayedFlags.take(visibleLimit) }
+
+    val listState = rememberLazyListState()
+    val showScrollToTop by remember(activeSection) {
+        derivedStateOf {
+            (activeSection == BackupMakerSection.UNIVERSAL_FLAGS ||
+                activeSection == BackupMakerSection.SUBFLAGS ||
+                activeSection == BackupMakerSection.SELECTED_FLAGS ||
+                activeSection == BackupMakerSection.CATEGORIES) &&
+                listState.firstVisibleItemIndex >= 6
+        }
+    }
+
+    val validationReportsByFormat = remember(
+        allFlags, exportScope, selectedFlagIds, selectedCategories,
+        selectedSubFlagIdsByParent, categoryFilter, iBackupMeta, instaAirMeta, hushGramMeta
+    ) {
+        BackupMakerExportFormat.entries.associateWith { fmt ->
+            makerViewModel.validateFormat(fmt, exportScope)
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(AmoledBackground)
+            .testTag("backup_file_maker_screen")
+    ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Sticky Header Controls
+            item(key = "maker_header") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            IconButton(onClick = onBack, modifier = Modifier.testTag("btn_maker_back")) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Tools", tint = TextPrimary)
+                            }
+                            Column {
+                                Text("Backup File Maker", color = TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                Text(sourceLabel, color = TextSecondary, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(enabled = canUndo, onClick = { makerViewModel.undo() }) {
+                                Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo", tint = if (canUndo) UpdatedOrange else TextTertiary)
+                            }
+                            IconButton(enabled = canRedo, onClick = { makerViewModel.redo() }) {
+                                Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Redo", tint = if (canRedo) InfoBlue else TextTertiary)
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(onClick = { showWorkspacesDialog = true }, modifier = Modifier.heightIn(min = 42.dp)) {
+                            Icon(Icons.Default.FolderOpen, contentDescription = null, tint = InfoBlue, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Workspaces ($workspaceName)", color = InfoBlue, fontSize = 11.sp)
+                        }
+                        OutlinedButton(onClick = { showAddCustomDialog = true }, modifier = Modifier.heightIn(min = 42.dp).testTag("btn_add_custom_flag")) {
+                            Icon(Icons.Default.Add, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Add Custom Flag", color = AccentGreen, fontSize = 11.sp)
+                        }
+                        OutlinedButton(onClick = { showBulkToolsDialog = true }, modifier = Modifier.heightIn(min = 42.dp)) {
+                            Icon(Icons.Default.SelectAll, contentDescription = null, tint = UpdatedOrange, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Range & Bulk Tools", color = UpdatedOrange, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+
+            // Active Operation Banner
+            operationProgress?.let { prog ->
+                item(key = "maker_progress") {
+                    OperationProgressBanner(
+                        state = prog,
+                        onCancel = { makerViewModel.cancelActiveOperation() },
+                        onDismiss = { makerViewModel.dismissOperationProgress() }
+                    )
+                }
+            }
+
+            // Session Recovery Banner
+            if (hasRecoverySession) {
+                item(key = "maker_recovery_banner") {
+                    ValidationNoticeBanner(
+                        title = "Saved Backup Workspace Available",
+                        message = "Restore your previous unsaved edits & metadata from storage.",
+                        tone = BannerTone.INFO,
+                        actionLabel = "Restore Workspace",
+                        onAction = { makerViewModel.restoreRecoverySession() },
+                        onDismiss = { makerViewModel.dismissRecoverySession() }
+                    )
+                }
+            }
+
+            // Dynamic 6-Metric Dashboard Counters
+            item(key = "maker_dashboard") {
+                MakerDashboardCountersCard(stats = dashboardStats)
+            }
+
+            // 8-Section Navigation Strip (Single-Line Horizontally Scrollable)
+            item(key = "maker_sections_strip") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    BackupMakerSection.entries.forEach { sec ->
+                        val selected = sec == activeSection
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) AccentGreenContainer else AmoledCard)
+                                .border(1.dp, if (selected) AccentGreen else AmoledBorder, RoundedCornerShape(10.dp))
+                                .clickable { makerViewModel.setSection(sec) }
+                                .padding(horizontal = 12.dp, vertical = 9.dp)
+                                .testTag("maker_tab_${sec.name}")
+                        ) {
+                            Text(
+                                text = sec.title,
+                                color = if (selected) AccentGreen else TextSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+            }
+
+            when (activeSection) {
+                BackupMakerSection.DETAILS -> {
+                    item(key = "section_details") {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            // 1. iBackup Metadata Card
+                            Card(
+                                modifier = Modifier.fillMaxWidth().border(1.dp, AccentGreen.copy(alpha = 0.5f), RoundedCornerShape(12.dp)),
+                                colors = CardDefaults.cardColors(containerColor = AmoledCard),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text("iBackup METADATA (.ibackup • manifest v2)", color = AccentGreen, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                        TextButton(onClick = {
+                                            pendingMetadataImportFormat = BackupMakerExportFormat.IBACKUP
+                                            importMetadataTemplateLauncher.launch(arrayOf("*/*"))
+                                        }) {
+                                            Text("Import .ibackup Meta", color = InfoBlue, fontSize = 10.5.sp)
+                                        }
+                                    }
+                                    OutlinedTextField(
+                                        value = iBackupMeta.name,
+                                        onValueChange = { makerViewModel.updateIBackupMeta(iBackupMeta.copy(name = it)) },
+                                        label = { Text("Backup Name") },
+                                        singleLine = true,
+                                        colors = makerDarkColors(),
+                                        modifier = Modifier.fillMaxWidth().testTag("input_ibackup_name")
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedTextField(
+                                            value = iBackupMeta.author,
+                                            onValueChange = { makerViewModel.updateIBackupMeta(iBackupMeta.copy(author = it)) },
+                                            label = { Text("Author Name") },
+                                            singleLine = true,
+                                            colors = makerDarkColors(),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        OutlinedTextField(
+                                            value = iBackupMeta.version,
+                                            onValueChange = { makerViewModel.updateIBackupMeta(iBackupMeta.copy(version = it)) },
+                                            label = { Text("Version") },
+                                            singleLine = true,
+                                            colors = makerDarkColors(),
+                                            modifier = Modifier.weight(0.55f)
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedTextField(
+                                            value = iBackupMeta.authorId,
+                                            onValueChange = { makerViewModel.updateIBackupMeta(iBackupMeta.copy(authorId = it)) },
+                                            label = { Text("Author ID (Optional)") },
+                                            singleLine = true,
+                                            colors = makerDarkColors(),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        OutlinedTextField(
+                                            value = iBackupMeta.id.toString(),
+                                            onValueChange = { v ->
+                                                v.toLongOrNull()?.let { makerViewModel.updateIBackupMeta(iBackupMeta.copy(id = it)) }
+                                            },
+                                            label = { Text("Backup ID") },
+                                            singleLine = true,
+                                            colors = makerDarkColors(),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    OutlinedTextField(
+                                        value = iBackupMeta.changelog,
+                                        onValueChange = { makerViewModel.updateIBackupMeta(iBackupMeta.copy(changelog = it)) },
+                                        label = { Text("Changelog / Notes") },
+                                        colors = makerDarkColors(),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Text(
+                                        text = "UUID: ${iBackupMeta.releaseId} • UTC: ${iBackupMeta.releaseDate}",
+                                        color = TextTertiary,
+                                        fontSize = 10.sp,
+                                        fontFamily = FontFamily.Monospace
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedButton(onClick = { makerViewModel.regenerateIBackupReleaseInfo() }, modifier = Modifier.weight(1f).heightIn(min = 40.dp)) {
+                                            Icon(Icons.Default.Refresh, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(14.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("New UUID & UTC", color = AccentGreen, fontSize = 11.sp)
+                                        }
+                                        OutlinedButton(onClick = { makerViewModel.saveMetadataPreset(presetTitleInput, BackupMakerExportFormat.IBACKUP) }, modifier = Modifier.weight(1f).heightIn(min = 40.dp)) {
+                                            Text("Save as Preset", color = InfoBlue, fontSize = 11.sp)
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 2. Strictly Isolated InstaAir Metadata Card
+                            Card(
+                                modifier = Modifier.fillMaxWidth().border(1.dp, InfoBlue.copy(alpha = 0.55f), RoundedCornerShape(12.dp)),
+                                colors = CardDefaults.cardColors(containerColor = AmoledCard),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text("INSTAAIR METADATA (Strictly Isolated)", color = InfoBlue, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                        TextButton(onClick = {
+                                            pendingMetadataImportFormat = BackupMakerExportFormat.INSTA_AIR
+                                            importMetadataTemplateLauncher.launch(arrayOf("application/json", "*/*"))
+                                        }) {
+                                            Text("Import InstaAir Meta", color = AccentGreen, fontSize = 10.5.sp)
+                                        }
+                                    }
+                                    Text(
+                                        text = "Genuine host & schema metadata required for InstaAir exports. Never auto-faked or shared with HushGram.",
+                                        color = TextTertiary,
+                                        fontSize = 10.5.sp
+                                    )
+                                    OutlinedTextField(
+                                        value = instaAirMeta.hostPackage,
+                                        onValueChange = { makerViewModel.updateInstaAirMeta(instaAirMeta.copy(hostPackage = it)) },
+                                        label = { Text("Host Package Name") },
+                                        singleLine = true,
+                                        colors = makerDarkColors(),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedTextField(
+                                            value = instaAirMeta.hostVersion,
+                                            onValueChange = { makerViewModel.updateInstaAirMeta(instaAirMeta.copy(hostVersion = it)) },
+                                            label = { Text("Host App Version (e.g. 429.0.0.51.114)") },
+                                            singleLine = true,
+                                            colors = makerDarkColors(),
+                                            modifier = Modifier.weight(1.2f).testTag("input_instaair_host_version")
+                                        )
+                                        OutlinedTextField(
+                                            value = instaAirMeta.hostCodeText,
+                                            onValueChange = { makerViewModel.updateInstaAirMeta(instaAirMeta.copy(hostCodeText = it)) },
+                                            label = { Text("Host Build Code") },
+                                            singleLine = true,
+                                            colors = makerDarkColors(),
+                                            modifier = Modifier.weight(0.8f).testTag("input_instaair_host_code")
+                                        )
+                                    }
+                                    OutlinedTextField(
+                                        value = instaAirMeta.schemaSha256,
+                                        onValueChange = { makerViewModel.updateInstaAirMeta(instaAirMeta.copy(schemaSha256 = it)) },
+                                        label = { Text("Schema SHA-256 (64-char hex)") },
+                                        singleLine = true,
+                                        colors = makerDarkColors(),
+                                        modifier = Modifier.fillMaxWidth().testTag("input_instaair_sha256")
+                                    )
+                                    OutlinedTextField(
+                                        value = instaAirMeta.schemaParametersText,
+                                        onValueChange = { makerViewModel.updateInstaAirMeta(instaAirMeta.copy(schemaParametersText = it)) },
+                                        label = { Text("Schema Parameters Count") },
+                                        singleLine = true,
+                                        colors = makerDarkColors(),
+                                        modifier = Modifier.fillMaxWidth().testTag("input_instaair_params")
+                                    )
+                                    OutlinedButton(onClick = { makerViewModel.saveMetadataPreset(presetTitleInput, BackupMakerExportFormat.INSTA_AIR) }, modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)) {
+                                        Text("Save InstaAir Metadata Preset", color = InfoBlue, fontSize = 11.sp)
+                                    }
+                                }
+                            }
+
+                            // 3. Strictly Isolated HushGram Metadata Card
+                            Card(
+                                modifier = Modifier.fillMaxWidth().border(1.dp, UpdatedOrange.copy(alpha = 0.55f), RoundedCornerShape(12.dp)),
+                                colors = CardDefaults.cardColors(containerColor = AmoledCard),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text("HUSHGRAM METADATA (Strictly Isolated)", color = UpdatedOrange, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                        TextButton(onClick = {
+                                            pendingMetadataImportFormat = BackupMakerExportFormat.HUSH_GRAM
+                                            importMetadataTemplateLauncher.launch(arrayOf("application/json", "*/*"))
+                                        }) {
+                                            Text("Import HushGram Meta", color = AccentGreen, fontSize = 10.5.sp)
+                                        }
+                                    }
+                                    Text(
+                                        text = "Independent HushGram-overrides container. Editing InstaAir never modifies HushGram.",
+                                        color = TextTertiary,
+                                        fontSize = 10.5.sp
+                                    )
+                                    OutlinedTextField(
+                                        value = hushGramMeta.hostPackage,
+                                        onValueChange = { makerViewModel.updateHushGramMeta(hushGramMeta.copy(hostPackage = it)) },
+                                        label = { Text("Host Package Name") },
+                                        singleLine = true,
+                                        colors = makerDarkColors(),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedTextField(
+                                            value = hushGramMeta.hostVersion,
+                                            onValueChange = { makerViewModel.updateHushGramMeta(hushGramMeta.copy(hostVersion = it)) },
+                                            label = { Text("Host App Version") },
+                                            singleLine = true,
+                                            colors = makerDarkColors(),
+                                            modifier = Modifier.weight(1.2f).testTag("input_hushgram_host_version")
+                                        )
+                                        OutlinedTextField(
+                                            value = hushGramMeta.hostCodeText,
+                                            onValueChange = { makerViewModel.updateHushGramMeta(hushGramMeta.copy(hostCodeText = it)) },
+                                            label = { Text("Host Build Code") },
+                                            singleLine = true,
+                                            colors = makerDarkColors(),
+                                            modifier = Modifier.weight(0.8f).testTag("input_hushgram_host_code")
+                                        )
+                                    }
+                                    OutlinedTextField(
+                                        value = hushGramMeta.schemaSha256,
+                                        onValueChange = { makerViewModel.updateHushGramMeta(hushGramMeta.copy(schemaSha256 = it)) },
+                                        label = { Text("Schema SHA-256 (64-char hex)") },
+                                        singleLine = true,
+                                        colors = makerDarkColors(),
+                                        modifier = Modifier.fillMaxWidth().testTag("input_hushgram_sha256")
+                                    )
+                                    OutlinedTextField(
+                                        value = hushGramMeta.schemaParametersText,
+                                        onValueChange = { makerViewModel.updateHushGramMeta(hushGramMeta.copy(schemaParametersText = it)) },
+                                        label = { Text("Schema Parameters Count") },
+                                        singleLine = true,
+                                        colors = makerDarkColors(),
+                                        modifier = Modifier.fillMaxWidth().testTag("input_hushgram_params")
+                                    )
+                                    OutlinedButton(onClick = { makerViewModel.saveMetadataPreset(presetTitleInput, BackupMakerExportFormat.HUSH_GRAM) }, modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)) {
+                                        Text("Save HushGram Metadata Preset", color = UpdatedOrange, fontSize = 11.sp)
+                                    }
+                                }
+                            }
+
+                            // 4. Saved Metadata Presets
+                            Card(
+                                modifier = Modifier.fillMaxWidth().border(1.dp, AmoledBorder, RoundedCornerShape(12.dp)),
+                                colors = CardDefaults.cardColors(containerColor = AmoledCard),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("METADATA PRESETS (${presets.size})", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    OutlinedTextField(
+                                        value = presetTitleInput,
+                                        onValueChange = { presetTitleInput = it },
+                                        label = { Text("Preset name (used when saving above)") },
+                                        singleLine = true,
+                                        colors = makerDarkColors(),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedButton(onClick = { exportPresetsLauncher.launch("metatools_presets.json") }, modifier = Modifier.weight(1f).heightIn(min = 40.dp)) {
+                                            Text("Export Presets", color = InfoBlue, fontSize = 11.sp)
+                                        }
+                                        OutlinedButton(onClick = { importPresetsLauncher.launch(arrayOf("application/json", "*/*")) }, modifier = Modifier.weight(1f).heightIn(min = 40.dp)) {
+                                            Text("Import Presets", color = AccentGreen, fontSize = 11.sp)
+                                        }
+                                    }
+                                    presets.forEach { preset ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(AmoledBackground)
+                                                .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+                                                .padding(8.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(preset.title, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                                Text(preset.targetFormat.title, color = TextTertiary, fontSize = 10.sp)
+                                            }
+                                            TextButton(onClick = { makerViewModel.applyMetadataPreset(preset) }) {
+                                                Text("Apply", color = AccentGreen, fontSize = 11.sp)
+                                            }
+                                            IconButton(onClick = { makerViewModel.deleteMetadataPreset(preset.id) }, modifier = Modifier.size(30.dp)) {
+                                                Icon(Icons.Default.Delete, contentDescription = "Delete preset", tint = DangerRed, modifier = Modifier.size(15.dp))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                BackupMakerSection.MAPPING_SOURCE -> {
+                    item(key = "section_mapping_source") {
+                        Card(
+                            modifier = Modifier.fillMaxWidth().border(1.dp, AccentGreen.copy(alpha = 0.5f), RoundedCornerShape(12.dp)),
+                            colors = CardDefaults.cardColors(containerColor = AmoledCard),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("CHOOSE MAPPING OR BACKUP TEMPLATE SOURCE", color = AccentGreen, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = "Current: ${mappingChoice.label} • $sourceLabel (${allFlags.size} universal flags)",
+                                    color = TextSecondary,
+                                    fontSize = 12.sp
+                                )
+                                Button(
+                                    onClick = {
+                                        makerViewModel.createEmptyBackupWorkspace()
+                                        makerViewModel.setSection(BackupMakerSection.UNIVERSAL_FLAGS)
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = InfoBlue, contentColor = Color.Black),
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("btn_create_empty_backup")
+                                ) {
+                                    Text("Create Empty Backup (From Scratch)", fontWeight = FontWeight.Bold)
+                                }
+                                OutlinedButton(
+                                    onClick = { makerViewModel.loadBuiltInMapping(silent = false) },
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                ) {
+                                    Text("Use Built-in Mapping (Askxtylishh.json)", color = AccentGreen, fontWeight = FontWeight.SemiBold)
+                                }
+                                OutlinedButton(
+                                    onClick = { makerViewModel.loadCustomActiveMapping() },
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                ) {
+                                    Text("Use Active Custom Mapping", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        pendingTemplateImportMode = false
+                                        importMappingOrTemplateLauncher.launch(arrayOf("application/json", "*/*"))
+                                    },
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                ) {
+                                    Icon(Icons.Default.FileOpen, contentDescription = null, tint = InfoBlue, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Import Another Mapping JSON File", color = InfoBlue, fontWeight = FontWeight.SemiBold)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        pendingTemplateImportMode = true
+                                        importMappingOrTemplateLauncher.launch(arrayOf("application/json", "*/*"))
+                                    },
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("btn_import_compatible_template")
+                                ) {
+                                    Icon(Icons.Default.FileOpen, contentDescription = null, tint = UpdatedOrange, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Import Backup Template (.json / .ibackup / InstaAir / HushGram)", color = UpdatedOrange, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                BackupMakerSection.CATEGORIES -> {
+                    items(items = categoryStats, key = { "cat_${it.categoryName}" }) { stat ->
+                        val isCatSelected = selectedCategories.contains(stat.categoryName)
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, if (isCatSelected) AccentGreen else AmoledBorder, RoundedCornerShape(10.dp)),
+                            colors = CardDefaults.cardColors(containerColor = AmoledCard),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        makerViewModel.setCategoryFilter(stat.categoryName)
+                                        makerViewModel.setSection(BackupMakerSection.UNIVERSAL_FLAGS)
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (stat.categoryName != "See All Flags") {
+                                    Checkbox(
+                                        checked = isCatSelected,
+                                        onCheckedChange = { makerViewModel.toggleCategorySelection(stat.categoryName) },
+                                        colors = CheckboxDefaults.colors(checkedColor = AccentGreen, checkmarkColor = Color.Black)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "${stat.categoryName} (${stat.universalCount} Flags)",
+                                        color = if (stat.universalCount > 0) TextPrimary else TextTertiary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "${stat.subFlagCount} subflags • ${stat.enabledCount} enabled • ${stat.modifiedCount} modified",
+                                        color = TextSecondary,
+                                        fontSize = 10.5.sp
+                                    )
+                                }
+                                if (stat.universalCount > 0 && stat.categoryName != "See All Flags") {
+                                    TextButton(onClick = { makerViewModel.selectCategoryFlags(stat.categoryName, includeSubFlags = false) }) {
+                                        Text("Sel", color = AccentGreen, fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                BackupMakerSection.UNIVERSAL_FLAGS,
+                BackupMakerSection.SUBFLAGS,
+                BackupMakerSection.SELECTED_FLAGS -> {
+                    item(key = "flags_filter_bar") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { makerViewModel.updateSearchQuery(it) },
+                                placeholder = { Text("Search code, name, subflag, value, or #number...", color = TextTertiary, fontSize = 12.sp) },
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = AccentGreen) },
+                                trailingIcon = {
+                                    if (searchQuery.isNotEmpty()) {
+                                        IconButton(onClick = { makerViewModel.updateSearchQuery("") }) {
+                                            Icon(Icons.Default.Close, contentDescription = "Clear", tint = TextSecondary)
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                colors = makerDarkColors(),
+                                modifier = Modifier.fillMaxWidth().testTag("search_maker_flags_input")
+                            )
+
+                            // Search Target Chips
+                            Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                MakerSearchTarget.entries.forEach { target ->
+                                    MakerPill(
+                                        label = "Target: ${target.label}",
+                                        selected = searchTarget == target,
+                                        accent = InfoBlue
+                                    ) { makerViewModel.setSearchTarget(target) }
+                                }
+                            }
+
+                            // Status Filter Chips
+                            Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                MakerFilterOption.entries.forEach { opt ->
+                                    MakerPill(
+                                        label = opt.label,
+                                        selected = filterOption == opt,
+                                        accent = AccentGreen
+                                    ) { makerViewModel.setFilterOption(opt) }
+                                }
+                            }
+
+                            // Sort + Page Size + Category Chips
+                            Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                MakerSortOrder.entries.forEach { ord ->
+                                    MakerPill(
+                                        label = "Sort: ${ord.label}",
+                                        selected = sortOrder == ord,
+                                        accent = UpdatedOrange
+                                    ) { makerViewModel.setSortOrder(ord) }
+                                }
+                                listOf(50, 100).forEach { ps ->
+                                    MakerPill(
+                                        label = "Page $ps",
+                                        selected = pageSize == ps,
+                                        accent = InfoBlue
+                                    ) { makerViewModel.setPageSize(ps) }
+                                }
+                            }
+
+                            if (categoryFilter != "See All Flags") {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Category: $categoryFilter", color = AccentGreen, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                    TextButton(onClick = { makerViewModel.setCategoryFilter("See All Flags") }) {
+                                        Text("Reset", color = TextSecondary, fontSize = 11.sp)
+                                    }
+                                    TextButton(onClick = { makerViewModel.selectCategoryFlags(categoryFilter) }) {
+                                        Text("Select Category", color = InfoBlue, fontSize = 11.sp)
+                                    }
+                                }
+                            }
+
+                            Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(onClick = { makerViewModel.selectAllUniversalFlags() }, modifier = Modifier.heightIn(min = 40.dp)) {
+                                    Text("Select All (${allFlags.size})", color = TextPrimary, fontSize = 11.sp)
+                                }
+                                OutlinedButton(onClick = { makerViewModel.deselectAllUniversalFlags() }, modifier = Modifier.heightIn(min = 40.dp)) {
+                                    Text("Deselect All", color = TextSecondary, fontSize = 11.sp)
+                                }
+                                OutlinedButton(onClick = { makerViewModel.invertSelection() }, modifier = Modifier.heightIn(min = 40.dp)) {
+                                    Text("Invert", color = InfoBlue, fontSize = 11.sp)
+                                }
+                                OutlinedButton(onClick = { makerViewModel.bulkSetSelectedUniversalSwitch(true) }, modifier = Modifier.heightIn(min = 40.dp)) {
+                                    Text("Enable Sel (${selectedFlagIds.size})", color = AccentGreen, fontSize = 11.sp)
+                                }
+                                OutlinedButton(onClick = { makerViewModel.bulkSetSelectedUniversalSwitch(false) }, modifier = Modifier.heightIn(min = 40.dp)) {
+                                    Text("Disable Sel", color = UpdatedOrange, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+
+                    if (pagedFlags.isEmpty()) {
+                        item(key = "maker_empty_flags") {
+                            Card(
+                                modifier = Modifier.fillMaxWidth().border(1.dp, AmoledBorder, RoundedCornerShape(12.dp)),
+                                colors = CardDefaults.cardColors(containerColor = AmoledCard),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        text = if (activeSection == BackupMakerSection.SELECTED_FLAGS) "No Flags Selected Yet" else "No Matching Flags",
+                                        color = TextPrimary,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = if (activeSection == BackupMakerSection.SELECTED_FLAGS) {
+                                            "Select flags in the Universal Flags section or add a custom flag."
+                                        } else {
+                                            "Adjust your search filter or import/load a mapping source."
+                                        },
+                                        color = TextSecondary,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        items(items = pagedFlags, key = { it.id }) { flag ->
+                            val isSelected = selectedFlagIds.contains(flag.id)
+                            val isExpanded = activeSection == BackupMakerSection.SUBFLAGS || expandedFlagIds.contains(flag.id)
+                            MakerUniversalFlagCard(
+                                flag = flag,
+                                isSelected = isSelected,
+                                isExpanded = isExpanded,
+                                selectedSubIds = selectedSubFlagIdsByParent[flag.id] ?: emptySet(),
+                                onToggleSelect = { makerViewModel.toggleSelectFlag(flag.id) },
+                                onToggleExpand = { makerViewModel.toggleFlagExpanded(flag.id) },
+                                onToggleUniversalSwitch = { makerViewModel.toggleUniversalSwitch(flag.id) },
+                                onEdit = { editingFlag = flag },
+                                onToggleFavorite = { makerViewModel.toggleFavoriteFlag(flag.id) },
+                                onDuplicate = { makerViewModel.duplicateFlagEntry(flag) },
+                                onRestoreOriginal = { makerViewModel.restoreSingleFlagOriginal(flag.id) },
+                                onDelete = { makerViewModel.removeUniversalFlag(flag.id) },
+                                onToggleSubSelect = { subId -> makerViewModel.toggleSelectSubFlag(flag.id, subId) },
+                                onToggleSubBoolean = { subId -> makerViewModel.toggleSingleSubFlagBoolean(flag.id, subId) },
+                                onSetAllSubs = { newVal -> makerViewModel.setAllSubFlagsInParent(flag.id, newVal) }
+                            )
+                        }
+
+                        if (pagedFlags.size < displayedFlags.size) {
+                            item(key = "maker_load_more") {
+                                Button(
+                                    onClick = { makerViewModel.loadMore() },
+                                    colors = ButtonDefaults.buttonColors(containerColor = AmoledCard, contentColor = AccentGreen),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .border(1.dp, AccentGreen, RoundedCornerShape(10.dp))
+                                        .testTag("btn_maker_load_more")
+                                ) {
+                                    Text("Load More (${displayedFlags.size - pagedFlags.size} remaining)", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                BackupMakerSection.PREVIEW -> {
+                    item(key = "section_preview") {
+                        val report = validationReportsByFormat[previewFormat] ?: makerViewModel.validateFormat(previewFormat, exportScope)
+                        val previewText = remember(previewFormat, exportScope, allFlags, selectedFlagIds, selectedCategories, iBackupMeta, instaAirMeta, hushGramMeta, qeOverridesRawJson) {
+                            makerViewModel.buildPreviewText(previewFormat, exportScope, maxFlags = 40)
+                        }
+                        BackupMakerPreviewSection(
+                            selectedFormat = previewFormat,
+                            selectedScope = exportScope,
+                            validationReport = report,
+                            previewText = previewText,
+                            onSelectFormat = { makerViewModel.setPreviewFormat(it) },
+                            onSelectScope = { makerViewModel.setExportScope(it) },
+                            onCopyPreview = {
+                                val full = makerViewModel.buildPreviewText(previewFormat, exportScope, maxFlags = 500)
+                                clipboard.setText(AnnotatedString(full))
+                                Toast.makeText(context, "Copied ${previewFormat.badge} preview", Toast.LENGTH_SHORT).show()
+                            },
+                            onSharePreview = { makerViewModel.shareCurrentBackupPreview() },
+                            onTriggerExport = { fmt -> promptExportFormat = fmt },
+                            onOpenDetailsSection = { makerViewModel.setSection(BackupMakerSection.DETAILS) }
+                        )
+                    }
+                }
+
+                BackupMakerSection.EXPORT -> {
+                    item(key = "section_export") {
+                        BackupMakerExportSection(
+                            selectedScope = exportScope,
+                            validationReportsByFormat = validationReportsByFormat,
+                            exportHistory = exportHistory,
+                            onSelectScope = { makerViewModel.setExportScope(it) },
+                            onExportFormat = { fmt -> promptExportFormat = fmt },
+                            onPreviewFormat = { fmt ->
+                                makerViewModel.setPreviewFormat(fmt)
+                                makerViewModel.setSection(BackupMakerSection.PREVIEW)
+                            },
+                            onOpenDetailsSection = { makerViewModel.setSection(BackupMakerSection.DETAILS) },
+                            onPreviewReport = { kind -> previewReportKind = kind },
+                            onExportReport = { kind ->
+                                pendingReportExportKind = kind
+                                exportReportLauncher.launch("metatools_${kind}_report.json")
+                            },
+                            onRestoreExportHistory = { entry -> makerViewModel.restoreFromExportHistory(entry) }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Floating Scroll-to-Beginning Button
+        AnimatedVisibility(
+            visible = showScrollToTop,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = 16.dp)
+        ) {
+            Surface(
+                onClick = { coroutineScope.launch { listState.animateScrollToItem(4) } },
+                color = AccentGreen,
+                contentColor = Color.Black,
+                shape = RoundedCornerShape(24.dp),
+                shadowElevation = 6.dp,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("btn_maker_to_beginning")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Default.ArrowUpward, contentDescription = "Jump to first flag", modifier = Modifier.size(16.dp))
+                    Text("↑ To Beginning", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+
+    // Individual Flag & Subflag Editor
+    editingFlag?.let { target ->
+        val flagHistory = changeHistory.filter { it.flagId == target.id }
+        MakerFlagEditDialog(
+            flag = target,
+            changeHistory = flagHistory,
+            iBackupMeta = iBackupMeta,
+            instaAirMeta = instaAirMeta,
+            hushGramMeta = hushGramMeta,
+            onDismiss = { editingFlag = null },
+            onSaveChanges = { updated -> makerViewModel.saveEditedFlag(updated) },
+            onRestoreOriginal = { makerViewModel.restoreSingleFlagOriginal(target.id) }
+        )
+    }
+
+    if (showAddCustomDialog) {
+        MakerAddCustomFlagDialog(
+            onDismiss = { showAddCustomDialog = false },
+            onAddFlag = { c, n, cat, en, subs -> makerViewModel.addCustomUniversalFlag(c, n, cat, en, subs) }
+        )
+    }
+
+    if (showBulkToolsDialog) {
+        MakerBulkToolsDialog(
+            selectedCount = selectedFlagIds.size,
+            activeCategoryFilter = categoryFilter,
+            onSelectRange = { f, t, catFilter, replace -> makerViewModel.selectByNumberRange(f, t, catFilter, replace) },
+            onBulkSetUniversalEnabled = { en -> makerViewModel.bulkSetSelectedUniversalSwitch(en) },
+            onBulkSetSubFlagValue = { v -> makerViewModel.bulkSetSelectedSubFlagValue(v) },
+            onFindAndReplace = { find, rep, sel, names, codes, vals, subs ->
+                makerViewModel.applyBulkFindAndReplace(find, rep, sel, names, codes, vals, subs)
+            },
+            onRestoreAllModified = { makerViewModel.restoreAllModifiedToOriginal() },
+            onDismiss = { showBulkToolsDialog = false }
+        )
+    }
+
+    if (showWorkspacesDialog) {
+        MakerWorkspacesAndDraftsDialog(
+            activeWorkspaceId = workspaceId,
+            activeWorkspaceName = workspaceName,
+            workspaces = workspaces,
+            drafts = drafts,
+            autoSaveEnabled = autoSaveEnabled,
+            onToggleAutoSave = { makerViewModel.setAutoSaveEnabled(it) },
+            onManualSave = { makerViewModel.manualSaveWorkspace() },
+            onCreateWorkspace = { makerViewModel.createNewWorkspace(it) },
+            onSwitchWorkspace = { makerViewModel.switchWorkspace(it) },
+            onDeleteWorkspace = { makerViewModel.deleteWorkspace(it) },
+            onSaveDraft = { makerViewModel.saveDraft(it) },
+            onRestoreDraft = { makerViewModel.restoreDraft(it) },
+            onDeleteDraft = { makerViewModel.deleteDraft(it) },
+            onDismiss = { showWorkspacesDialog = false }
+        )
+    }
+
+    promptExportFormat?.let { fmt ->
+        TransferFilenamePromptDialog(
+            title = "Save ${fmt.title}",
+            initialFileName = fmt.defaultFileName,
+            onConfirmFileName = { chosen ->
+                val clean = if (chosen.endsWith(fmt.extension, ignoreCase = true)) chosen else chosen + fmt.extension
+                promptExportFormat = null
+                pendingSafExport = fmt to clean
+                exportBackupLauncher.launch(clean)
+            },
+            onDismiss = { promptExportFormat = null }
+        )
+    }
+
+    previewReportKind?.let { kind ->
+        val txt = remember(kind) { makerViewModel.buildReportText(kind) }
+        QuickTextExportModal(
+            title = "${kind.replaceFirstChar { it.uppercase() }} Report",
+            content = txt,
+            onCopy = {
+                clipboard.setText(AnnotatedString(txt))
+                Toast.makeText(context, "Copied report", Toast.LENGTH_SHORT).show()
+            },
+            onShare = {
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, txt)
+                }
+                context.startActivity(Intent.createChooser(shareIntent, "Share Report"))
+            },
+            onSaveToDevice = {
+                previewReportKind = null
+                pendingReportExportKind = kind
+                exportReportLauncher.launch("metatools_${kind}_report.json")
+            },
+            onDismiss = { previewReportKind = null }
+        )
+    }
+}
+
+@Composable
+private fun MakerDashboardCountersCard(stats: MakerDashboardStats) {
+    Card(
+        modifier = Modifier.fillMaxWidth().border(1.dp, AmoledBorder, RoundedCornerShape(12.dp)),
+        colors = CardDefaults.cardColors(containerColor = AmoledCard),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                StatChip("Universal", stats.totalUniversalFlags.toString(), TextPrimary, Modifier.weight(1f))
+                StatChip("Subflags", stats.totalSubFlags.toString(), InfoBlue, Modifier.weight(1f))
+                StatChip("Enabled", stats.enabledFlags.toString(), AccentGreen, Modifier.weight(1f))
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                StatChip("Disabled", stats.disabledFlags.toString(), TextSecondary, Modifier.weight(1f))
+                StatChip("Modified", stats.modifiedFlags.toString(), UpdatedOrange, Modifier.weight(1f))
+                StatChip("Selected", stats.selectedFlags.toString(), InfoBlue, Modifier.weight(1f))
+            }
+            if (stats.unknownFlags > 0 || stats.qeOverridesCount > 0 || stats.duplicateCount > 0) {
+                Text(
+                    text = "Unknown: ${stats.unknownFlags} • Duplicates: ${stats.duplicateCount} • _qe_overrides_: ${stats.qeOverridesCount}",
+                    color = TextTertiary,
+                    fontSize = 10.5.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatChip(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(AmoledBackground)
+            .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+            .padding(vertical = 6.dp, horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(value, color = color, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = TextTertiary, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun MakerUniversalFlagCard(
+    flag: MakerUniversalFlag,
+    isSelected: Boolean,
+    isExpanded: Boolean,
+    selectedSubIds: Set<String>,
+    onToggleSelect: () -> Unit,
+    onToggleExpand: () -> Unit,
+    onToggleUniversalSwitch: () -> Unit,
+    onEdit: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onDuplicate: () -> Unit,
+    onRestoreOriginal: () -> Unit,
+    onDelete: () -> Unit,
+    onToggleSubSelect: (String) -> Unit,
+    onToggleSubBoolean: (String) -> Unit,
+    onSetAllSubs: (String) -> Unit
+) {
+    val borderColor = when {
+        isSelected -> InfoBlue
+        flag.isModified -> UpdatedOrange
+        flag.isEnabled -> AccentGreen.copy(alpha = 0.7f)
+        else -> AmoledBorder
+    }
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
+            .testTag("maker_flag_card_${flag.sequenceNumber}"),
+        colors = CardDefaults.cardColors(containerColor = AmoledCard),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Checkbox(
+                    checked = isSelected,
+                    onCheckedChange = { onToggleSelect() },
+                    colors = CheckboxDefaults.colors(checkedColor = InfoBlue, checkmarkColor = Color.Black)
+                )
+                Column(modifier = Modifier.weight(1f).clickable { onToggleExpand() }) {
+                    Text(
+                        text = "#${flag.sequenceNumber} • ${flag.name}",
+                        color = TextPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (flag.code.isNotBlank()) {
+                            Text("Code ${flag.code}", color = InfoBlue, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace)
+                        }
+                        Text(flag.category, color = AccentGreen, fontSize = 10.5.sp)
+                        Text("${flag.subFlags.size} subs", color = TextSecondary, fontSize = 10.5.sp)
+                        if (flag.isUnknown) Text("Unknown", color = UpdatedOrange, fontSize = 10.5.sp)
+                    }
+                }
+                IconButton(onClick = onToggleFavorite, modifier = Modifier.size(34.dp)) {
+                    Icon(
+                        imageVector = if (flag.isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
+                        contentDescription = "Favorite",
+                        tint = if (flag.isFavorite) UpdatedOrange else TextTertiary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Switch(
+                    checked = flag.isEnabled,
+                    onCheckedChange = { onToggleUniversalSwitch() },
+                    colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = AccentGreen),
+                    modifier = Modifier.testTag("switch_universal_${flag.sequenceNumber}")
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                OutlinedButton(onClick = onEdit, modifier = Modifier.heightIn(min = 38.dp).testTag("btn_edit_maker_flag_${flag.sequenceNumber}")) {
+                    Icon(Icons.Default.Edit, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Edit", color = AccentGreen, fontSize = 11.sp)
+                }
+                OutlinedButton(onClick = onToggleExpand, modifier = Modifier.heightIn(min = 38.dp)) {
+                    Icon(
+                        imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = null,
+                        tint = InfoBlue,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(if (isExpanded) "Hide Subs" else "Subflags (${flag.subFlags.size})", color = InfoBlue, fontSize = 11.sp)
+                }
+                OutlinedButton(onClick = onDuplicate, modifier = Modifier.heightIn(min = 38.dp)) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(13.dp))
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text("Duplicate", color = TextSecondary, fontSize = 11.sp)
+                }
+                if (flag.isModified) {
+                    OutlinedButton(onClick = onRestoreOriginal, modifier = Modifier.heightIn(min = 38.dp)) {
+                        Icon(Icons.Default.Restore, contentDescription = null, tint = UpdatedOrange, modifier = Modifier.size(13.dp))
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text("Reset", color = UpdatedOrange, fontSize = 11.sp)
+                    }
+                }
+                OutlinedButton(onClick = onDelete, modifier = Modifier.heightIn(min = 38.dp)) {
+                    Icon(Icons.Default.Delete, contentDescription = null, tint = DangerRed, modifier = Modifier.size(13.dp))
+                }
+            }
+
+            if (isExpanded && flag.subFlags.isNotEmpty()) {
+                HorizontalDivider(color = AmoledBorder)
+                Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Bulk Subflags:", color = TextTertiary, fontSize = 10.5.sp, modifier = Modifier.align(Alignment.CenterVertically))
+                    TextButton(onClick = { onSetAllSubs("true") }) { Text("All True", color = AccentGreen, fontSize = 10.5.sp) }
+                    TextButton(onClick = { onSetAllSubs("false") }) { Text("All False", color = UpdatedOrange, fontSize = 10.5.sp) }
+                }
+                flag.subFlags.forEach { sub ->
+                    val subSel = selectedSubIds.contains(sub.id)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(AmoledBackground)
+                            .border(1.dp, if (sub.isModified) UpdatedOrange.copy(alpha = 0.5f) else AmoledBorder, RoundedCornerShape(8.dp))
+                            .clickable { onEdit() }
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Checkbox(
+                            checked = subSel,
+                            onCheckedChange = { onToggleSubSelect(sub.id) },
+                            colors = CheckboxDefaults.colors(checkedColor = InfoBlue, checkmarkColor = Color.Black)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("${sub.number}. ${sub.name}", color = TextPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+                            Text(
+                                text = "Code ${sub.code} • ${sub.valueType.label}: ${sub.value.ifEmpty { "<empty>" }}",
+                                color = TextSecondary,
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                        if (sub.valueType == MakerValueType.BOOLEAN) {
+                            Switch(
+                                checked = sub.value.equals("true", ignoreCase = true),
+                                onCheckedChange = { onToggleSubBoolean(sub.id) },
+                                colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = AccentGreen)
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(InfoBlue.copy(alpha = 0.16f))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(sub.value.ifEmpty { "\"\"" }, color = InfoBlue, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MakerPill(label: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (selected) accent.copy(alpha = 0.18f) else AmoledCard)
+            .border(1.dp, if (selected) accent else AmoledBorder, RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+    ) {
+        Text(
+            text = label,
+            color = if (selected) accent else TextSecondary,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+@Composable
+private fun makerDarkColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = AccentGreen,
+    unfocusedBorderColor = AmoledBorder,
+    focusedTextColor = TextPrimary,
+    unfocusedTextColor = TextPrimary,
+    cursorColor = AccentGreen,
+    focusedLabelColor = AccentGreen,
+    unfocusedLabelColor = TextSecondary
+)

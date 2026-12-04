@@ -162,6 +162,7 @@ data class TransferFlagChangeEntry(
 data class SavedSelectionGroup(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
+    val side: TransferFileSide = TransferFileSide.FILE_A,
     val flagCodes: List<String>,
     val flagNames: List<String>,
     val subFlagKeys: List<String> = emptyList(),
@@ -254,5 +255,6 @@ enum class TransferExportKind(val title: String, val defaultFileName: String) {
     BEFORE_AFTER_REPORT("Export Before & After Report", "before_after_report.json"),
     STATS_REPORT("Export File A & B Stats Report", "file_stats_report.json"),
     DIFF_REPORT("Export File A vs File B Diff Report", "file_a_vs_b_diff_report.json"),
-    HISTORY_REPORT("Export Transfer History", "transfer_history_report.json")
+    HISTORY_REPORT("Export Transfer History", "transfer_history_report.json"),
+    COLLECTION_EXPORT("Export Selection Collection", "selection_collection.json")
 }

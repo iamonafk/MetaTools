@@ -424,7 +424,7 @@ class PerformanceStressTest {
             name = "LargeStress10K",
             author = "Tester",
             authorId = 101L,
-            version = "2.10.45",
+            version = "2.11.83",
             releaseDate = "2026-12-01",
             changelog = "Stress test"
         )
@@ -576,8 +576,8 @@ class PerformanceStressTest {
             cacheHit = true
         )
 
-        val report = PerformanceDiagnosticsManager.exportSanitizedReport("2.10.45")
-        assertTrue(report.contains("App Version: 2.10.45"))
+        val report = PerformanceDiagnosticsManager.exportSanitizedReport("2.11.83")
+        assertTrue(report.contains("App Version: 2.11.83"))
         assertFalse("Sanitized report must strip content:// URIs", report.contains("content://"))
         assertFalse("Sanitized report must strip /storage/ paths", report.contains("/storage/"))
         assertFalse("Sanitized report must not leak secret flag names", report.contains("ig_reels_feature_gate"))

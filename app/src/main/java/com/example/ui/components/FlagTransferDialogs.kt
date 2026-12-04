@@ -26,10 +26,12 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Preview
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -732,32 +734,51 @@ fun TransferConfirmationAndConflictDialog(
 
 @Composable
 fun AdvancedSelectionDialog(
+    activeSide: TransferFileSide,
+    activeCategoryFilter: String,
     categories: List<String>,
+    categoryCounts: Map<String, Int>,
     savedGroups: List<SavedSelectionGroup>,
-    onSelectNumberRange: (Int, Int) -> Unit,
+    onSelectNumberRange: (side: TransferFileSide, from: Int, to: Int, applyCategoryFilter: Boolean, replaceExisting: Boolean) -> Unit,
     onSelectCodeRange: (Long, Long) -> Unit,
     onSelectByName: (String) -> Unit,
-    onSelectByCategory: (String) -> Unit,
+    onSelectCategoryFlags: (side: TransferFileSide, category: String, includeSubFlags: Boolean) -> Unit,
+    onDeselectCategoryFlags: (side: TransferFileSide, category: String) -> Unit,
+    onSelectCategorySubFlags: (side: TransferFileSide, category: String) -> Unit,
     onSelectBySubFlagCount: (Int, Int?) -> Unit,
-    onSaveSelectionGroup: (String) -> Unit,
-    onRestoreGroup: (SavedSelectionGroup) -> Unit,
+    onSaveSelectionGroup: (side: TransferFileSide, name: String) -> Unit,
+    onRenameGroup: (groupId: String, newName: String) -> Unit,
+    onRestoreGroup: (side: TransferFileSide, SavedSelectionGroup) -> Unit,
     onDeleteGroup: (String) -> Unit,
+    onExportGroup: (SavedSelectionGroup) -> Unit,
+    onCopyGroupToB: (SavedSelectionGroup) -> Unit,
     onDismiss: () -> Unit
 ) {
+    var targetSide by remember(activeSide) { mutableStateOf(activeSide) }
     var numFrom by remember { mutableStateOf("1") }
     var numTo by remember { mutableStateOf("50") }
+    var applyCatFilterToRange by remember { mutableStateOf(true) }
+    var replaceSelectionOnRange by remember { mutableStateOf(true) }
     var codeMin by remember { mutableStateOf("") }
     var codeMax by remember { mutableStateOf("") }
     var nameQuery by remember { mutableStateOf("") }
     var minSubCount by remember { mutableStateOf("1") }
     var maxSubCount by remember { mutableStateOf("") }
     var groupName by remember { mutableStateOf("") }
+    var selectedCatForAction by remember(activeCategoryFilter) {
+        mutableStateOf(
+            if (activeCategoryFilter != "All Categories") activeCategoryFilter
+            else categories.firstOrNull { it != "All Categories" } ?: "All Categories"
+        )
+    }
+    var renamingGroup by remember { mutableStateOf<SavedSelectionGroup?>(null) }
+    var renameText by remember { mutableStateOf("") }
 
     Dialog(onDismissRequest = onDismiss) {
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 620.dp)
+                .heightIn(max = 640.dp)
                 .border(1.dp, AmoledBorder, RoundedCornerShape(16.dp)),
             colors = CardDefaults.cardColors(containerColor = AmoledCard),
             shape = RoundedCornerShape(16.dp)
@@ -773,112 +794,296 @@ fun AdvancedSelectionDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Advanced Selection Tools", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text("Selection Tools & Collections", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     IconButton(onClick = onDismiss) {
                         Icon(Icons.Default.Close, contentDescription = "Close", tint = TextSecondary)
                     }
                 }
 
-                // 1. Flag Number Range
-                Text("Select by Flag Number Range", color = AccentGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(value = numFrom, onValueChange = { numFrom = it }, label = { Text("From #") }, singleLine = true, colors = darkFieldColors(), modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = numTo, onValueChange = { numTo = it }, label = { Text("To #") }, singleLine = true, colors = darkFieldColors(), modifier = Modifier.weight(1f))
-                    Button(
-                        onClick = {
-                            onSelectNumberRange(numFrom.toIntOrNull() ?: 1, numTo.toIntOrNull() ?: 50)
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) { Text("Select") }
-                }
-
-                // 2. Code Range
-                Text("Select by Universal Code Range", color = AccentGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(value = codeMin, onValueChange = { codeMin = it }, label = { Text("Min Code") }, singleLine = true, colors = darkFieldColors(), modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = codeMax, onValueChange = { codeMax = it }, label = { Text("Max Code") }, singleLine = true, colors = darkFieldColors(), modifier = Modifier.weight(1f))
-                    Button(
-                        onClick = {
-                            val lo = codeMin.toLongOrNull() ?: 0L
-                            val hi = codeMax.toLongOrNull() ?: Long.MAX_VALUE
-                            onSelectCodeRange(lo, hi)
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) { Text("Select") }
-                }
-
-                // 3. Name Query & Subflag Count
-                Text("Select by Universal Flag Name", color = AccentGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(value = nameQuery, onValueChange = { nameQuery = it }, label = { Text("Name contains") }, singleLine = true, colors = darkFieldColors(), modifier = Modifier.weight(1f))
-                    Button(
-                        onClick = { onSelectByName(nameQuery) },
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) { Text("Select") }
-                }
-
-                Text("Select by Subflag Count", color = AccentGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(value = minSubCount, onValueChange = { minSubCount = it }, label = { Text("Min Subs") }, singleLine = true, colors = darkFieldColors(), modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = maxSubCount, onValueChange = { maxSubCount = it }, label = { Text("Max (opt)") }, singleLine = true, colors = darkFieldColors(), modifier = Modifier.weight(1f))
-                    Button(
-                        onClick = { onSelectBySubFlagCount(minSubCount.toIntOrNull() ?: 0, maxSubCount.toIntOrNull()) },
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) { Text("Select") }
-                }
-
-                // 4. Category Selection
-                Text("Select Entire Category", color = AccentGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    categories.filter { it != "All Categories" }.take(20).forEach { cat ->
-                        OutlinedButton(onClick = { onSelectByCategory(cat) }, shape = RoundedCornerShape(8.dp)) {
-                            Text(cat, color = TextPrimary, fontSize = 11.sp)
+                // Target Side Switcher (File A vs File B kept independent)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TransferFileSide.entries.forEach { sideOption ->
+                        val selected = targetSide == sideOption
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (selected) AccentGreenContainer else AmoledBackground)
+                                .border(1.dp, if (selected) AccentGreen else AmoledBorder, RoundedCornerShape(8.dp))
+                                .clickable { targetSide = sideOption }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = sideOption.label,
+                                color = if (selected) AccentGreen else TextSecondary,
+                                fontSize = 11.5.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            )
                         }
+                    }
+                }
+
+                // 1. Flag Number Range (Independent for File A and File B + category filter option)
+                Text("Select by Flag Number Range (${targetSide.label})", color = AccentGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = numFrom,
+                        onValueChange = { numFrom = it },
+                        label = { Text("From Flag") },
+                        singleLine = true,
+                        colors = darkFieldColors(),
+                        modifier = Modifier.weight(1f).testTag("input_range_from")
+                    )
+                    OutlinedTextField(
+                        value = numTo,
+                        onValueChange = { numTo = it },
+                        label = { Text("To Flag") },
+                        singleLine = true,
+                        colors = darkFieldColors(),
+                        modifier = Modifier.weight(1f).testTag("input_range_to")
+                    )
+                    Button(
+                        onClick = {
+                            onSelectNumberRange(
+                                targetSide,
+                                numFrom.toIntOrNull() ?: 1,
+                                numTo.toIntOrNull() ?: 50,
+                                applyCatFilterToRange,
+                                replaceSelectionOnRange
+                            )
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("btn_apply_number_range")
+                    ) { Text("Select") }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = applyCatFilterToRange,
+                        onCheckedChange = { applyCatFilterToRange = it },
+                        colors = CheckboxDefaults.colors(checkedColor = AccentGreen, checkmarkColor = Color.Black)
+                    )
+                    Text("Apply category filter ($activeCategoryFilter)", color = TextSecondary, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                }
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = replaceSelectionOnRange,
+                        onCheckedChange = { replaceSelectionOnRange = it },
+                        colors = CheckboxDefaults.colors(checkedColor = AccentGreen, checkmarkColor = Color.Black)
+                    )
+                    Text("Select only this range (uncheck to add)", color = TextSecondary, fontSize = 11.sp)
+                }
+
+                // 2. Category-Wise Select All / Deselect All + Subflag selection
+                HorizontalDivider(color = AmoledBorder)
+                Text("Category-Wise Selection (${targetSide.label})", color = AccentGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    categories.filter { it != "All Categories" }.forEach { cat ->
+                        val count = categoryCounts[cat] ?: 0
+                        val sel = selectedCatForAction == cat
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (sel) AccentGreenContainer else AmoledBackground)
+                                .border(1.dp, if (sel) AccentGreen else AmoledBorder, RoundedCornerShape(8.dp))
+                                .clickable { selectedCatForAction = cat }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = "$cat ($count Flags)",
+                                color = if (sel) AccentGreen else TextPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val catCount = categoryCounts[selectedCatForAction] ?: 0
+                    OutlinedButton(
+                        onClick = { onSelectCategoryFlags(targetSide, selectedCatForAction, false) },
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.heightIn(min = 42.dp).testTag("btn_dialog_cat_select")
+                    ) {
+                        Text("Select All $selectedCatForAction Flags ($catCount)", color = AccentGreen, fontSize = 11.sp)
+                    }
+                    OutlinedButton(
+                        onClick = { onDeselectCategoryFlags(targetSide, selectedCatForAction) },
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.heightIn(min = 42.dp).testTag("btn_dialog_cat_deselect")
+                    ) {
+                        Text("Deselect All $selectedCatForAction Flags", color = TextSecondary, fontSize = 11.sp)
+                    }
+                    OutlinedButton(
+                        onClick = { onSelectCategorySubFlags(targetSide, selectedCatForAction) },
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.heightIn(min = 42.dp).testTag("btn_dialog_cat_subflags")
+                    ) {
+                        Text("Select $selectedCatForAction Subflags", color = InfoBlue, fontSize = 11.sp)
+                    }
+                }
+
+                // 3. Code Range / Name Query / Subflag Count (File A helpers)
+                if (targetSide == TransferFileSide.FILE_A) {
+                    HorizontalDivider(color = AmoledBorder)
+                    Text("Select by Universal Code Range", color = AccentGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(value = codeMin, onValueChange = { codeMin = it }, label = { Text("Min Code") }, singleLine = true, colors = darkFieldColors(), modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = codeMax, onValueChange = { codeMax = it }, label = { Text("Max Code") }, singleLine = true, colors = darkFieldColors(), modifier = Modifier.weight(1f))
+                        Button(
+                            onClick = {
+                                val lo = codeMin.toLongOrNull() ?: 0L
+                                val hi = codeMax.toLongOrNull() ?: Long.MAX_VALUE
+                                onSelectCodeRange(lo, hi)
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) { Text("Select") }
+                    }
+
+                    Text("Select by Universal Flag Name", color = AccentGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(value = nameQuery, onValueChange = { nameQuery = it }, label = { Text("Name contains") }, singleLine = true, colors = darkFieldColors(), modifier = Modifier.weight(1f))
+                        Button(
+                            onClick = { onSelectByName(nameQuery) },
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) { Text("Select") }
+                    }
+
+                    Text("Select by Subflag Count", color = AccentGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(value = minSubCount, onValueChange = { minSubCount = it }, label = { Text("Min Subs") }, singleLine = true, colors = darkFieldColors(), modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = maxSubCount, onValueChange = { maxSubCount = it }, label = { Text("Max (opt)") }, singleLine = true, colors = darkFieldColors(), modifier = Modifier.weight(1f))
+                        Button(
+                            onClick = { onSelectBySubFlagCount(minSubCount.toIntOrNull() ?: 0, maxSubCount.toIntOrNull()) },
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) { Text("Select") }
                     }
                 }
 
                 HorizontalDivider(color = AmoledBorder)
 
-                // 5. Save & Restore Selection Groups
-                Text("Saved Selection Groups (${savedGroups.size})", color = InfoBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                // 4. Selection Collections (Save, Rename, Restore, Delete, Export, Copy to File B)
+                val sideCollections = savedGroups.filter { it.side == targetSide }
+                Text("Selection Collections (${sideCollections.size} in ${targetSide.label})", color = InfoBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(value = groupName, onValueChange = { groupName = it }, label = { Text("Group name") }, singleLine = true, colors = darkFieldColors(), modifier = Modifier.weight(1f))
+                    OutlinedTextField(
+                        value = groupName,
+                        onValueChange = { groupName = it },
+                        label = { Text("Collection name (e.g. Reels Flags)") },
+                        singleLine = true,
+                        colors = darkFieldColors(),
+                        modifier = Modifier.weight(1f).testTag("input_collection_name")
+                    )
                     Button(
                         onClick = {
-                            onSaveSelectionGroup(groupName)
+                            onSaveSelectionGroup(targetSide, groupName)
                             groupName = ""
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = InfoBlue, contentColor = Color.Black),
-                        modifier = Modifier.heightIn(min = 48.dp)
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("btn_save_collection")
                     ) { Text("Save") }
                 }
-                savedGroups.forEach { g ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(AmoledBackground)
-                            .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
-                            .padding(8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(g.name, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            Text("${g.flagNames.size} flags • ${g.subFlagKeys.size} subflags", color = TextTertiary, fontSize = 10.sp)
-                        }
-                        TextButton(onClick = { onRestoreGroup(g) }) { Text("Restore", color = AccentGreen) }
-                        IconButton(onClick = { onDeleteGroup(g.id) }, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete group", tint = DangerRed, modifier = Modifier.size(16.dp))
+
+                if (sideCollections.isEmpty()) {
+                    Text(
+                        text = "No saved collections for ${targetSide.label} yet.",
+                        color = TextTertiary,
+                        fontSize = 11.sp
+                    )
+                } else {
+                    sideCollections.forEach { g ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(AmoledBackground)
+                                .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+                                .padding(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(g.name, color = TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("${g.flagNames.size} flags • ${g.subFlagKeys.size} subflags • ${g.side.label}", color = TextTertiary, fontSize = 10.sp)
+                                }
+                                IconButton(
+                                    onClick = {
+                                        renamingGroup = g
+                                        renameText = g.name
+                                    },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(Icons.Default.Edit, contentDescription = "Rename collection", tint = InfoBlue, modifier = Modifier.size(16.dp))
+                                }
+                                IconButton(onClick = { onDeleteGroup(g.id) }, modifier = Modifier.size(32.dp)) {
+                                    Icon(Icons.Default.Delete, contentDescription = "Delete collection", tint = DangerRed, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                TextButton(onClick = { onRestoreGroup(targetSide, g) }) {
+                                    Text("Restore", color = AccentGreen, fontSize = 11.sp)
+                                }
+                                TextButton(onClick = { onExportGroup(g) }) {
+                                    Text("Export JSON", color = InfoBlue, fontSize = 11.sp)
+                                }
+                                if (g.side == TransferFileSide.FILE_A) {
+                                    TextButton(onClick = { onCopyGroupToB(g) }) {
+                                        Text("Copy to File B", color = UpdatedOrange, fontSize = 11.sp)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+    renamingGroup?.let { target ->
+        AlertDialog(
+            onDismissRequest = { renamingGroup = null },
+            containerColor = AmoledCard,
+            title = { Text("Rename Collection", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = renameText,
+                    onValueChange = { renameText = it },
+                    label = { Text("New collection name") },
+                    singleLine = true,
+                    colors = darkFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onRenameGroup(target.id, renameText)
+                        renamingGroup = null
+                    }
+                ) { Text("Rename", color = AccentGreen, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { renamingGroup = null }) { Text("Cancel", color = TextSecondary) }
+            }
+        )
     }
 }
 

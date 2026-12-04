@@ -773,7 +773,8 @@ object FlagTransferEngine {
             TransferExportKind.FILE_B -> {
                 FlagTransferParserEngine.serializeToJsonString(fileBFlags, metaB, pretty = true)
             }
-            TransferExportKind.SELECTED_FLAGS -> {
+            TransferExportKind.SELECTED_FLAGS,
+            TransferExportKind.COLLECTION_EXPORT -> {
                 val selected = fileAFlags.filter { selectedFlagIds.contains(it.id) }
                 FlagTransferParserEngine.serializeToJsonString(selected, metaA, pretty = true)
             }

@@ -25,8 +25,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
+import com.example.ui.screens.BackupFileMakerScreen
 import com.example.ui.screens.FlagTransferManagerScreen
 import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.DriveFileMove
@@ -137,6 +139,15 @@ fun ToolsScreen(
 
     if (activeToolTab == ActiveToolTab.FLAG_TRANSFER_MANAGER) {
         FlagTransferManagerScreen(
+            metaToolsViewModel = viewModel,
+            onBack = { viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARE) },
+            modifier = modifier
+        )
+        return
+    }
+
+    if (activeToolTab == ActiveToolTab.BACKUP_FILE_MAKER) {
+        BackupFileMakerScreen(
             metaToolsViewModel = viewModel,
             onBack = { viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARE) },
             modifier = modifier
@@ -370,6 +381,13 @@ fun ToolsScreen(
                 isSelected = activeToolTab == ActiveToolTab.FLAG_TRANSFER_MANAGER,
                 onClick = { viewModel.selectToolTab(ActiveToolTab.FLAG_TRANSFER_MANAGER) },
                 testTag = "tab_flag_transfer"
+            )
+            ToolSwitcherTab(
+                title = "Backup Maker",
+                icon = Icons.Default.Build,
+                isSelected = activeToolTab == ActiveToolTab.BACKUP_FILE_MAKER,
+                onClick = { viewModel.selectToolTab(ActiveToolTab.BACKUP_FILE_MAKER) },
+                testTag = "tab_backup_maker"
             )
         }
 
@@ -654,6 +672,63 @@ fun ToolsScreen(
                     )
                     Text(
                         text = "Browse File A & B, select & edit individual flags or subflags, resolve conflicts, and export",
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        lineHeight = 15.sp
+                    )
+                }
+
+                Icon(
+                    imageVector = Icons.Default.ChevronRight,
+                    contentDescription = null,
+                    tint = TextTertiary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+
+        // Quick Launch Card for Backup File Maker
+        Card(
+            onClick = { viewModel.selectToolTab(ActiveToolTab.BACKUP_FILE_MAKER) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, AccentGreen.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                .testTag("card_open_backup_maker"),
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = AmoledCard)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(AccentGreenContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Build,
+                        contentDescription = null,
+                        tint = AccentGreen,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Backup File Maker",
+                        color = TextPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Create MetaConfig backups from mapping or scratch; export as iBackup, Standard JSON, InstaAir, or HushGram",
                         color = TextSecondary,
                         fontSize = 12.sp,
                         lineHeight = 15.sp

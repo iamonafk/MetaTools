@@ -103,7 +103,8 @@ enum class ActiveToolTab {
     FLAG_INFORMATION,
     FLAG_ANALYSIS,
     IBACKUP_CONVERTER,
-    FLAG_TRANSFER_MANAGER
+    FLAG_TRANSFER_MANAGER,
+    BACKUP_FILE_MAKER
 }
 
 data class CategoryCountsSummary(
