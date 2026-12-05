@@ -44,7 +44,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,6 +60,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.example.data.BackupFileMakerEngine
 import com.example.data.MetaConfigParser
 import com.example.model.BackupMakerDraft
@@ -112,6 +116,7 @@ fun MakerFlagEditDialog(
     var editedSubs by remember(flag.id) { mutableStateOf(flag.subFlags) }
     var showPreview by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
+    var subRenderLimit by remember(flag.id) { mutableIntStateOf(30) }
     var validationError by remember { mutableStateOf<String?>(null) }
 
     fun buildCandidate(): MakerUniversalFlag {
@@ -272,7 +277,10 @@ fun MakerFlagEditDialog(
                     }
                 }
 
-                editedSubs.forEachIndexed { index, sf ->
+                val visibleSubs = remember(editedSubs, subRenderLimit) {
+                    if (editedSubs.size > subRenderLimit) editedSubs.take(subRenderLimit) else editedSubs
+                }
+                visibleSubs.forEachIndexed { index, sf ->
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -399,6 +407,18 @@ fun MakerFlagEditDialog(
                         }
                     }
                 }
+                if (editedSubs.size > visibleSubs.size) {
+                    OutlinedButton(
+                        onClick = { subRenderLimit += 30 },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
+                    ) {
+                        Text(
+                            text = "Show 30 more subflags (${editedSubs.size - visibleSubs.size} remaining)",
+                            color = InfoBlue,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
 
                 Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(onClick = { showPreview = !showPreview }, modifier = Modifier.heightIn(min = 40.dp)) {
@@ -421,16 +441,23 @@ fun MakerFlagEditDialog(
                 }
 
                 if (showPreview) {
-                    val cand = buildCandidate()
-                    val previewJson = BackupFileMakerEngine.serializeFormatToString(
-                        format = BackupMakerExportFormat.STANDARD_JSON,
-                        flagsToExport = listOf(cand),
-                        iBackupMeta = iBackupMeta,
-                        instaAirMeta = instaAirMeta,
-                        hushGramMeta = hushGramMeta,
-                        qeOverridesRawJson = "[]",
-                        pretty = true
-                    )
+                    val previewJson by produceState(
+                        initialValue = "Generating preview...",
+                        showPreview, editedCode, editedName, editedCategory, editedEnabled, editedSubs
+                    ) {
+                        value = withContext(Dispatchers.Default) {
+                            val cand = buildCandidate()
+                            BackupFileMakerEngine.serializeFormatToString(
+                                format = BackupMakerExportFormat.STANDARD_JSON,
+                                flagsToExport = listOf(cand),
+                                iBackupMeta = iBackupMeta,
+                                instaAirMeta = instaAirMeta,
+                                hushGramMeta = hushGramMeta,
+                                qeOverridesRawJson = "[]",
+                                pretty = true
+                            )
+                        }
+                    }
                     Text(
                         text = previewJson,
                         color = AccentGreen,

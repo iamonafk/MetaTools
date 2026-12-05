@@ -72,10 +72,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -162,7 +165,7 @@ fun BackupFileMakerScreen(
     val mappingChoice by makerViewModel.mappingChoice.collectAsStateWithLifecycle()
     val sourceLabel by makerViewModel.sourceLabel.collectAsStateWithLifecycle()
     val allFlags by makerViewModel.flags.collectAsStateWithLifecycle()
-    val filteredFlags by makerViewModel.filteredFlags.collectAsStateWithLifecycle()
+    val displayedFlags by makerViewModel.displayedFlags.collectAsStateWithLifecycle()
     val searchQuery by makerViewModel.searchQuery.collectAsStateWithLifecycle()
     val searchTarget by makerViewModel.searchTarget.collectAsStateWithLifecycle()
     val filterOption by makerViewModel.filterOption.collectAsStateWithLifecycle()
@@ -174,14 +177,19 @@ fun BackupFileMakerScreen(
     val selectedSubFlagIdsByParent by makerViewModel.selectedSubFlagIdsByParent.collectAsStateWithLifecycle()
     val selectedCategories by makerViewModel.selectedCategories.collectAsStateWithLifecycle()
     val expandedFlagIds by makerViewModel.expandedFlagIds.collectAsStateWithLifecycle()
+    val expandedCategoryNames by makerViewModel.expandedCategoryNames.collectAsStateWithLifecycle()
+    val categoryPreviewLimits by makerViewModel.categoryPreviewLimits.collectAsStateWithLifecycle()
+    val categoryFlagsByCat by makerViewModel.categoryFlagsByCat.collectAsStateWithLifecycle()
     val iBackupMeta by makerViewModel.iBackupMeta.collectAsStateWithLifecycle()
     val instaAirMeta by makerViewModel.instaAirMeta.collectAsStateWithLifecycle()
     val hushGramMeta by makerViewModel.hushGramMeta.collectAsStateWithLifecycle()
-    val qeOverridesRawJson by makerViewModel.qeOverridesRawJson.collectAsStateWithLifecycle()
     val exportScope by makerViewModel.exportScope.collectAsStateWithLifecycle()
     val previewFormat by makerViewModel.previewFormat.collectAsStateWithLifecycle()
     val dashboardStats by makerViewModel.dashboardStats.collectAsStateWithLifecycle()
     val categoryStats by makerViewModel.categoryStats.collectAsStateWithLifecycle()
+    val validationReportsByFormat by makerViewModel.validationReportsByFormat.collectAsStateWithLifecycle()
+    val previewState by makerViewModel.previewState.collectAsStateWithLifecycle()
+    val reportPreviewState by makerViewModel.reportPreviewState.collectAsStateWithLifecycle()
     val changeHistory by makerViewModel.changeHistory.collectAsStateWithLifecycle()
     val workspaces by makerViewModel.workspaces.collectAsStateWithLifecycle()
     val drafts by makerViewModel.drafts.collectAsStateWithLifecycle()
@@ -193,6 +201,8 @@ fun BackupFileMakerScreen(
     val autoSaveEnabled by makerViewModel.autoSaveEnabled.collectAsStateWithLifecycle()
     val operationProgress by makerViewModel.operationProgress.collectAsStateWithLifecycle()
 
+    val isBusy = operationProgress?.isActive == true
+
     var editingFlag by remember { mutableStateOf<MakerUniversalFlag?>(null) }
     var showAddCustomDialog by remember { mutableStateOf(false) }
     var showBulkToolsDialog by remember { mutableStateOf(false) }
@@ -201,7 +211,6 @@ fun BackupFileMakerScreen(
     var pendingSafExport by remember { mutableStateOf<Pair<BackupMakerExportFormat, String>?>(null) }
     var pendingMetadataImportFormat by remember { mutableStateOf<BackupMakerExportFormat?>(null) }
     var pendingTemplateImportMode by remember { mutableStateOf(false) }
-    var previewReportKind by remember { mutableStateOf<String?>(null) }
     var pendingReportExportKind by remember { mutableStateOf<String?>(null) }
     var presetTitleInput by remember { mutableStateOf("") }
 
@@ -246,15 +255,46 @@ fun BackupFileMakerScreen(
         if (uri != null) makerViewModel.importPresetsFromUri(uri)
     }
 
-    val displayedFlags = remember(activeSection, filteredFlags, selectedFlagIds) {
-        when (activeSection) {
-            BackupMakerSection.SELECTED_FLAGS -> filteredFlags.filter { selectedFlagIds.contains(it.id) }
-            else -> filteredFlags
-        }
-    }
     val pagedFlags = remember(displayedFlags, visibleLimit) { displayedFlags.take(visibleLimit) }
 
-    val listState = rememberLazyListState()
+    val initialPos = remember { makerViewModel.getSectionScrollPosition(activeSection) }
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = initialPos.first,
+        initialFirstVisibleItemScrollOffset = initialPos.second
+    )
+    var lastRestoredSection by remember { mutableStateOf(activeSection) }
+
+    LaunchedEffect(activeSection) {
+        if (lastRestoredSection != activeSection) {
+            val saved = makerViewModel.getSectionScrollPosition(activeSection)
+            lastRestoredSection = activeSection
+            listState.scrollToItem(saved.first, saved.second)
+        }
+    }
+
+    LaunchedEffect(activeSection, listState) {
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .distinctUntilChanged()
+            .collect { (idx, off) ->
+                if (lastRestoredSection == activeSection) {
+                    makerViewModel.saveSectionScrollPosition(activeSection, idx, off)
+                }
+            }
+    }
+
+    // Automatic infinite scroll pagination before hitting bottom
+    LaunchedEffect(listState, pagedFlags.size, displayedFlags.size) {
+        snapshotFlow {
+            val totalItems = listState.layoutInfo.totalItemsCount
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            lastVisible to totalItems
+        }.distinctUntilChanged().collect { (lastVisible, totalItems) ->
+            if (pagedFlags.size < displayedFlags.size && totalItems > 0 && lastVisible >= totalItems - 6) {
+                makerViewModel.loadMore()
+            }
+        }
+    }
+
     val showScrollToTop by remember(activeSection) {
         derivedStateOf {
             (activeSection == BackupMakerSection.UNIVERSAL_FLAGS ||
@@ -262,15 +302,6 @@ fun BackupFileMakerScreen(
                 activeSection == BackupMakerSection.SELECTED_FLAGS ||
                 activeSection == BackupMakerSection.CATEGORIES) &&
                 listState.firstVisibleItemIndex >= 6
-        }
-    }
-
-    val validationReportsByFormat = remember(
-        allFlags, exportScope, selectedFlagIds, selectedCategories,
-        selectedSubFlagIdsByParent, categoryFilter, iBackupMeta, instaAirMeta, hushGramMeta
-    ) {
-        BackupMakerExportFormat.entries.associateWith { fmt ->
-            makerViewModel.validateFormat(fmt, exportScope)
         }
     }
 
@@ -336,13 +367,14 @@ fun BackupFileMakerScreen(
                 }
             }
 
-            // Active Operation Banner
+            // Active Operation Banner (Progress, Error/Retry, Cancelled)
             operationProgress?.let { prog ->
                 item(key = "maker_progress") {
                     OperationProgressBanner(
                         state = prog,
                         onCancel = { makerViewModel.cancelActiveOperation() },
-                        onDismiss = { makerViewModel.dismissOperationProgress() }
+                        onDismiss = { makerViewModel.dismissOperationProgress() },
+                        onRetry = { makerViewModel.retryLastFailedOperation() }
                     )
                 }
             }
@@ -700,6 +732,7 @@ fun BackupFileMakerScreen(
                                         makerViewModel.createEmptyBackupWorkspace()
                                         makerViewModel.setSection(BackupMakerSection.UNIVERSAL_FLAGS)
                                     },
+                                    enabled = !isBusy,
                                     colors = ButtonDefaults.buttonColors(containerColor = InfoBlue, contentColor = Color.Black),
                                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("btn_create_empty_backup")
                                 ) {
@@ -707,12 +740,14 @@ fun BackupFileMakerScreen(
                                 }
                                 OutlinedButton(
                                     onClick = { makerViewModel.loadBuiltInMapping(silent = false) },
+                                    enabled = !isBusy,
                                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                 ) {
                                     Text("Use Built-in Mapping (Askxtylishh.json)", color = AccentGreen, fontWeight = FontWeight.SemiBold)
                                 }
                                 OutlinedButton(
                                     onClick = { makerViewModel.loadCustomActiveMapping() },
+                                    enabled = !isBusy,
                                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                 ) {
                                     Text("Use Active Custom Mapping", color = TextPrimary, fontWeight = FontWeight.SemiBold)
@@ -722,6 +757,7 @@ fun BackupFileMakerScreen(
                                         pendingTemplateImportMode = false
                                         importMappingOrTemplateLauncher.launch(arrayOf("application/json", "*/*"))
                                     },
+                                    enabled = !isBusy,
                                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                 ) {
                                     Icon(Icons.Default.FileOpen, contentDescription = null, tint = InfoBlue, modifier = Modifier.size(16.dp))
@@ -733,6 +769,7 @@ fun BackupFileMakerScreen(
                                         pendingTemplateImportMode = true
                                         importMappingOrTemplateLauncher.launch(arrayOf("application/json", "*/*"))
                                     },
+                                    enabled = !isBusy,
                                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("btn_import_compatible_template")
                                 ) {
                                     Icon(Icons.Default.FileOpen, contentDescription = null, tint = UpdatedOrange, modifier = Modifier.size(16.dp))
@@ -747,6 +784,10 @@ fun BackupFileMakerScreen(
                 BackupMakerSection.CATEGORIES -> {
                     items(items = categoryStats, key = { "cat_${it.categoryName}" }) { stat ->
                         val isCatSelected = selectedCategories.contains(stat.categoryName)
+                        val isCatExpanded = expandedCategoryNames.contains(stat.categoryName)
+                        val catLimit = categoryPreviewLimits[stat.categoryName] ?: 10
+                        val catFlagsAll = if (stat.categoryName == "See All Flags") allFlags else categoryFlagsByCat[stat.categoryName].orEmpty()
+
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -754,39 +795,124 @@ fun BackupFileMakerScreen(
                             colors = CardDefaults.cardColors(containerColor = AmoledCard),
                             shape = RoundedCornerShape(10.dp)
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        makerViewModel.setCategoryFilter(stat.categoryName)
-                                        makerViewModel.setSection(BackupMakerSection.UNIVERSAL_FLAGS)
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            makerViewModel.setCategoryFilter(stat.categoryName)
+                                            makerViewModel.setSection(BackupMakerSection.UNIVERSAL_FLAGS)
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (stat.categoryName != "See All Flags") {
+                                        Checkbox(
+                                            checked = isCatSelected,
+                                            onCheckedChange = { makerViewModel.toggleCategorySelection(stat.categoryName) },
+                                            colors = CheckboxDefaults.colors(checkedColor = AccentGreen, checkmarkColor = Color.Black)
+                                        )
                                     }
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (stat.categoryName != "See All Flags") {
-                                    Checkbox(
-                                        checked = isCatSelected,
-                                        onCheckedChange = { makerViewModel.toggleCategorySelection(stat.categoryName) },
-                                        colors = CheckboxDefaults.colors(checkedColor = AccentGreen, checkmarkColor = Color.Black)
-                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "${stat.categoryName} (${stat.universalCount} Flags)",
+                                            color = if (stat.universalCount > 0) TextPrimary else TextTertiary,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = "${stat.subFlagCount} subflags • ${stat.enabledCount} enabled • ${stat.modifiedCount} modified",
+                                            color = TextSecondary,
+                                            fontSize = 10.5.sp
+                                        )
+                                    }
+                                    if (stat.universalCount > 0 && stat.categoryName != "See All Flags") {
+                                        TextButton(onClick = { makerViewModel.selectCategoryFlags(stat.categoryName, includeSubFlags = false) }) {
+                                            Text("Sel", color = AccentGreen, fontSize = 11.sp)
+                                        }
+                                    }
+                                    if (stat.universalCount > 0) {
+                                        IconButton(
+                                            onClick = { makerViewModel.toggleCategoryExpanded(stat.categoryName) },
+                                            modifier = Modifier.size(34.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isCatExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                                contentDescription = if (isCatExpanded) "Collapse category preview" else "Expand category preview",
+                                                tint = InfoBlue
+                                            )
+                                        }
+                                    }
                                 }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "${stat.categoryName} (${stat.universalCount} Flags)",
-                                        color = if (stat.universalCount > 0) TextPrimary else TextTertiary,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Text(
-                                        text = "${stat.subFlagCount} subflags • ${stat.enabledCount} enabled • ${stat.modifiedCount} modified",
-                                        color = TextSecondary,
-                                        fontSize = 10.5.sp
-                                    )
-                                }
-                                if (stat.universalCount > 0 && stat.categoryName != "See All Flags") {
-                                    TextButton(onClick = { makerViewModel.selectCategoryFlags(stat.categoryName, includeSubFlags = false) }) {
-                                        Text("Sel", color = AccentGreen, fontSize = 11.sp)
+
+                                if (isCatExpanded && stat.universalCount > 0) {
+                                    HorizontalDivider(color = AmoledBorder)
+                                    val previewSlice = remember(catFlagsAll, catLimit) { catFlagsAll.take(catLimit) }
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        previewSlice.forEach { flag ->
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(AmoledBackground)
+                                                    .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+                                                    .clickable { editingFlag = flag }
+                                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = "#${flag.sequenceNumber} • ${flag.name}",
+                                                        color = TextPrimary,
+                                                        fontSize = 11.5.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Text(
+                                                        text = "Code ${flag.code} • ${flag.subFlags.size} subflags",
+                                                        color = TextTertiary,
+                                                        fontSize = 10.sp,
+                                                        fontFamily = FontFamily.Monospace
+                                                    )
+                                                }
+                                                Switch(
+                                                    checked = flag.isEnabled,
+                                                    onCheckedChange = { makerViewModel.toggleUniversalSwitch(flag.id) },
+                                                    colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = AccentGreen)
+                                                )
+                                            }
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            if (catFlagsAll.size > previewSlice.size) {
+                                                OutlinedButton(
+                                                    onClick = { makerViewModel.loadMoreInCategory(stat.categoryName) },
+                                                    modifier = Modifier.weight(1f).heightIn(min = 38.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "Show more (${catFlagsAll.size - previewSlice.size})",
+                                                        color = InfoBlue,
+                                                        fontSize = 11.sp
+                                                    )
+                                                }
+                                            }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    makerViewModel.setCategoryFilter(stat.categoryName)
+                                                    makerViewModel.setSection(BackupMakerSection.UNIVERSAL_FLAGS)
+                                                },
+                                                modifier = Modifier.weight(1f).heightIn(min = 38.dp)
+                                            ) {
+                                                Text("Open All", color = AccentGreen, fontSize = 11.sp)
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -884,6 +1010,22 @@ fun BackupFileMakerScreen(
                                 OutlinedButton(onClick = { makerViewModel.bulkSetSelectedUniversalSwitch(false) }, modifier = Modifier.heightIn(min = 40.dp)) {
                                     Text("Disable Sel", color = UpdatedOrange, fontSize = 11.sp)
                                 }
+                                if (activeSection == BackupMakerSection.SUBFLAGS) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            makerViewModel.expandFlagsByIds(pagedFlags.take(10).map { it.id })
+                                        },
+                                        modifier = Modifier.heightIn(min = 40.dp)
+                                    ) {
+                                        Text("Expand First 10", color = InfoBlue, fontSize = 11.sp)
+                                    }
+                                    OutlinedButton(
+                                        onClick = { makerViewModel.collapseAllFlags() },
+                                        modifier = Modifier.heightIn(min = 40.dp)
+                                    ) {
+                                        Text("Collapse All", color = TextSecondary, fontSize = 11.sp)
+                                    }
+                                }
                             }
                         }
                     }
@@ -917,7 +1059,7 @@ fun BackupFileMakerScreen(
                     } else {
                         items(items = pagedFlags, key = { it.id }) { flag ->
                             val isSelected = selectedFlagIds.contains(flag.id)
-                            val isExpanded = activeSection == BackupMakerSection.SUBFLAGS || expandedFlagIds.contains(flag.id)
+                            val isExpanded = expandedFlagIds.contains(flag.id)
                             MakerUniversalFlagCard(
                                 flag = flag,
                                 isSelected = isSelected,
@@ -957,21 +1099,23 @@ fun BackupFileMakerScreen(
 
                 BackupMakerSection.PREVIEW -> {
                     item(key = "section_preview") {
-                        val report = validationReportsByFormat[previewFormat] ?: makerViewModel.validateFormat(previewFormat, exportScope)
-                        val previewText = remember(previewFormat, exportScope, allFlags, selectedFlagIds, selectedCategories, iBackupMeta, instaAirMeta, hushGramMeta, qeOverridesRawJson) {
-                            makerViewModel.buildPreviewText(previewFormat, exportScope, maxFlags = 40)
-                        }
+                        val report = validationReportsByFormat[previewFormat]
+                            ?: com.example.model.MakerValidationReport(format = previewFormat, isValid = false)
                         BackupMakerPreviewSection(
                             selectedFormat = previewFormat,
                             selectedScope = exportScope,
                             validationReport = report,
-                            previewText = previewText,
+                            previewText = previewState.text,
+                            isPreviewGenerating = previewState.isGenerating,
+                            previewError = previewState.error,
+                            isBusy = isBusy,
                             onSelectFormat = { makerViewModel.setPreviewFormat(it) },
                             onSelectScope = { makerViewModel.setExportScope(it) },
                             onCopyPreview = {
-                                val full = makerViewModel.buildPreviewText(previewFormat, exportScope, maxFlags = 500)
-                                clipboard.setText(AnnotatedString(full))
-                                Toast.makeText(context, "Copied ${previewFormat.badge} preview", Toast.LENGTH_SHORT).show()
+                                makerViewModel.copyPreviewToClipboard { full ->
+                                    clipboard.setText(AnnotatedString(full))
+                                    Toast.makeText(context, "Copied ${previewFormat.badge} preview", Toast.LENGTH_SHORT).show()
+                                }
                             },
                             onSharePreview = { makerViewModel.shareCurrentBackupPreview() },
                             onTriggerExport = { fmt -> promptExportFormat = fmt },
@@ -986,6 +1130,7 @@ fun BackupFileMakerScreen(
                             selectedScope = exportScope,
                             validationReportsByFormat = validationReportsByFormat,
                             exportHistory = exportHistory,
+                            isBusy = isBusy,
                             onSelectScope = { makerViewModel.setExportScope(it) },
                             onExportFormat = { fmt -> promptExportFormat = fmt },
                             onPreviewFormat = { fmt ->
@@ -993,7 +1138,7 @@ fun BackupFileMakerScreen(
                                 makerViewModel.setSection(BackupMakerSection.PREVIEW)
                             },
                             onOpenDetailsSection = { makerViewModel.setSection(BackupMakerSection.DETAILS) },
-                            onPreviewReport = { kind -> previewReportKind = kind },
+                            onPreviewReport = { kind -> makerViewModel.openReportPreview(kind) },
                             onExportReport = { kind ->
                                 pendingReportExportKind = kind
                                 exportReportLauncher.launch("metatools_${kind}_report.json")
@@ -1104,10 +1249,10 @@ fun BackupFileMakerScreen(
         )
     }
 
-    previewReportKind?.let { kind ->
-        val txt = remember(kind) { makerViewModel.buildReportText(kind) }
+    reportPreviewState?.let { rep ->
+        val txt = if (rep.isLoading) "Generating report in background..." else rep.content
         QuickTextExportModal(
-            title = "${kind.replaceFirstChar { it.uppercase() }} Report",
+            title = rep.title,
             content = txt,
             onCopy = {
                 clipboard.setText(AnnotatedString(txt))
@@ -1121,11 +1266,12 @@ fun BackupFileMakerScreen(
                 context.startActivity(Intent.createChooser(shareIntent, "Share Report"))
             },
             onSaveToDevice = {
-                previewReportKind = null
+                val kind = rep.kind
+                makerViewModel.dismissReportPreview()
                 pendingReportExportKind = kind
                 exportReportLauncher.launch("metatools_${kind}_report.json")
             },
-            onDismiss = { previewReportKind = null }
+            onDismiss = { makerViewModel.dismissReportPreview() }
         )
     }
 }
@@ -1288,13 +1434,17 @@ private fun MakerUniversalFlagCard(
             }
 
             if (isExpanded && flag.subFlags.isNotEmpty()) {
+                var subDisplayLimit by remember(flag.id) { mutableIntStateOf(25) }
+                val visibleSubs = remember(flag.subFlags, subDisplayLimit) {
+                    if (flag.subFlags.size > subDisplayLimit) flag.subFlags.take(subDisplayLimit) else flag.subFlags
+                }
                 HorizontalDivider(color = AmoledBorder)
                 Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Bulk Subflags:", color = TextTertiary, fontSize = 10.5.sp, modifier = Modifier.align(Alignment.CenterVertically))
                     TextButton(onClick = { onSetAllSubs("true") }) { Text("All True", color = AccentGreen, fontSize = 10.5.sp) }
                     TextButton(onClick = { onSetAllSubs("false") }) { Text("All False", color = UpdatedOrange, fontSize = 10.5.sp) }
                 }
-                flag.subFlags.forEach { sub ->
+                visibleSubs.forEach { sub ->
                     val subSel = selectedSubIds.contains(sub.id)
                     Row(
                         modifier = Modifier
@@ -1337,6 +1487,18 @@ private fun MakerUniversalFlagCard(
                                 Text(sub.value.ifEmpty { "\"\"" }, color = InfoBlue, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
                             }
                         }
+                    }
+                }
+                if (flag.subFlags.size > visibleSubs.size) {
+                    TextButton(
+                        onClick = { subDisplayLimit += 25 },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Show 25 more subflags (${flag.subFlags.size - visibleSubs.size} remaining)",
+                            color = InfoBlue,
+                            fontSize = 11.sp
+                        )
                     }
                 }
             }

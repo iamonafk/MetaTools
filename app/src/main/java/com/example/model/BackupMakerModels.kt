@@ -1,6 +1,13 @@
 package com.example.model
 
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
+
+internal object MakerFastId {
+    private val seq = AtomicLong(1L)
+    fun nextFlagId(): String = "mf_${seq.getAndIncrement()}"
+    fun nextSubId(): String = "ms_${seq.getAndIncrement()}"
+}
 
 enum class BackupMakerSection(val title: String) {
     DETAILS("Backup Details"),
@@ -105,7 +112,7 @@ enum class MakerSortOrder(val label: String) {
 }
 
 data class MakerSubFlag(
-    val id: String = UUID.randomUUID().toString(),
+    val id: String = MakerFastId.nextSubId(),
     val number: Int,
     val code: String,
     val name: String,
@@ -126,7 +133,7 @@ data class MakerSubFlag(
 }
 
 data class MakerUniversalFlag(
-    val id: String = UUID.randomUUID().toString(),
+    val id: String = MakerFastId.nextFlagId(),
     val sequenceNumber: Int,
     val code: String,
     val name: String,
@@ -137,7 +144,7 @@ data class MakerUniversalFlag(
     val originalCode: String = code,
     val originalName: String = name,
     val originalIsEnabled: Boolean = isEnabled,
-    val originalSubFlags: List<MakerSubFlag> = subFlags,
+    val originalSubFlags: List<MakerSubFlag>? = null,
     val isUnknown: Boolean = false,
     val isModified: Boolean = false,
     val isCustomAdded: Boolean = false,
@@ -145,6 +152,13 @@ data class MakerUniversalFlag(
     val wasInTemplate: Boolean = false,
     val note: String = "",
     val lastEditedAt: Long = 0L
+)
+
+data class MakerPreviewState(
+    val text: String = "",
+    val isGenerating: Boolean = false,
+    val error: String? = null,
+    val totalFlagsInScope: Int = 0
 )
 
 data class MakerIBackupMetadata(

@@ -72,6 +72,9 @@ fun BackupMakerPreviewSection(
     selectedScope: BackupExportScope,
     validationReport: MakerValidationReport,
     previewText: String,
+    isPreviewGenerating: Boolean = false,
+    previewError: String? = null,
+    isBusy: Boolean = false,
     onSelectFormat: (BackupMakerExportFormat) -> Unit,
     onSelectScope: (BackupExportScope) -> Unit,
     onCopyPreview: () -> Unit,
@@ -137,19 +140,38 @@ fun BackupMakerPreviewSection(
         ) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("LIVE GENERATED OUTPUT (${selectedFormat.badge})", color = InfoBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = if (isPreviewGenerating) "GENERATING PREVIEW..." else "LIVE GENERATED OUTPUT (${selectedFormat.badge})",
+                        color = InfoBlue,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        TextButton(onClick = onCopyPreview) {
+                        TextButton(onClick = onCopyPreview, enabled = !isPreviewGenerating) {
                             Icon(Icons.Default.ContentCopy, contentDescription = null, tint = InfoBlue, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Copy", color = InfoBlue, fontSize = 11.sp)
                         }
-                        TextButton(onClick = onSharePreview) {
+                        TextButton(onClick = onSharePreview, enabled = !isPreviewGenerating) {
                             Icon(Icons.Default.Share, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Share", color = AccentGreen, fontSize = 11.sp)
                         }
                     }
+                }
+                if (isPreviewGenerating) {
+                    androidx.compose.material3.LinearProgressIndicator(
+                        color = InfoBlue,
+                        trackColor = AmoledBackground,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                if (!previewError.isNullOrBlank()) {
+                    Text(
+                        text = "Preview error: $previewError",
+                        color = DangerRed,
+                        fontSize = 11.sp
+                    )
                 }
                 Box(
                     modifier = Modifier
@@ -162,7 +184,7 @@ fun BackupMakerPreviewSection(
                         .padding(10.dp)
                 ) {
                     Text(
-                        text = previewText,
+                        text = if (previewText.isEmpty() && isPreviewGenerating) "Building preview in background..." else previewText,
                         color = TextPrimary,
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace
@@ -170,7 +192,7 @@ fun BackupMakerPreviewSection(
                 }
                 Button(
                     onClick = { onTriggerExport(selectedFormat) },
-                    enabled = validationReport.isValid,
+                    enabled = validationReport.isValid && !isBusy,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = AccentGreen,
                         contentColor = Color.Black,
@@ -193,6 +215,7 @@ fun BackupMakerExportSection(
     selectedScope: BackupExportScope,
     validationReportsByFormat: Map<BackupMakerExportFormat, MakerValidationReport>,
     exportHistory: List<BackupMakerExportHistoryEntry>,
+    isBusy: Boolean = false,
     onSelectScope: (BackupExportScope) -> Unit,
     onExportFormat: (BackupMakerExportFormat) -> Unit,
     onPreviewFormat: (BackupMakerExportFormat) -> Unit,
@@ -318,7 +341,7 @@ fun BackupMakerExportSection(
                         } else {
                             Button(
                                 onClick = { onExportFormat(format) },
-                                enabled = isValid,
+                                enabled = isValid && !isBusy,
                                 colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
                                 modifier = Modifier.weight(1.2f).heightIn(min = 46.dp).testTag("btn_export_${format.name}")
                             ) {

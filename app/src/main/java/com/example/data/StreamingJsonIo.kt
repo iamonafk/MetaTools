@@ -210,6 +210,62 @@ object StreamingJsonIo {
     }
 
     /**
+     * Stages streaming output to an app cache temp file first, validates non-empty output,
+     * then streams cleanly to the destination SAF URI so cancellation or errors never leave corrupt output.
+     * Returns total bytes written.
+     */
+    suspend fun writeToUriSafeAtomic(
+        context: Context,
+        uri: Uri,
+        toolId: String,
+        writerBlock: suspend (BufferedSink) -> Unit
+    ): Long {
+        val startNs = System.nanoTime()
+        val tempFile = File(context.cacheDir, "${toolId}_stage_${System.nanoTime()}.tmp")
+        try {
+            tempFile.sink().buffer().use { sink ->
+                writerBlock(sink)
+                sink.flush()
+            }
+            coroutineContext.ensureActive()
+            val totalBytes = tempFile.length()
+            if (totalBytes <= 0L) {
+                throw IllegalStateException("Generated export output was empty.")
+            }
+
+            val os = context.contentResolver.openOutputStream(uri, "wt")
+                ?: context.contentResolver.openOutputStream(uri)
+                ?: throw IllegalStateException("Unable to open destination file for writing.")
+            os.use { out ->
+                tempFile.inputStream().buffered(65536).use { input ->
+                    val buf = ByteArray(65536)
+                    while (true) {
+                        coroutineContext.ensureActive()
+                        val read = input.read(buf)
+                        if (read < 0) break
+                        out.write(buf, 0, read)
+                    }
+                    out.flush()
+                }
+            }
+            PerformanceDiagnosticsManager.recordTiming(
+                toolId = toolId,
+                stage = ProcessingStage.SAVING_FILE,
+                durationMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(0L),
+                byteSize = totalBytes
+            )
+            return totalBytes
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            PerformanceDiagnosticsManager.recordFailure(toolId, ProcessingStage.SAVING_FILE, t)
+            throw t
+        } finally {
+            runCatching { if (tempFile.exists()) tempFile.delete() }
+        }
+    }
+
+    /**
      * Streams UTF-8 text to a SAF OutputStream in 32KB slices (no extra copy via ByteArray).
      */
     suspend fun writeTextToUriStreaming(

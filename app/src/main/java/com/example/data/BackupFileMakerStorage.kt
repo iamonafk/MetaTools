@@ -14,6 +14,11 @@ import com.example.model.MakerInstaAirMetadata
 import com.example.model.MakerMetadataPreset
 import com.example.model.MakerSubFlag
 import com.example.model.MakerUniversalFlag
+import com.squareup.moshi.JsonReader
+import com.squareup.moshi.JsonWriter
+import okio.buffer
+import okio.sink
+import okio.source
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -66,31 +71,56 @@ object BackupFileMakerStorage {
         selectedFlagIds: Set<String>
     ) {
         val wsFile = workspaceFile(context, summary.id)
-        StreamingJsonIo.writeFileAtomic(wsFile) { writer ->
-            val obj = JSONObject()
-            obj.put("id", summary.id)
-            obj.put("name", summary.name)
-            obj.put("mappingChoice", summary.mappingChoice.name)
-            obj.put("sourceLabel", summary.sourceLabel)
-            obj.put("updatedAt", System.currentTimeMillis())
-            obj.put("iBackupMeta", encodeIBackupMeta(iBackupMeta))
-            obj.put("instaAirMeta", encodeInstaAirMeta(instaAirMeta))
-            obj.put("hushGramMeta", encodeHushGramMeta(hushGramMeta))
-            obj.put("qeOverridesRawJson", qeOverridesRawJson)
-            obj.put("selectedFlagIds", JSONArray(selectedFlagIds.toList()))
-            val extraObj = JSONObject()
-            preservedExtraEntries.forEach { (k, v) -> extraObj.put(k, v) }
-            obj.put("preservedExtraEntries", extraObj)
-
-            // Store modified/enabled flags and template flags compactly so 50K+ flags never blow prefs
-            val storedFlags = JSONArray()
-            for (f in flags) {
-                if (f.isEnabled || f.isModified || f.wasInTemplate || f.isCustomAdded || f.isFavorite) {
-                    storedFlags.put(encodeMakerFlag(f))
+        val tmp = File(wsFile.parentFile, "${wsFile.name}.tmp")
+        try {
+            tmp.sink().buffer().use { sink ->
+                val w = JsonWriter.of(sink).apply {
+                    isLenient = true
+                    serializeNulls = true
                 }
+                w.beginObject()
+                w.name("id").value(summary.id)
+                w.name("name").value(summary.name)
+                w.name("mappingChoice").value(summary.mappingChoice.name)
+                w.name("sourceLabel").value(summary.sourceLabel)
+                w.name("updatedAt").value(System.currentTimeMillis())
+
+                w.name("iBackupMeta"); writeIBackupMeta(w, iBackupMeta)
+                w.name("instaAirMeta"); writeInstaAirMeta(w, instaAirMeta)
+                w.name("hushGramMeta"); writeHushGramMeta(w, hushGramMeta)
+                w.name("qeOverridesRawJson").value(qeOverridesRawJson)
+
+                w.name("selectedFlagIds")
+                w.beginArray()
+                for (id in selectedFlagIds) w.value(id)
+                w.endArray()
+
+                w.name("preservedExtraEntries")
+                w.beginObject()
+                for ((k, v) in preservedExtraEntries) {
+                    w.name(k).value(v)
+                }
+                w.endObject()
+
+                w.name("flags")
+                w.beginArray()
+                for (i in flags.indices) {
+                    writeMakerFlag(w, flags[i])
+                }
+                w.endArray()
+                w.endObject()
+                w.flush()
             }
-            obj.put("flags", storedFlags)
-            writer.write(obj.toString())
+            if (wsFile.exists() && !tmp.renameTo(wsFile)) {
+                tmp.copyTo(wsFile, overwrite = true)
+                tmp.delete()
+            } else if (!wsFile.exists() && !tmp.renameTo(wsFile)) {
+                tmp.copyTo(wsFile, overwrite = true)
+                tmp.delete()
+            }
+        } catch (t: Throwable) {
+            runCatching { tmp.delete() }
+            throw t
         }
 
         val currentIndex = loadWorkspaceSummaries(context).filterNot { it.id == summary.id }
@@ -113,40 +143,79 @@ object BackupFileMakerStorage {
         val f = workspaceFile(context, workspaceId)
         if (!f.exists()) return null
         return runCatching {
-            val obj = JSONObject(f.readText())
-            val choice = runCatching {
-                BackupMakerMappingChoice.valueOf(obj.optString("mappingChoice", BackupMakerMappingChoice.EMPTY_BACKUP.name))
-            }.getOrDefault(BackupMakerMappingChoice.EMPTY_BACKUP)
-            val flagsArr = obj.optJSONArray("flags") ?: JSONArray()
-            val flags = ArrayList<MakerUniversalFlag>(flagsArr.length())
-            for (i in 0 until flagsArr.length()) {
-                val item = flagsArr.optJSONObject(i) ?: continue
-                flags.add(decodeMakerFlag(item, i + 1))
-            }
+            var id = workspaceId
+            var name = "Workspace"
+            var choice = BackupMakerMappingChoice.EMPTY_BACKUP
+            var sourceLabel = ""
+            var updatedAt = System.currentTimeMillis()
+            var iMeta = MakerIBackupMetadata()
+            var airMeta = MakerInstaAirMetadata()
+            var hushMeta = MakerHushGramMetadata()
+            var qeRaw = "[]"
             val extraMap = LinkedHashMap<String, String>()
-            obj.optJSONObject("preservedExtraEntries")?.let { eo ->
-                eo.keys().forEach { k -> extraMap[k] = eo.optString(k, "[]") }
-            }
             val selSet = HashSet<String>()
-            obj.optJSONArray("selectedFlagIds")?.let { sa ->
-                for (i in 0 until sa.length()) selSet.add(sa.optString(i))
+            val flags = ArrayList<MakerUniversalFlag>(512)
+
+            f.source().buffer().use { src ->
+                val r = JsonReader.of(src).apply { isLenient = true }
+                r.beginObject()
+                while (r.hasNext()) {
+                    when (r.nextName()) {
+                        "id" -> id = readStringSafe(r, workspaceId)
+                        "name" -> name = readStringSafe(r, "Workspace")
+                        "mappingChoice" -> {
+                            val raw = readStringSafe(r, BackupMakerMappingChoice.EMPTY_BACKUP.name)
+                            choice = runCatching { BackupMakerMappingChoice.valueOf(raw) }
+                                .getOrDefault(BackupMakerMappingChoice.EMPTY_BACKUP)
+                        }
+                        "sourceLabel" -> sourceLabel = readStringSafe(r, "")
+                        "updatedAt" -> updatedAt = readLongSafe(r, System.currentTimeMillis())
+                        "iBackupMeta" -> iMeta = readIBackupMetaStream(r)
+                        "instaAirMeta" -> airMeta = readInstaAirMetaStream(r)
+                        "hushGramMeta" -> hushMeta = readHushGramMetaStream(r)
+                        "qeOverridesRawJson" -> qeRaw = readStringSafe(r, "[]")
+                        "selectedFlagIds" -> {
+                            r.beginArray()
+                            while (r.hasNext()) selSet.add(readStringSafe(r, ""))
+                            r.endArray()
+                        }
+                        "preservedExtraEntries" -> {
+                            r.beginObject()
+                            while (r.hasNext()) {
+                                val k = r.nextName()
+                                extraMap[k] = readStringSafe(r, "[]")
+                            }
+                            r.endObject()
+                        }
+                        "flags" -> {
+                            r.beginArray()
+                            while (r.hasNext()) {
+                                flags.add(readMakerFlagStream(r, flags.size + 1))
+                            }
+                            r.endArray()
+                        }
+                        else -> r.skipValue()
+                    }
+                }
+                r.endObject()
             }
+
             val summary = BackupMakerWorkspaceSummary(
-                id = obj.optString("id", workspaceId),
-                name = obj.optString("name", "Workspace"),
+                id = id,
+                name = name,
                 mappingChoice = choice,
-                sourceLabel = obj.optString("sourceLabel", ""),
+                sourceLabel = sourceLabel,
                 universalCount = flags.size,
                 enabledCount = flags.count { it.isEnabled },
                 modifiedCount = flags.count { it.isModified },
-                updatedAt = obj.optLong("updatedAt", System.currentTimeMillis())
+                updatedAt = updatedAt
             )
             LoadedWorkspaceData(
                 summary = summary,
-                iBackupMeta = decodeIBackupMeta(obj.optJSONObject("iBackupMeta")),
-                instaAirMeta = decodeInstaAirMeta(obj.optJSONObject("instaAirMeta")),
-                hushGramMeta = decodeHushGramMeta(obj.optJSONObject("hushGramMeta")),
-                qeOverridesRawJson = obj.optString("qeOverridesRawJson", "[]"),
+                iBackupMeta = iMeta,
+                instaAirMeta = airMeta,
+                hushGramMeta = hushMeta,
+                qeOverridesRawJson = qeRaw,
                 preservedExtraEntries = extraMap,
                 flags = flags,
                 selectedFlagIds = selSet
@@ -311,7 +380,7 @@ object BackupFileMakerStorage {
         val file = File(rootDir(context), EXPORT_HISTORY_FILE)
         StreamingJsonIo.writeFileAtomic(file) { w ->
             val arr = JSONArray()
-            history.take(30).forEach { e ->
+            history.take(15).forEach { e ->
                 arr.put(JSONObject().apply {
                     put("id", e.id)
                     put("fileName", e.fileName)
@@ -320,7 +389,7 @@ object BackupFileMakerStorage {
                     put("universalCount", e.universalCount)
                     put("subFlagCount", e.subFlagCount)
                     put("byteSize", e.byteSize)
-                    put("snapshotPayload", e.snapshotPayload.take(120_000))
+                    put("snapshotPayload", e.snapshotPayload.take(65_536))
                     put("exportedAt", e.exportedAt)
                 })
             }
@@ -524,6 +593,273 @@ object BackupFileMakerStorage {
             hostCodeText = o.optString("hostCodeText", ""),
             schemaSha256 = o.optString("schemaSha256", ""),
             schemaParametersText = o.optString("schemaParametersText", "")
+        )
+    }
+
+    // --- Streaming Moshi Helpers for Large Workspaces ---
+
+    private fun writeIBackupMeta(w: JsonWriter, m: MakerIBackupMetadata) {
+        w.beginObject()
+        w.name("id").value(m.id)
+        w.name("releaseId").value(m.releaseId)
+        w.name("name").value(m.name)
+        w.name("author").value(m.author)
+        w.name("authorId").value(m.authorId)
+        w.name("version").value(m.version)
+        w.name("releaseDate").value(m.releaseDate)
+        w.name("changelog").value(m.changelog)
+        w.endObject()
+    }
+
+    private fun writeInstaAirMeta(w: JsonWriter, m: MakerInstaAirMetadata) {
+        w.beginObject()
+        w.name("project").value(m.project)
+        w.name("format").value(m.format)
+        w.name("hostPackage").value(m.hostPackage)
+        w.name("hostVersion").value(m.hostVersion)
+        w.name("hostCodeText").value(m.hostCodeText)
+        w.name("schemaSha256").value(m.schemaSha256)
+        w.name("schemaParametersText").value(m.schemaParametersText)
+        w.endObject()
+    }
+
+    private fun writeHushGramMeta(w: JsonWriter, m: MakerHushGramMetadata) {
+        w.beginObject()
+        w.name("project").value(m.project)
+        w.name("format").value(m.format)
+        w.name("hostPackage").value(m.hostPackage)
+        w.name("hostVersion").value(m.hostVersion)
+        w.name("hostCodeText").value(m.hostCodeText)
+        w.name("schemaSha256").value(m.schemaSha256)
+        w.name("schemaParametersText").value(m.schemaParametersText)
+        w.endObject()
+    }
+
+    private fun writeMakerFlag(w: JsonWriter, f: MakerUniversalFlag) {
+        w.beginObject()
+        w.name("id").value(f.id)
+        w.name("seq").value(f.sequenceNumber)
+        w.name("code").value(f.code)
+        w.name("name").value(f.name)
+        if (f.category != "Other") w.name("category").value(f.category)
+        if (f.isEnabled) w.name("isEnabled").value(true)
+        if (f.rawBackupKey.isNotEmpty()) w.name("rawBackupKey").value(f.rawBackupKey)
+        if (f.originalCode != f.code) w.name("originalCode").value(f.originalCode)
+        if (f.originalName != f.name) w.name("originalName").value(f.originalName)
+        if (f.originalIsEnabled) w.name("originalIsEnabled").value(true)
+        if (f.isUnknown) w.name("isUnknown").value(true)
+        if (f.isModified) w.name("isModified").value(true)
+        if (f.isCustomAdded) w.name("isCustomAdded").value(true)
+        if (f.isFavorite) w.name("isFavorite").value(true)
+        if (f.wasInTemplate) w.name("wasInTemplate").value(true)
+        if (f.note.isNotEmpty()) w.name("note").value(f.note)
+        w.name("subs")
+        w.beginArray()
+        for (i in f.subFlags.indices) {
+            val s = f.subFlags[i]
+            w.beginObject()
+            w.name("id").value(s.id)
+            w.name("number").value(s.number)
+            w.name("code").value(s.code)
+            w.name("name").value(s.name)
+            w.name("value").value(s.value)
+            if (!s.isIncluded) w.name("isIncluded").value(false)
+            if (s.originalCode != s.code) w.name("originalCode").value(s.originalCode)
+            if (s.originalName != s.name) w.name("originalName").value(s.originalName)
+            if (s.originalValue != s.value) w.name("originalValue").value(s.originalValue)
+            if (!s.originalIsIncluded) w.name("originalIsIncluded").value(false)
+            if (s.isUnknown) w.name("isUnknown").value(true)
+            if (s.isModified) w.name("isModified").value(true)
+            if (s.note.isNotEmpty()) w.name("note").value(s.note)
+            w.endObject()
+        }
+        w.endArray()
+        w.endObject()
+    }
+
+    private fun readStringSafe(r: JsonReader, fallback: String): String = when (r.peek()) {
+        JsonReader.Token.STRING -> r.nextString()
+        JsonReader.Token.NUMBER -> r.nextString()
+        JsonReader.Token.BOOLEAN -> r.nextBoolean().toString()
+        JsonReader.Token.NULL -> { r.nextNull<Any?>(); fallback }
+        else -> { r.skipValue(); fallback }
+    }
+
+    private fun readLongSafe(r: JsonReader, fallback: Long): Long =
+        readStringSafe(r, fallback.toString()).toLongOrNull() ?: fallback
+
+    private fun readIntSafe(r: JsonReader, fallback: Int): Int =
+        readStringSafe(r, fallback.toString()).toIntOrNull() ?: fallback
+
+    private fun readBoolSafe(r: JsonReader, fallback: Boolean): Boolean = when (r.peek()) {
+        JsonReader.Token.BOOLEAN -> r.nextBoolean()
+        JsonReader.Token.STRING -> r.nextString().equals("true", ignoreCase = true)
+        JsonReader.Token.NULL -> { r.nextNull<Any?>(); fallback }
+        else -> { r.skipValue(); fallback }
+    }
+
+    private fun readIBackupMetaStream(r: JsonReader): MakerIBackupMetadata {
+        if (r.peek() != JsonReader.Token.BEGIN_OBJECT) { r.skipValue(); return MakerIBackupMetadata() }
+        var id = 1000001L; var releaseId = ""; var name = "Askxtylishh Backup"
+        var author = "MetaTools User"; var authorId = ""; var version = "1.0"
+        var releaseDate = ""; var changelog = ""
+        r.beginObject()
+        while (r.hasNext()) {
+            when (r.nextName()) {
+                "id" -> id = readLongSafe(r, 1000001L)
+                "releaseId" -> releaseId = readStringSafe(r, "")
+                "name" -> name = readStringSafe(r, "Askxtylishh Backup")
+                "author" -> author = readStringSafe(r, "MetaTools User")
+                "authorId" -> authorId = readStringSafe(r, "")
+                "version" -> version = readStringSafe(r, "1.0")
+                "releaseDate" -> releaseDate = readStringSafe(r, "")
+                "changelog" -> changelog = readStringSafe(r, "")
+                else -> r.skipValue()
+            }
+        }
+        r.endObject()
+        return MakerIBackupMetadata(id, releaseId, name, author, authorId, version, releaseDate, changelog)
+    }
+
+    private fun readInstaAirMetaStream(r: JsonReader): MakerInstaAirMetadata {
+        if (r.peek() != JsonReader.Token.BEGIN_OBJECT) { r.skipValue(); return MakerInstaAirMetadata() }
+        var project = "InstaAir-overrides"; var format = 1; var hostPackage = "com.instagram.android"
+        var hostVersion = ""; var hostCodeText = ""; var sha256 = ""; var params = ""
+        r.beginObject()
+        while (r.hasNext()) {
+            when (r.nextName()) {
+                "project" -> project = readStringSafe(r, "InstaAir-overrides")
+                "format" -> format = readIntSafe(r, 1)
+                "hostPackage" -> hostPackage = readStringSafe(r, "com.instagram.android")
+                "hostVersion" -> hostVersion = readStringSafe(r, "")
+                "hostCodeText" -> hostCodeText = readStringSafe(r, "")
+                "schemaSha256" -> sha256 = readStringSafe(r, "")
+                "schemaParametersText" -> params = readStringSafe(r, "")
+                else -> r.skipValue()
+            }
+        }
+        r.endObject()
+        return MakerInstaAirMetadata(project, format, hostPackage, hostVersion, hostCodeText, sha256, params)
+    }
+
+    private fun readHushGramMetaStream(r: JsonReader): MakerHushGramMetadata {
+        if (r.peek() != JsonReader.Token.BEGIN_OBJECT) { r.skipValue(); return MakerHushGramMetadata() }
+        var project = "HushGram-overrides"; var format = 1; var hostPackage = "com.instagram.android"
+        var hostVersion = ""; var hostCodeText = ""; var sha256 = ""; var params = ""
+        r.beginObject()
+        while (r.hasNext()) {
+            when (r.nextName()) {
+                "project" -> project = readStringSafe(r, "HushGram-overrides")
+                "format" -> format = readIntSafe(r, 1)
+                "hostPackage" -> hostPackage = readStringSafe(r, "com.instagram.android")
+                "hostVersion" -> hostVersion = readStringSafe(r, "")
+                "hostCodeText" -> hostCodeText = readStringSafe(r, "")
+                "schemaSha256" -> sha256 = readStringSafe(r, "")
+                "schemaParametersText" -> params = readStringSafe(r, "")
+                else -> r.skipValue()
+            }
+        }
+        r.endObject()
+        return MakerHushGramMetadata(project, format, hostPackage, hostVersion, hostCodeText, sha256, params)
+    }
+
+    private fun readMakerFlagStream(r: JsonReader, fallbackSeq: Int): MakerUniversalFlag {
+        var id = ""; var seq = fallbackSeq; var code = ""; var name = ""; var category = "Other"
+        var isEnabled = false; var rawKey = ""; var origCode: String? = null; var origName: String? = null
+        var origEnabled = false; var isUnknown = false; var isModified = false
+        var isCustomAdded = false; var isFavorite = false; var wasInTemplate = false; var note = ""
+        val subs = ArrayList<MakerSubFlag>(4)
+
+        r.beginObject()
+        while (r.hasNext()) {
+            when (r.nextName()) {
+                "id" -> id = readStringSafe(r, "")
+                "seq" -> seq = readIntSafe(r, fallbackSeq)
+                "code" -> code = readStringSafe(r, "")
+                "name" -> name = readStringSafe(r, "")
+                "category" -> category = readStringSafe(r, "Other")
+                "isEnabled" -> isEnabled = readBoolSafe(r, false)
+                "rawBackupKey" -> rawKey = readStringSafe(r, "")
+                "originalCode" -> origCode = readStringSafe(r, "")
+                "originalName" -> origName = readStringSafe(r, "")
+                "originalIsEnabled" -> origEnabled = readBoolSafe(r, false)
+                "isUnknown" -> isUnknown = readBoolSafe(r, false)
+                "isModified" -> isModified = readBoolSafe(r, false)
+                "isCustomAdded" -> isCustomAdded = readBoolSafe(r, false)
+                "isFavorite" -> isFavorite = readBoolSafe(r, false)
+                "wasInTemplate" -> wasInTemplate = readBoolSafe(r, false)
+                "note" -> note = readStringSafe(r, "")
+                "subs" -> {
+                    r.beginArray()
+                    while (r.hasNext()) {
+                        var sId = ""; var sNum = subs.size + 1; var sCode = ""; var sName = ""
+                        var sVal = "true"; var sInc = true; var sOrigCode: String? = null
+                        var sOrigName: String? = null; var sOrigVal: String? = null
+                        var sOrigInc = true; var sUnk = false; var sMod = false; var sNote = ""
+                        r.beginObject()
+                        while (r.hasNext()) {
+                            when (r.nextName()) {
+                                "id" -> sId = readStringSafe(r, "")
+                                "number" -> sNum = readIntSafe(r, subs.size + 1)
+                                "code" -> sCode = readStringSafe(r, "")
+                                "name" -> sName = readStringSafe(r, "")
+                                "value" -> sVal = readStringSafe(r, "true")
+                                "isIncluded" -> sInc = readBoolSafe(r, true)
+                                "originalCode" -> sOrigCode = readStringSafe(r, "")
+                                "originalName" -> sOrigName = readStringSafe(r, "")
+                                "originalValue" -> sOrigVal = readStringSafe(r, "true")
+                                "originalIsIncluded" -> sOrigInc = readBoolSafe(r, true)
+                                "isUnknown" -> sUnk = readBoolSafe(r, false)
+                                "isModified" -> sMod = readBoolSafe(r, false)
+                                "note" -> sNote = readStringSafe(r, "")
+                                else -> r.skipValue()
+                            }
+                        }
+                        r.endObject()
+                        subs.add(
+                            MakerSubFlag(
+                                id = sId.ifEmpty { "ms_${seq}_${sNum}" },
+                                number = sNum,
+                                code = sCode,
+                                name = sName,
+                                value = sVal,
+                                valueType = BackupFileMakerEngine.inferValueType(sVal),
+                                isIncluded = sInc,
+                                originalCode = sOrigCode ?: sCode,
+                                originalName = sOrigName ?: sName,
+                                originalValue = sOrigVal ?: sVal,
+                                originalIsIncluded = sOrigInc,
+                                isUnknown = sUnk,
+                                isModified = sMod,
+                                note = sNote
+                            )
+                        )
+                    }
+                    r.endArray()
+                }
+                else -> r.skipValue()
+            }
+        }
+        r.endObject()
+        return MakerUniversalFlag(
+            id = id.ifEmpty { "mf_${seq}" },
+            sequenceNumber = seq,
+            code = code,
+            name = name,
+            category = category,
+            isEnabled = isEnabled,
+            subFlags = subs,
+            rawBackupKey = rawKey,
+            originalCode = origCode ?: code,
+            originalName = origName ?: name,
+            originalIsEnabled = origEnabled,
+            originalSubFlags = null,
+            isUnknown = isUnknown,
+            isModified = isModified,
+            isCustomAdded = isCustomAdded,
+            isFavorite = isFavorite,
+            wasInTemplate = wasInTemplate,
+            note = note
         )
     }
 }

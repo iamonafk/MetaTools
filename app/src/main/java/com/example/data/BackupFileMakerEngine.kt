@@ -81,29 +81,42 @@ object BackupFileMakerEngine {
 
     fun buildFromMapping(
         mappingFlags: List<UniversalFlag>,
-        enableAllInitially: Boolean = false
+        enableAllInitially: Boolean = false,
+        checkCancelled: (() -> Unit)? = null,
+        onProgress: ((processed: Int, total: Int) -> Unit)? = null
     ): List<MakerUniversalFlag> {
-        val out = ArrayList<MakerUniversalFlag>(mappingFlags.size)
-        for (i in mappingFlags.indices) {
+        val total = mappingFlags.size
+        val out = ArrayList<MakerUniversalFlag>(total)
+        for (i in 0 until total) {
+            if ((i and 511) == 0) {
+                checkCancelled?.invoke()
+                if (total > 0) onProgress?.invoke(i, total)
+            }
             val u = mappingFlags[i]
-            val subs = ArrayList<MakerSubFlag>(u.subFlags.size)
-            for (j in u.subFlags.indices) {
-                val s = u.subFlags[j]
-                val sf = MakerSubFlag(
-                    number = j + 1,
-                    code = s.code,
-                    name = s.name,
-                    value = "true",
-                    valueType = MakerValueType.BOOLEAN,
-                    isIncluded = true,
-                    originalCode = s.code,
-                    originalName = s.name,
-                    originalValue = "true",
-                    originalIsIncluded = true,
-                    isUnknown = s.name.isBlank() || s.name.startsWith("Unknown"),
-                    isModified = false
-                )
-                subs.add(sf)
+            val subs = if (u.subFlags.isEmpty()) {
+                emptyList()
+            } else {
+                ArrayList<MakerSubFlag>(u.subFlags.size).apply {
+                    for (j in u.subFlags.indices) {
+                        val s = u.subFlags[j]
+                        add(
+                            MakerSubFlag(
+                                number = j + 1,
+                                code = s.code,
+                                name = s.name,
+                                value = "true",
+                                valueType = MakerValueType.BOOLEAN,
+                                isIncluded = true,
+                                originalCode = s.code,
+                                originalName = s.name,
+                                originalValue = "true",
+                                originalIsIncluded = true,
+                                isUnknown = s.name.isBlank() || s.name.startsWith("Unknown"),
+                                isModified = false
+                            )
+                        )
+                    }
+                }
             }
             out.add(
                 MakerUniversalFlag(
@@ -117,13 +130,14 @@ object BackupFileMakerEngine {
                     originalCode = u.code,
                     originalName = u.name,
                     originalIsEnabled = enableAllInitially,
-                    originalSubFlags = subs,
+                    originalSubFlags = null,
                     isUnknown = u.name.isBlank() || u.name.startsWith("Unknown"),
                     isModified = false,
                     wasInTemplate = false
                 )
             )
         }
+        onProgress?.invoke(total, total)
         return out
     }
 
@@ -131,7 +145,9 @@ object BackupFileMakerEngine {
         inputStream: InputStream,
         fileName: String,
         mappingIndex: MappingIndex? = null,
-        knownByteSize: Long = -1L
+        knownByteSize: Long = -1L,
+        checkCancelled: (() -> Unit)? = null,
+        onBytesProgress: ((bytesRead: Long, totalBytes: Long) -> Unit)? = null
     ): Result<ParsedMakerBackupResult> {
         return try {
             val countingSource = CountingOkioSource(inputStream.source())
@@ -143,16 +159,22 @@ object BackupFileMakerEngine {
             val result = when (firstToken) {
                 JsonReader.Token.BEGIN_ARRAY -> {
                     val parsedMapping = ArrayList<UniversalFlag>(1024)
+                    var count = 0
                     reader.beginArray()
                     while (reader.hasNext()) {
+                        if ((count and 255) == 0) {
+                            checkCancelled?.invoke()
+                            onBytesProgress?.invoke(countingSource.bytesReadCount, knownByteSize)
+                        }
                         if (reader.peek() == JsonReader.Token.STRING) {
                             MetaConfigParser.parseEntry(reader.nextString())?.let { parsedMapping.add(it) }
                         } else {
                             reader.skipValue()
                         }
+                        count++
                     }
                     reader.endArray()
-                    val makerFlags = buildFromMapping(parsedMapping, enableAllInitially = false)
+                    val makerFlags = buildFromMapping(parsedMapping, enableAllInitially = false, checkCancelled = checkCancelled)
                     ParsedMakerBackupResult(
                         detectedFormat = BackupMakerExportFormat.STANDARD_JSON,
                         flags = makerFlags,
@@ -161,7 +183,7 @@ object BackupFileMakerEngine {
                     )
                 }
                 JsonReader.Token.BEGIN_OBJECT -> {
-                    parseRootObjectStream(reader, fileName, mappingIndex, knownByteSize, countingSource)
+                    parseRootObjectStream(reader, fileName, mappingIndex, knownByteSize, countingSource, checkCancelled, onBytesProgress)
                 }
                 else -> return Result.failure(IllegalArgumentException("Unsupported JSON root token: $firstToken"))
             }
@@ -176,7 +198,9 @@ object BackupFileMakerEngine {
         fileName: String,
         mappingIndex: MappingIndex?,
         knownByteSize: Long,
-        countingSource: CountingOkioSource
+        countingSource: CountingOkioSource,
+        checkCancelled: (() -> Unit)? = null,
+        onBytesProgress: ((bytesRead: Long, totalBytes: Long) -> Unit)? = null
     ): ParsedMakerBackupResult {
         var isIbackup = false
         var projectField: String? = null
@@ -209,13 +233,17 @@ object BackupFileMakerEngine {
         fun readOverrideMapIntoFlags(mapReader: JsonReader) {
             mapReader.beginObject()
             while (mapReader.hasNext()) {
+                if ((flags.size and 255) == 0) {
+                    checkCancelled?.invoke()
+                    onBytesProgress?.invoke(countingSource.bytesReadCount, knownByteSize)
+                }
                 val rawKey = mapReader.nextName()
                 if (rawKey == "_qe_overrides_") {
                     val rawVal = StreamingJsonIo.readCurrentValueAsRawJson(mapReader)
                     qeRaw = rawVal
                     qeCount = countArrayItemsQuick(rawVal)
                 } else if (mapReader.peek() == JsonReader.Token.BEGIN_ARRAY) {
-                    val items = ArrayList<String>()
+                    val items = ArrayList<String>(4)
                     mapReader.beginArray()
                     while (mapReader.hasNext()) {
                         when (mapReader.peek()) {
@@ -328,8 +356,12 @@ object BackupFileMakerEngine {
                     qeCount = countArrayItemsQuick(rawVal)
                 }
                 else -> {
+                    if ((flags.size and 255) == 0) {
+                        checkCancelled?.invoke()
+                        onBytesProgress?.invoke(countingSource.bytesReadCount, knownByteSize)
+                    }
                     if (reader.peek() == JsonReader.Token.BEGIN_ARRAY) {
-                        val items = ArrayList<String>()
+                        val items = ArrayList<String>(4)
                         reader.beginArray()
                         while (reader.hasNext()) {
                             when (reader.peek()) {
@@ -497,7 +529,7 @@ object BackupFileMakerEngine {
             originalCode = code,
             originalName = name,
             originalIsEnabled = true,
-            originalSubFlags = subs,
+            originalSubFlags = null,
             isUnknown = isUnknown,
             isModified = false,
             wasInTemplate = true
@@ -797,7 +829,9 @@ object BackupFileMakerEngine {
         hushGramMeta: MakerHushGramMetadata,
         qeOverridesRawJson: String,
         preservedExtraEntries: Map<String, String> = emptyMap(),
-        pretty: Boolean = true
+        pretty: Boolean = true,
+        checkCancelled: (() -> Unit)? = null,
+        onProgress: ((written: Int, total: Int) -> Unit)? = null
     ) {
         val writer = StreamingJsonIo.createJsonWriter(sink, pretty)
         when (format) {
@@ -806,7 +840,9 @@ object BackupFileMakerEngine {
                     writer = writer,
                     flags = flagsToExport,
                     qeOverridesRawJson = qeOverridesRawJson,
-                    preservedExtraEntries = preservedExtraEntries
+                    preservedExtraEntries = preservedExtraEntries,
+                    checkCancelled = checkCancelled,
+                    onProgress = onProgress
                 )
             }
             BackupMakerExportFormat.IBACKUP -> {
@@ -838,7 +874,9 @@ object BackupFileMakerEngine {
                     writer = writer,
                     flags = flagsToExport,
                     qeOverridesRawJson = qeOverridesRawJson,
-                    preservedExtraEntries = preservedExtraEntries
+                    preservedExtraEntries = preservedExtraEntries,
+                    checkCancelled = checkCancelled,
+                    onProgress = onProgress
                 )
                 writer.endObject()
             }
@@ -866,7 +904,9 @@ object BackupFileMakerEngine {
                     writer = writer,
                     flags = flagsToExport,
                     qeOverridesRawJson = qeOverridesRawJson,
-                    preservedExtraEntries = preservedExtraEntries
+                    preservedExtraEntries = preservedExtraEntries,
+                    checkCancelled = checkCancelled,
+                    onProgress = onProgress
                 )
                 writer.endObject()
             }
@@ -894,7 +934,9 @@ object BackupFileMakerEngine {
                     writer = writer,
                     flags = flagsToExport,
                     qeOverridesRawJson = qeOverridesRawJson,
-                    preservedExtraEntries = preservedExtraEntries
+                    preservedExtraEntries = preservedExtraEntries,
+                    checkCancelled = checkCancelled,
+                    onProgress = onProgress
                 )
                 writer.endObject()
             }
@@ -906,21 +948,31 @@ object BackupFileMakerEngine {
         writer: JsonWriter,
         flags: List<MakerUniversalFlag>,
         qeOverridesRawJson: String,
-        preservedExtraEntries: Map<String, String>
+        preservedExtraEntries: Map<String, String>,
+        checkCancelled: (() -> Unit)? = null,
+        onProgress: ((written: Int, total: Int) -> Unit)? = null
     ) {
+        val total = flags.size
         writer.beginObject()
-        for (i in flags.indices) {
+        for (i in 0 until total) {
+            if ((i and 255) == 0) {
+                checkCancelled?.invoke()
+                if (total > 0) onProgress?.invoke(i, total)
+            }
             val flag = flags[i]
             val key = exportKeyForFlag(flag)
             writer.name(key)
             writer.beginArray()
-            for (s in flag.subFlags) {
+            val subs = flag.subFlags
+            for (j in subs.indices) {
+                val s = subs[j]
                 if (s.isIncluded) {
                     writer.value(s.toBackupArrayEntry())
                 }
             }
             writer.endArray()
         }
+        onProgress?.invoke(total, total)
         for ((k, rawVal) in preservedExtraEntries) {
             if (k != "_qe_overrides_") {
                 writer.name(k)
@@ -993,7 +1045,98 @@ object BackupFileMakerEngine {
         }
     }
 
-    // --- Stats, Search, Filter, Sort, Bulk Edit, Reports ---
+    // --- Indexed Search, Incremental Stats, Filter, Sort, Bulk Edit, Reports ---
+
+    class MakerSearchIndex(
+        val flagsCount: Int,
+        val idToIndex: HashMap<String, Int>,
+        val categoryBucketsLower: Map<String, IntArray>,
+        val categoryFlagsMap: Map<String, List<MakerUniversalFlag>>,
+        val uNameLower: Array<String>,
+        val uCodeLower: Array<String>,
+        val uCatLower: Array<String>,
+        val subNamesJoinedLower: Array<String>,
+        val subCodesJoinedLower: Array<String>,
+        val subValuesJoinedLower: Array<String>,
+        val dupCodes: Set<String>
+    )
+
+    fun buildSearchIndex(
+        flags: List<MakerUniversalFlag>,
+        checkCancelled: (() -> Unit)? = null
+    ): MakerSearchIndex {
+        val count = flags.size
+        val idMap = HashMap<String, Int>(count * 4 / 3 + 16)
+        val catIndicesTemp = LinkedHashMap<String, ArrayList<Int>>(80)
+        val catFlagsTemp = LinkedHashMap<String, ArrayList<MakerUniversalFlag>>(80)
+        val uNames = Array(count) { "" }
+        val uCodes = Array(count) { "" }
+        val uCats = Array(count) { "" }
+        val sNames = Array(count) { "" }
+        val sCodes = Array(count) { "" }
+        val sVals = Array(count) { "" }
+        val seenCodes = HashSet<String>(count + 16)
+        val dupCodes = HashSet<String>()
+
+        for (i in 0 until count) {
+            if ((i and 1023) == 0) checkCancelled?.invoke()
+            val f = flags[i]
+            idMap[f.id] = i
+            val catLower = f.category.lowercase(Locale.ROOT)
+            catIndicesTemp.getOrPut(catLower) { ArrayList() }.add(i)
+            catFlagsTemp.getOrPut(f.category) { ArrayList() }.add(f)
+
+            uNames[i] = f.name.lowercase(Locale.ROOT)
+            val trimmedCode = f.code.trim()
+            uCodes[i] = trimmedCode.lowercase(Locale.ROOT)
+            uCats[i] = catLower
+            if (trimmedCode.isNotEmpty() && !seenCodes.add(trimmedCode)) {
+                dupCodes.add(trimmedCode)
+            }
+
+            val subs = f.subFlags
+            if (subs.isNotEmpty()) {
+                val nSb = StringBuilder(subs.size * 24)
+                val cSb = StringBuilder(subs.size * 6)
+                val vSb = StringBuilder(subs.size * 8)
+                for (j in subs.indices) {
+                    val s = subs[j]
+                    if (j > 0) {
+                        nSb.append('\u0000')
+                        cSb.append('\u0000')
+                        vSb.append('\u0000')
+                    }
+                    nSb.append(s.name.lowercase(Locale.ROOT))
+                    cSb.append(s.code.lowercase(Locale.ROOT))
+                    vSb.append(s.value.lowercase(Locale.ROOT))
+                }
+                sNames[i] = nSb.toString()
+                sCodes[i] = cSb.toString()
+                sVals[i] = vSb.toString()
+            }
+        }
+
+        val catBuckets = HashMap<String, IntArray>(catIndicesTemp.size * 4 / 3 + 4)
+        for ((k, list) in catIndicesTemp) {
+            val arr = IntArray(list.size)
+            for (idx in list.indices) arr[idx] = list[idx]
+            catBuckets[k] = arr
+        }
+
+        return MakerSearchIndex(
+            flagsCount = count,
+            idToIndex = idMap,
+            categoryBucketsLower = catBuckets,
+            categoryFlagsMap = catFlagsTemp,
+            uNameLower = uNames,
+            uCodeLower = uCodes,
+            uCatLower = uCats,
+            subNamesJoinedLower = sNames,
+            subCodesJoinedLower = sCodes,
+            subValuesJoinedLower = sVals,
+            dupCodes = dupCodes
+        )
+    }
 
     fun computeDuplicateSignatures(flags: List<MakerUniversalFlag>): Set<String> {
         val seenCodes = HashSet<String>(flags.size + 16)
@@ -1049,10 +1192,33 @@ object BackupFileMakerEngine {
         flags: List<MakerUniversalFlag>,
         selectedFlagIds: Set<String>
     ): List<MakerCategoryStat> {
-        val map = HashMap<String, MutableList<MakerUniversalFlag>>(72)
-        for (f in flags) {
-            map.getOrPut(f.category) { ArrayList() }.add(f)
+        // 5-slot primitive IntArray: [universalCount, subFlagCount, enabledCount, modifiedCount, selectedCount]
+        val counters = LinkedHashMap<String, IntArray>(80)
+        var totalSubs = 0
+        var totalEnabled = 0
+        var totalModified = 0
+
+        for (i in flags.indices) {
+            val f = flags[i]
+            val arr = counters.getOrPut(f.category) { IntArray(5) }
+            val subCount = f.subFlags.size
+            val isMod = f.isModified || f.subFlags.any { it.isModified }
+            arr[0]++
+            arr[1] += subCount
+            totalSubs += subCount
+            if (f.isEnabled) {
+                arr[2]++
+                totalEnabled++
+            }
+            if (isMod) {
+                arr[3]++
+                totalModified++
+            }
+            if (selectedFlagIds.contains(f.id)) {
+                arr[4]++
+            }
         }
+
         val out = ArrayList<MakerCategoryStat>(MetaConfigParser.CATEGORY_NAMES.size + 4)
         for (catName in MetaConfigParser.CATEGORY_NAMES) {
             if (catName == "See All Flags") {
@@ -1060,45 +1226,119 @@ object BackupFileMakerEngine {
                     MakerCategoryStat(
                         categoryName = catName,
                         universalCount = flags.size,
-                        subFlagCount = flags.sumOf { it.subFlags.size },
-                        enabledCount = flags.count { it.isEnabled },
-                        disabledCount = flags.count { !it.isEnabled },
-                        modifiedCount = flags.count { it.isModified || it.subFlags.any { s -> s.isModified } },
+                        subFlagCount = totalSubs,
+                        enabledCount = totalEnabled,
+                        disabledCount = flags.size - totalEnabled,
+                        modifiedCount = totalModified,
                         selectedCount = selectedFlagIds.size
                     )
                 )
             } else {
-                val bucket = map[catName].orEmpty()
+                val arr = counters[catName]
+                val uCnt = arr?.get(0) ?: 0
+                val eCnt = arr?.get(2) ?: 0
                 out.add(
                     MakerCategoryStat(
                         categoryName = catName,
-                        universalCount = bucket.size,
-                        subFlagCount = bucket.sumOf { it.subFlags.size },
-                        enabledCount = bucket.count { it.isEnabled },
-                        disabledCount = bucket.count { !it.isEnabled },
-                        modifiedCount = bucket.count { it.isModified || it.subFlags.any { s -> s.isModified } },
-                        selectedCount = bucket.count { selectedFlagIds.contains(it.id) }
+                        universalCount = uCnt,
+                        subFlagCount = arr?.get(1) ?: 0,
+                        enabledCount = eCnt,
+                        disabledCount = uCnt - eCnt,
+                        modifiedCount = arr?.get(3) ?: 0,
+                        selectedCount = arr?.get(4) ?: 0
                     )
                 )
             }
         }
-        // Any unexpected extra category falls safely after predefined 66 list
-        for ((extraCat, bucket) in map) {
+        for ((extraCat, arr) in counters) {
             if (!MetaConfigParser.CATEGORY_NAMES.contains(extraCat)) {
+                val uCnt = arr[0]
+                val eCnt = arr[2]
                 out.add(
                     MakerCategoryStat(
                         categoryName = extraCat,
-                        universalCount = bucket.size,
-                        subFlagCount = bucket.sumOf { it.subFlags.size },
-                        enabledCount = bucket.count { it.isEnabled },
-                        disabledCount = bucket.count { !it.isEnabled },
-                        modifiedCount = bucket.count { it.isModified || it.subFlags.any { s -> s.isModified } },
-                        selectedCount = bucket.count { selectedFlagIds.contains(it.id) }
+                        universalCount = uCnt,
+                        subFlagCount = arr[1],
+                        enabledCount = eCnt,
+                        disabledCount = uCnt - eCnt,
+                        modifiedCount = arr[3],
+                        selectedCount = arr[4]
                     )
                 )
             }
         }
         return out
+    }
+
+    /**
+     * O(1) incremental stats update when a single flag changes without full-list rescan.
+     */
+    fun updateStatsAfterSingleFlagChange(
+        currentStats: MakerDashboardStats,
+        currentCatStats: List<MakerCategoryStat>,
+        before: MakerUniversalFlag,
+        after: MakerUniversalFlag
+    ): Pair<MakerDashboardStats, List<MakerCategoryStat>> {
+        val enDelta = (if (after.isEnabled) 1 else 0) - (if (before.isEnabled) 1 else 0)
+        val beforeMod = before.isModified || before.subFlags.any { it.isModified }
+        val afterMod = after.isModified || after.subFlags.any { it.isModified }
+        val modDelta = (if (afterMod) 1 else 0) - (if (beforeMod) 1 else 0)
+        val subDelta = after.subFlags.size - before.subFlags.size
+        val unkDelta = (if (after.isUnknown) 1 else 0) - (if (before.isUnknown) 1 else 0)
+
+        if (enDelta == 0 && modDelta == 0 && subDelta == 0 && unkDelta == 0 && before.category == after.category) {
+            return currentStats to currentCatStats
+        }
+
+        val nextStats = currentStats.copy(
+            totalSubFlags = (currentStats.totalSubFlags + subDelta).coerceAtLeast(0),
+            enabledFlags = (currentStats.enabledFlags + enDelta).coerceAtLeast(0),
+            disabledFlags = (currentStats.disabledFlags - enDelta).coerceAtLeast(0),
+            modifiedFlags = (currentStats.modifiedFlags + modDelta).coerceAtLeast(0),
+            unknownFlags = (currentStats.unknownFlags + unkDelta).coerceAtLeast(0)
+        )
+
+        val sameCat = before.category == after.category
+        val nextCats = currentCatStats.map { cs ->
+            when {
+                cs.categoryName == "See All Flags" -> cs.copy(
+                    subFlagCount = (cs.subFlagCount + subDelta).coerceAtLeast(0),
+                    enabledCount = (cs.enabledCount + enDelta).coerceAtLeast(0),
+                    disabledCount = (cs.disabledCount - enDelta).coerceAtLeast(0),
+                    modifiedCount = (cs.modifiedCount + modDelta).coerceAtLeast(0)
+                )
+                sameCat && cs.categoryName == after.category -> cs.copy(
+                    subFlagCount = (cs.subFlagCount + subDelta).coerceAtLeast(0),
+                    enabledCount = (cs.enabledCount + enDelta).coerceAtLeast(0),
+                    disabledCount = (cs.disabledCount - enDelta).coerceAtLeast(0),
+                    modifiedCount = (cs.modifiedCount + modDelta).coerceAtLeast(0)
+                )
+                !sameCat && cs.categoryName == before.category -> {
+                    val nextU = (cs.universalCount - 1).coerceAtLeast(0)
+                    val nextEn = (cs.enabledCount - if (before.isEnabled) 1 else 0).coerceAtLeast(0)
+                    cs.copy(
+                        universalCount = nextU,
+                        subFlagCount = (cs.subFlagCount - before.subFlags.size).coerceAtLeast(0),
+                        enabledCount = nextEn,
+                        disabledCount = (nextU - nextEn).coerceAtLeast(0),
+                        modifiedCount = (cs.modifiedCount - if (beforeMod) 1 else 0).coerceAtLeast(0)
+                    )
+                }
+                !sameCat && cs.categoryName == after.category -> {
+                    val nextU = cs.universalCount + 1
+                    val nextEn = cs.enabledCount + if (after.isEnabled) 1 else 0
+                    cs.copy(
+                        universalCount = nextU,
+                        subFlagCount = cs.subFlagCount + after.subFlags.size,
+                        enabledCount = nextEn,
+                        disabledCount = (nextU - nextEn).coerceAtLeast(0),
+                        modifiedCount = cs.modifiedCount + if (afterMod) 1 else 0
+                    )
+                }
+                else -> cs
+            }
+        }
+        return nextStats to nextCats
     }
 
     fun searchAndFilter(
@@ -1108,17 +1348,33 @@ object BackupFileMakerEngine {
         filterOption: MakerFilterOption,
         categoryFilter: String,
         sortOrder: MakerSortOrder,
-        selectedFlagIds: Set<String>
+        selectedFlagIds: Set<String>,
+        searchIndex: MakerSearchIndex? = null,
+        checkCancelled: (() -> Unit)? = null
     ): List<MakerUniversalFlag> {
-        val dupCodes = if (filterOption == MakerFilterOption.DUPLICATE) computeDuplicateSignatures(flags) else emptySet()
-        val q = query.trim().lowercase(Locale.ROOT)
-        val filtered = ArrayList<MakerUniversalFlag>(minOf(flags.size, 256))
+        val useIndex = searchIndex != null && searchIndex.flagsCount == flags.size
+        val dupCodes = if (filterOption == MakerFilterOption.DUPLICATE) {
+            searchIndex?.dupCodes ?: computeDuplicateSignatures(flags)
+        } else emptySet()
 
-        for (i in flags.indices) {
-            val f = flags[i]
-            if (categoryFilter != "See All Flags" && !f.category.equals(categoryFilter, ignoreCase = true)) {
+        val q = query.trim().lowercase(Locale.ROOT)
+        val seqQueryNum = if (q.startsWith("#") && q.length > 1) q.substring(1).toIntOrNull() else null
+
+        val candidateIndices: IntArray? = if (useIndex && categoryFilter != "See All Flags") {
+            searchIndex!!.categoryBucketsLower[categoryFilter.lowercase(Locale.ROOT)] ?: IntArray(0)
+        } else null
+
+        val iterCount = candidateIndices?.size ?: flags.size
+        val filtered = ArrayList<MakerUniversalFlag>(minOf(iterCount, 256))
+
+        for (pos in 0 until iterCount) {
+            if ((pos and 511) == 0) checkCancelled?.invoke()
+            val idx = candidateIndices?.get(pos) ?: pos
+            val f = flags[idx]
+            if (candidateIndices == null && categoryFilter != "See All Flags" && !f.category.equals(categoryFilter, ignoreCase = true)) {
                 continue
             }
+
             val filterMatch = when (filterOption) {
                 MakerFilterOption.ALL -> true
                 MakerFilterOption.ENABLED -> f.isEnabled
@@ -1134,30 +1390,52 @@ object BackupFileMakerEngine {
             if (!filterMatch) continue
 
             if (q.isNotEmpty()) {
-                val queryMatch = when (searchTarget) {
-                    MakerSearchTarget.ALL -> {
-                        f.name.lowercase(Locale.ROOT).contains(q) ||
-                            f.code.lowercase(Locale.ROOT).contains(q) ||
-                            f.category.lowercase(Locale.ROOT).contains(q) ||
-                            "#${f.sequenceNumber}" == q ||
-                            f.subFlags.any { s ->
-                                s.name.lowercase(Locale.ROOT).contains(q) ||
-                                    s.code.lowercase(Locale.ROOT).contains(q) ||
-                                    s.value.lowercase(Locale.ROOT).contains(q)
-                            }
+                val queryMatch = if (useIndex) {
+                    val si = searchIndex!!
+                    when (searchTarget) {
+                        MakerSearchTarget.ALL -> {
+                            (seqQueryNum != null && f.sequenceNumber == seqQueryNum) ||
+                                si.uNameLower[idx].contains(q) ||
+                                si.uCodeLower[idx].contains(q) ||
+                                si.uCatLower[idx].contains(q) ||
+                                si.subNamesJoinedLower[idx].contains(q) ||
+                                si.subCodesJoinedLower[idx].contains(q) ||
+                                si.subValuesJoinedLower[idx].contains(q)
+                        }
+                        MakerSearchTarget.UNIVERSAL_CODE -> si.uCodeLower[idx].contains(q)
+                        MakerSearchTarget.SUBFLAG_CODE -> si.subCodesJoinedLower[idx].contains(q)
+                        MakerSearchTarget.UNIVERSAL_NAME -> si.uNameLower[idx].contains(q)
+                        MakerSearchTarget.SUBFLAG_NAME -> si.subNamesJoinedLower[idx].contains(q)
+                        MakerSearchTarget.CATEGORY -> si.uCatLower[idx].contains(q)
+                        MakerSearchTarget.VALUE -> si.subValuesJoinedLower[idx].contains(q)
                     }
-                    MakerSearchTarget.UNIVERSAL_CODE -> f.code.lowercase(Locale.ROOT).contains(q)
-                    MakerSearchTarget.SUBFLAG_CODE -> f.subFlags.any { it.code.lowercase(Locale.ROOT).contains(q) }
-                    MakerSearchTarget.UNIVERSAL_NAME -> f.name.lowercase(Locale.ROOT).contains(q)
-                    MakerSearchTarget.SUBFLAG_NAME -> f.subFlags.any { it.name.lowercase(Locale.ROOT).contains(q) }
-                    MakerSearchTarget.CATEGORY -> f.category.lowercase(Locale.ROOT).contains(q)
-                    MakerSearchTarget.VALUE -> f.subFlags.any { it.value.lowercase(Locale.ROOT).contains(q) }
+                } else {
+                    when (searchTarget) {
+                        MakerSearchTarget.ALL -> {
+                            (seqQueryNum != null && f.sequenceNumber == seqQueryNum) ||
+                                f.name.contains(q, ignoreCase = true) ||
+                                f.code.contains(q, ignoreCase = true) ||
+                                f.category.contains(q, ignoreCase = true) ||
+                                f.subFlags.any { s ->
+                                    s.name.contains(q, ignoreCase = true) ||
+                                        s.code.contains(q, ignoreCase = true) ||
+                                        s.value.contains(q, ignoreCase = true)
+                                }
+                        }
+                        MakerSearchTarget.UNIVERSAL_CODE -> f.code.contains(q, ignoreCase = true)
+                        MakerSearchTarget.SUBFLAG_CODE -> f.subFlags.any { it.code.contains(q, ignoreCase = true) }
+                        MakerSearchTarget.UNIVERSAL_NAME -> f.name.contains(q, ignoreCase = true)
+                        MakerSearchTarget.SUBFLAG_NAME -> f.subFlags.any { it.name.contains(q, ignoreCase = true) }
+                        MakerSearchTarget.CATEGORY -> f.category.contains(q, ignoreCase = true)
+                        MakerSearchTarget.VALUE -> f.subFlags.any { it.value.contains(q, ignoreCase = true) }
+                    }
                 }
                 if (!queryMatch) continue
             }
             filtered.add(f)
         }
 
+        checkCancelled?.invoke()
         return when (sortOrder) {
             MakerSortOrder.FLAG_NUMBER -> filtered
             MakerSortOrder.NAME_ASC -> filtered.sortedBy { it.name.lowercase(Locale.ROOT) }
@@ -1242,7 +1520,8 @@ object BackupFileMakerEngine {
     }
 
     fun restoreOriginalFlag(flag: MakerUniversalFlag): MakerUniversalFlag {
-        val restoredSubs = flag.originalSubFlags.mapIndexed { idx, s ->
+        val baseSubs = flag.originalSubFlags ?: flag.subFlags
+        val restoredSubs = baseSubs.mapIndexed { idx, s ->
             s.copy(
                 number = idx + 1,
                 code = s.originalCode,
@@ -1258,6 +1537,7 @@ object BackupFileMakerEngine {
             name = flag.originalName,
             isEnabled = flag.originalIsEnabled,
             subFlags = restoredSubs,
+            originalSubFlags = null,
             isModified = false,
             lastEditedAt = System.currentTimeMillis()
         )
