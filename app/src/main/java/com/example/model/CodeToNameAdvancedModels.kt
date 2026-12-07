@@ -80,7 +80,9 @@ data class CodeToNameConversionOptions(
     val excludedSubFlagKeys: Set<String> = emptySet(), // "uCode::subCode"
     val useManualCorrections: Boolean = true,
     val preserveUnknownProperties: Boolean = true,
-    val preserveKeyOrder: Boolean = true
+    val preserveKeyOrder: Boolean = true,
+    val direction: ConversionDirection = ConversionDirection.CODE_TO_NAME,
+    val indentOption: JsonIndentOption = JsonIndentOption.TWO_SPACES
 )
 
 data class AdvancedCodeToNameResult(

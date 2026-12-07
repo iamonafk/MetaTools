@@ -172,4 +172,148 @@ class JsonCodeToNameEngineTest {
         val compact = res.convertedJsonCompact
         assertFalse(compact.contains("\n"))
     }
+
+    @Test
+    fun testJsonValidationWithLineAndColumnAndReformatIndent() {
+        val emptyReport = com.example.data.MetaToolsSharedUtils.validateJsonWithLocation("   ")
+        assertFalse(emptyReport.isValid)
+        assertEquals(1, emptyReport.line)
+        assertEquals(1, emptyReport.column)
+
+        val missingColon = "{\n  \"key\" \"value\"\n}"
+        val missingColonReport = com.example.data.MetaToolsSharedUtils.validateJsonWithLocation(missingColon)
+        assertFalse(missingColonReport.isValid)
+        assertEquals(2, missingColonReport.line)
+        assertTrue(missingColonReport.formattedMessage().contains("Line 2"))
+
+        val trailingComma = "{\n  \"a\": [1, 2,],\n  \"b\": true\n}"
+        val trailingReport = com.example.data.MetaToolsSharedUtils.validateJsonWithLocation(trailingComma)
+        assertFalse(trailingReport.isValid)
+        assertEquals(2, trailingReport.line)
+
+        val unterminated = "{\n  \"a\": \"unclosed\n}"
+        val unterminatedReport = com.example.data.MetaToolsSharedUtils.validateJsonWithLocation(unterminated)
+        assertFalse(unterminatedReport.isValid)
+        assertEquals(2, unterminatedReport.line)
+
+        // Format with 4-space indent and Minify
+        val rawMin = """{"69718:":["4: : true"],"_qe_overrides_":[]}"""
+        val pretty4 = JsonCodeToNameEngine.reformatJson(
+            rawMin,
+            pretty = true,
+            indentOption = com.example.model.JsonIndentOption.FOUR_SPACES
+        ).getOrThrow()
+        assertTrue(pretty4.contains("\n    \"69718:\""))
+        assertTrue(pretty4.contains("\n        \"4: : true\""))
+
+        val backMin = JsonCodeToNameEngine.reformatJson(pretty4, pretty = false).getOrThrow()
+        assertFalse(backMin.contains("\n"))
+        assertTrue(JsonCodeToNameEngine.reformatJson(trailingComma, pretty = true).isFailure)
+    }
+
+    @Test
+    fun testBidirectionalNameToCodeConversionAndManualOverrides() {
+        val nameBasedInput = """
+        {
+          "69718:ig_android_camera_waterfall": [
+            "4: is_recording_waterfall_enabled: true",
+            "is_postcapture_waterfall_enabled: false"
+          ],
+          "ig_android_reels_swipe_opt": [
+            "is_enabled: true",
+            "5: cache_depth: 12"
+          ],
+          "unicode_meta": "café ☕",
+          "_qe_overrides_": []
+        }
+        """.trimIndent()
+
+        val result = JsonCodeToNameEngine.convert(
+            inputJson = nameBasedInput,
+            mappingFlags = sampleMapping,
+            direction = com.example.model.ConversionDirection.NAME_TO_CODE,
+            indentOption = com.example.model.JsonIndentOption.FOUR_SPACES
+        ).getOrThrow()
+
+        val out = result.convertedJsonPretty
+        assertTrue(out.contains("    \"69718:\": ["))
+        assertTrue(out.contains("\"4: : true\""))
+        assertTrue(out.contains("\"1: : false\""))
+        assertTrue(out.contains("    \"53982:\": ["))
+        assertTrue(out.contains("\"0: : true\""))
+        assertTrue(out.contains("\"5: : 12\""))
+        assertTrue(out.contains("\"unicode_meta\": \"café ☕\""))
+        assertTrue(out.contains("\"_qe_overrides_\": []"))
+
+        // Also test CodeToNameAdvancedEngine with nested object map & manual reverse override
+        val advInput = """
+        {
+          "custom_manual_uni": [
+            "custom_manual_sub: true"
+          ],
+          "ig_android_camera_waterfall": {
+            "is_recording_waterfall_enabled": true
+          }
+        }
+        """.trimIndent()
+        val overrides = listOf(
+            com.example.model.ManualCodeCorrection(
+                id = "m1",
+                scope = "UNIVERSAL",
+                universalCode = "55555",
+                assignedName = "custom_manual_uni"
+            ),
+            com.example.model.ManualCodeCorrection(
+                id = "m2",
+                scope = "SUBFLAG",
+                universalCode = "55555",
+                subFlagCode = "7",
+                assignedName = "custom_manual_sub"
+            )
+        )
+        val advOut = com.example.data.CodeToNameAdvancedEngine.convertAdvanced(
+            inputJson = advInput,
+            mappingFlags = sampleMapping,
+            manualCorrections = overrides,
+            options = com.example.model.CodeToNameConversionOptions(
+                direction = com.example.model.ConversionDirection.NAME_TO_CODE,
+                indentOption = com.example.model.JsonIndentOption.TWO_SPACES
+            )
+        ).getOrThrow()
+        val advPretty = advOut.baseResult.convertedJsonPretty
+        assertTrue(advPretty.contains("\"55555:\": ["))
+        assertTrue(advPretty.contains("\"7: : true\""))
+        assertTrue(advPretty.contains("\"69718:\": {"))
+        assertTrue(advPretty.contains("\"4\": true"))
+    }
+
+    @Test
+    fun testSafeClipboardHelperGuardsLimitsAndEmptyClips() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+
+        // Clear/empty clip read
+        cm.clearPrimaryClip()
+        assertEquals(com.example.data.ClipboardReadResult.Empty, com.example.data.SafeClipboardHelper.readClipboardText(context))
+
+        // Valid write & read roundtrip
+        val payload = """{"69718:":["4: : true"]}"""
+        val writeRes = com.example.data.SafeClipboardHelper.copyToClipboard(context, "MetaTools Test", payload)
+        assertTrue(writeRes is com.example.data.ClipboardWriteResult.Success)
+        val readRes = com.example.data.SafeClipboardHelper.readClipboardText(context)
+        assertTrue(readRes is com.example.data.ClipboardReadResult.Success)
+        assertEquals(payload, (readRes as com.example.data.ClipboardReadResult.Success).text)
+
+        // Oversized (>700KB) write must gracefully return TooLarge without throwing TransactionTooLargeException
+        val huge = "x".repeat(com.example.data.SafeClipboardHelper.MAX_SAFE_IPC_BYTES + 1024)
+        val hugeWrite = com.example.data.SafeClipboardHelper.copyToClipboard(context, "Huge", huge)
+        assertTrue(hugeWrite is com.example.data.ClipboardWriteResult.TooLarge)
+
+        // MIME helpers
+        assertTrue(com.example.data.SafeClipboardHelper.isSupportedTextMime("application/json"))
+        assertTrue(com.example.data.SafeClipboardHelper.isSupportedTextMime("text/plain"))
+        assertTrue(com.example.data.SafeClipboardHelper.isExplicitBinaryMime("image/png"))
+        assertFalse(com.example.data.SafeClipboardHelper.isExplicitBinaryMime("application/json"))
+    }
 }
+

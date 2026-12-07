@@ -664,6 +664,18 @@ fun FlagTransferManagerScreen(
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text("Bulk Edit", color = InfoBlue, fontSize = 11.sp)
                                     }
+                                    OutlinedButton(
+                                        onClick = { transferViewModel.setSelectedSubFlagsEnabled(TransferFileSide.FILE_A, true) },
+                                        modifier = Modifier.heightIn(min = 42.dp).testTag("btn_bulk_enable_subs_a")
+                                    ) {
+                                        Text("Enable Sel Subs", color = AccentGreen, fontSize = 11.sp)
+                                    }
+                                    OutlinedButton(
+                                        onClick = { transferViewModel.setSelectedSubFlagsEnabled(TransferFileSide.FILE_A, false) },
+                                        modifier = Modifier.heightIn(min = 42.dp).testTag("btn_bulk_disable_subs_a")
+                                    ) {
+                                        Text("Disable Sel Subs", color = UpdatedOrange, fontSize = 11.sp)
+                                    }
                                 }
 
                                 // Category-Wise Selection Controls for File A
@@ -674,7 +686,7 @@ fun FlagTransferManagerScreen(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         OutlinedButton(
-                                            onClick = { transferViewModel.selectCategoryFlags(TransferFileSide.FILE_A, categoryFilter, includeSubFlags = false) },
+                                            onClick = { transferViewModel.selectCategoryFlags(TransferFileSide.FILE_A, categoryFilter, includeSubFlags = true) },
                                             modifier = Modifier.heightIn(min = 42.dp).testTag("btn_cat_select_all_a")
                                         ) {
                                             Text("Select All $categoryFilter Flags ($catCount)", color = AccentGreen, fontSize = 11.sp)
@@ -763,6 +775,12 @@ fun FlagTransferManagerScreen(
                             onDuplicateDraft = { transferViewModel.duplicateFlagAsDraft(TransferFileSide.FILE_A, flag) },
                             onResetFlag = { transferViewModel.resetEditedFlag(TransferFileSide.FILE_A, flag.id) },
                             onToggleSubFlagSelect = { subId -> transferViewModel.toggleSubFlagSelection(flag.id, subId) },
+                            onToggleSubFlagEnabled = { subId, enabledNow ->
+                                transferViewModel.setSubFlagEnabled(TransferFileSide.FILE_A, flag.id, subId, enabledNow)
+                            },
+                            onSetAllSubFlagsEnabledInParent = { enabledNow ->
+                                transferViewModel.setAllSubFlagsEnabledForParent(TransferFileSide.FILE_A, flag.id, enabledNow)
+                            },
                             onCopySingleSubFlag = { sub -> transferViewModel.prepareTransferSingleSubFlagToB(flag, sub) },
                             onCopySelectedSubFlagsInParent = { transferViewModel.prepareTransferSelectedSubFlagsToB(flag, selectedSubFlagIdsByParent[flag.id]) },
                             onCopyAllSubFlagsInParent = { transferViewModel.prepareTransferSelectedSubFlagsToB(flag, null) }
@@ -858,7 +876,7 @@ fun FlagTransferManagerScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     OutlinedButton(
-                                        onClick = { transferViewModel.selectCategoryFlags(TransferFileSide.FILE_B, fileBCategoryFilter, includeSubFlags = false) },
+                                        onClick = { transferViewModel.selectCategoryFlags(TransferFileSide.FILE_B, fileBCategoryFilter, includeSubFlags = true) },
                                         modifier = Modifier.heightIn(min = 42.dp).testTag("btn_cat_select_all_b")
                                     ) {
                                         Text("Select All $fileBCategoryFilter Flags ($catCountB)", color = AccentGreen, fontSize = 11.sp)
@@ -897,6 +915,18 @@ fun FlagTransferManagerScreen(
                                 }
                                 OutlinedButton(onClick = { transferViewModel.prepareTransferFromBToA() }, modifier = Modifier.heightIn(min = 42.dp)) {
                                     Text("Copy Sel to A (${selectedFileBIds.size})", color = InfoBlue, fontSize = 11.sp)
+                                }
+                                OutlinedButton(
+                                    onClick = { transferViewModel.setSelectedSubFlagsEnabled(TransferFileSide.FILE_B, true) },
+                                    modifier = Modifier.heightIn(min = 42.dp).testTag("btn_bulk_enable_subs_b")
+                                ) {
+                                    Text("Enable Sel Subs", color = AccentGreen, fontSize = 11.sp)
+                                }
+                                OutlinedButton(
+                                    onClick = { transferViewModel.setSelectedSubFlagsEnabled(TransferFileSide.FILE_B, false) },
+                                    modifier = Modifier.heightIn(min = 42.dp).testTag("btn_bulk_disable_subs_b")
+                                ) {
+                                    Text("Disable Sel Subs", color = UpdatedOrange, fontSize = 11.sp)
                                 }
                                 OutlinedButton(onClick = { transferViewModel.deleteSelectedFromFileB() }, modifier = Modifier.heightIn(min = 42.dp)) {
                                     Icon(Icons.Default.Delete, contentDescription = null, tint = DangerRed, modifier = Modifier.size(14.dp))
@@ -956,6 +986,12 @@ fun FlagTransferManagerScreen(
                             onDuplicateDraft = { transferViewModel.duplicateFlagAsDraft(TransferFileSide.FILE_B, flag) },
                             onResetFlag = { transferViewModel.resetEditedFlag(TransferFileSide.FILE_B, flag.id) },
                             onToggleSubFlagSelect = { subId -> transferViewModel.toggleFileBSubFlagSelection(flag.id, subId) },
+                            onToggleSubFlagEnabled = { subId, enabledNow ->
+                                transferViewModel.setSubFlagEnabled(TransferFileSide.FILE_B, flag.id, subId, enabledNow)
+                            },
+                            onSetAllSubFlagsEnabledInParent = { enabledNow ->
+                                transferViewModel.setAllSubFlagsEnabledForParent(TransferFileSide.FILE_B, flag.id, enabledNow)
+                            },
                             onCopySingleSubFlag = {},
                             onCopySelectedSubFlagsInParent = {},
                             onCopyAllSubFlagsInParent = {}

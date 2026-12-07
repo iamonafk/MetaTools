@@ -38,13 +38,21 @@ object FlagAnalysisAdvancedEngine {
             state.rawBackupJson.has("_qe_overrides_") ||
             state.rawBackupJson.has("qe_overrides")
         val qeSuffix = if (hasQe) " + QE Overrides" else ""
-        return when (state.fileType) {
-            BackupFileType.IBACKUP -> {
+        return when (state.detectedExportFormat) {
+            com.example.model.FlagAnalysisExportFormat.IBACKUP -> {
                 val ver = state.manifestVersion ?: 2
                 val author = state.info?.author?.takeIf { it.isNotBlank() }?.let { " by $it" } ?: ""
                 "Instagram iBackup (Manifest v$ver$author$qeSuffix)"
             }
-            BackupFileType.JSON -> {
+            com.example.model.FlagAnalysisExportFormat.INSTA_AIR -> {
+                val hostVer = state.sourceInstaAirMeta?.hostVersion?.takeIf { it.isNotBlank() }?.let { " v$it" } ?: ""
+                "InstaAir Overrides JSON$hostVer$qeSuffix"
+            }
+            com.example.model.FlagAnalysisExportFormat.HUSH_GRAM -> {
+                val hostVer = state.sourceHushGramMeta?.hostVersion?.takeIf { it.isNotBlank() }?.let { " v$it" } ?: ""
+                "HushGram Overrides JSON$hostVer$qeSuffix"
+            }
+            com.example.model.FlagAnalysisExportFormat.JSON -> {
                 val (namedCount, codeCount) = if (state.namedKeysCount > 0 || state.codeKeysCount > 0) {
                     state.namedKeysCount to state.codeKeysCount
                 } else {
@@ -292,7 +300,7 @@ object FlagAnalysisAdvancedEngine {
             var touched = false
             val nextSubs = uFlag.subFlags.map { sFlag ->
                 val key = "${uFlag.code}::${sFlag.subCode}"
-                if (selectedSubKeys.contains(key)) {
+                if (selectedSubKeys.contains(key) && sFlag.isBooleanValue) {
                     val target = newEnabled ?: sFlag.originalEnabled
                     if (sFlag.isEnabled != target) {
                         touched = true
@@ -571,7 +579,7 @@ object FlagAnalysisAdvancedEngine {
             var touched = false
             val nextSubs = u.subFlags.map { s ->
                 val targetEntry = desiredByKey["${u.code}::${s.subCode}"]
-                if (targetEntry != null && s.isEnabled != targetEntry.desiredEnabled) {
+                if (targetEntry != null && s.isBooleanValue && s.isEnabled != targetEntry.desiredEnabled) {
                     touched = true
                     history.add(
                         FlagChangeHistoryEntry(

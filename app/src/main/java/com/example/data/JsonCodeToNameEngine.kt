@@ -4,9 +4,11 @@ import com.example.data.perf.PerformanceDiagnosticsManager
 import com.example.data.perf.ProcessingStage
 import com.example.model.CodeToNameResult
 import com.example.model.ConversionAnalysisStats
+import com.example.model.ConversionDirection
 import com.example.model.ConvertedSubFlag
 import com.example.model.ConvertedUniversalFlag
 import com.example.model.JsonFormatStyle
+import com.example.model.JsonIndentOption
 import com.example.model.UniversalFlag
 import com.example.model.UnmappedCodeItem
 import com.squareup.moshi.JsonReader
@@ -32,33 +34,47 @@ object JsonCodeToNameEngine {
 }"""
 
     /**
-     * Converts a code-based JSON string into a name-based JSON output using the provided mapping database.
+     * Converts a code-based JSON string into a name-based JSON output (or vice versa in NAME_TO_CODE mode)
+     * using the provided mapping database.
      */
     fun convert(
         inputJson: String,
         mappingFlags: List<UniversalFlag>,
         mappingIndex: MappingIndex? = null,
-        preferredStyle: JsonFormatStyle? = null
+        preferredStyle: JsonFormatStyle? = null,
+        direction: ConversionDirection = ConversionDirection.CODE_TO_NAME,
+        indentOption: JsonIndentOption = JsonIndentOption.TWO_SPACES
     ): Result<CodeToNameResult> {
         val trimmed = inputJson.trim()
         if (trimmed.isEmpty()) {
             return Result.failure(IllegalArgumentException("Input JSON is empty."))
         }
 
+        val validation = MetaToolsSharedUtils.validateJsonWithLocation(trimmed)
+        if (!validation.isValid) {
+            return Result.failure(IllegalArgumentException(validation.formattedMessage()))
+        }
+
         val startNs = System.nanoTime()
         return try {
             val rawMap = parseOrderedJson(trimmed)
-            val mappingMap: Map<String, UniversalFlag> = if (mappingIndex != null && mappingIndex.flags === mappingFlags) {
-                mappingIndex.universalByCode
-            } else {
-                HashMap<String, UniversalFlag>(mappingFlags.size.coerceAtLeast(16)).apply {
+            val fastIndex = if (mappingIndex != null && mappingIndex.flags === mappingFlags) mappingIndex else null
+            val mappingMap: Map<String, UniversalFlag> = fastIndex?.universalByCode
+                ?: HashMap<String, UniversalFlag>(mappingFlags.size.coerceAtLeast(16)).apply {
                     for (f in mappingFlags) {
                         val c = f.code.trim()
                         if (c.isNotEmpty() && !containsKey(c)) put(c, f)
                     }
                 }
-            }
-            val fastIndex = if (mappingIndex != null && mappingIndex.flags === mappingFlags) mappingIndex else null
+            val universalByNameLower: Map<String, UniversalFlag> = fastIndex?.universalByNameLower
+                ?: if (direction == ConversionDirection.NAME_TO_CODE) {
+                    HashMap<String, UniversalFlag>(mappingFlags.size.coerceAtLeast(16)).apply {
+                        for (f in mappingFlags) {
+                            val n = f.name.trim().lowercase(Locale.ROOT)
+                            if (n.isNotEmpty() && !containsKey(n)) put(n, f)
+                        }
+                    }
+                } else emptyMap()
 
             val convertedFlags = ArrayList<ConvertedUniversalFlag>(rawMap.size)
             val unmappedItems = ArrayList<UnmappedCodeItem>()
@@ -78,42 +94,99 @@ object JsonCodeToNameEngine {
 
             for ((key, value) in rawMap) {
                 val cleanKey = key.trim()
-                val potentialCode = cleanKey.trimEnd(':').trim()
+                val isQe = cleanKey == "_qe_overrides_" || cleanKey == "qe_overrides"
+                val colonIdx = cleanKey.indexOf(':')
+                val prefixToken = if (colonIdx >= 0) cleanKey.substring(0, colonIdx).trim() else cleanKey
+                val suffixName = if (colonIdx >= 0) cleanKey.substring(colonIdx + 1).trim() else ""
 
-                val isUniversalCode = potentialCode.isNotEmpty() && potentialCode.all { it.isDigit() } &&
-                    cleanKey != "_qe_overrides_" && cleanKey != "qe_overrides"
+                val isNumericPrefix = prefixToken.isNotEmpty() && prefixToken.all { it.isDigit() } && !isQe
+                val matchedByPureName = if (!isQe && !isNumericPrefix && direction == ConversionDirection.NAME_TO_CODE && (value is List<*> || value is Map<*, *>)) {
+                    universalByNameLower[cleanKey.lowercase(Locale.ROOT)]
+                } else null
 
-                if (isUniversalCode && value is List<*>) {
+                val isUniversalEntry = (isNumericPrefix || matchedByPureName != null) && !isQe && value is List<*>
+
+                if (isUniversalEntry) {
+                    val listVal = value as List<*>
+                    val potentialCode = if (isNumericPrefix) prefixToken else matchedByPureName!!.code.trim()
                     totalUniversalCount++
                     val isDupUniversal = !seenUniversalCodes.add(potentialCode)
                     if (isDupUniversal) duplicateUniversalCount++
 
-                    val mappedUniversal = mappingMap[potentialCode]
+                    val mappedUniversal = if (isNumericPrefix) {
+                        mappingMap[potentialCode] ?: suffixName.takeIf { it.isNotEmpty() }?.let { universalByNameLower[it.lowercase(Locale.ROOT)] }
+                    } else {
+                        matchedByPureName
+                    }
                     val isUniversalMapped = mappedUniversal != null
                     if (isUniversalMapped) mappedUniversalCount++ else unmappedUniversalCount++
 
-                    val outputKey = if (isUniversalMapped) "$potentialCode:${mappedUniversal!!.name}" else cleanKey
+                    val outputKey = when (direction) {
+                        ConversionDirection.CODE_TO_NAME -> {
+                            if (isUniversalMapped) "$potentialCode:${mappedUniversal!!.name}" else cleanKey
+                        }
+                        ConversionDirection.NAME_TO_CODE -> {
+                            if (isUniversalMapped) "$potentialCode:" else cleanKey
+                        }
+                    }
 
-                    val subFlagEntries = ArrayList<ConvertedSubFlag>(value.size)
-                    val outputSubFlagStrings = ArrayList<String>(value.size)
-                    val seenSubCodesInFlag = HashSet<String>(value.size.coerceAtLeast(4))
-                    val localSubMap = if (fastIndex == null && mappedUniversal != null && mappedUniversal.subFlags.isNotEmpty()) {
+                    val subFlagEntries = ArrayList<ConvertedSubFlag>(listVal.size)
+                    val outputSubFlagStrings = ArrayList<String>(listVal.size)
+                    val seenSubCodesInFlag = HashSet<String>(listVal.size.coerceAtLeast(4))
+                    val localSubByCode = if (fastIndex == null && mappedUniversal != null && mappedUniversal.subFlags.isNotEmpty()) {
                         mappedUniversal.subFlags.associateBy { it.code.trim() }
                     } else null
+                    val localSubByNameLower = if (fastIndex == null && direction == ConversionDirection.NAME_TO_CODE && mappedUniversal != null && mappedUniversal.subFlags.isNotEmpty()) {
+                        mappedUniversal.subFlags.associateBy { it.name.trim().lowercase(Locale.ROOT) }
+                    } else null
 
-                    for (rawItem in value) {
+                    for (rawItem in listVal) {
                         if (rawItem == null) continue
                         val rawStr = rawItem.toString().trim()
                         totalSubFlagCount++
 
-                        val (subCode, subValue) = parseSubFlagCodeAndValue(rawStr)
-                        if (!seenSubCodesInFlag.add(subCode)) duplicateSubFlagCount++
+                        val parts = parseSubFlagParts(rawStr)
+                        val rawFirst = parts.firstToken
+                        val isFirstNumeric = rawFirst.isNotEmpty() && rawFirst.all { it.isDigit() }
 
-                        val mappedSub = if (fastIndex != null) {
-                            fastIndex.subByParentAndCode[MappingIndex.composeKey(potentialCode, subCode)]
+                        val mappedSub = if (direction == ConversionDirection.CODE_TO_NAME) {
+                            if (fastIndex != null) {
+                                fastIndex.subByParentAndCode[MappingIndex.composeKey(potentialCode, rawFirst)]
+                            } else {
+                                localSubByCode?.get(rawFirst)
+                            }
                         } else {
-                            localSubMap?.get(subCode)
+                            if (isFirstNumeric) {
+                                val byCode = if (fastIndex != null) {
+                                    fastIndex.subByParentAndCode[MappingIndex.composeKey(potentialCode, rawFirst)]
+                                } else {
+                                    localSubByCode?.get(rawFirst)
+                                }
+                                byCode ?: parts.secondToken.takeIf { it.isNotEmpty() }?.lowercase(Locale.ROOT)?.let { sName ->
+                                    if (fastIndex != null) {
+                                        fastIndex.subByParentAndNameLower[MappingIndex.composeKey(potentialCode, sName)]
+                                    } else {
+                                        localSubByNameLower?.get(sName)
+                                    }
+                                }
+                            } else {
+                                val sNameLower = rawFirst.lowercase(Locale.ROOT)
+                                if (fastIndex != null) {
+                                    fastIndex.subByParentAndNameLower[MappingIndex.composeKey(potentialCode, sNameLower)]
+                                } else {
+                                    localSubByNameLower?.get(sNameLower)
+                                }
+                            }
                         }
+
+                        val resolvedSubCode = when {
+                            isFirstNumeric -> rawFirst
+                            mappedSub != null -> mappedSub.code.trim()
+                            else -> rawFirst
+                        }
+                        if (!seenSubCodesInFlag.add(resolvedSubCode)) duplicateSubFlagCount++
+
+                        val subValue = parts.value
                         val isSubMapped = mappedSub != null
                         if (isSubMapped) {
                             mappedSubFlagCount++
@@ -123,22 +196,29 @@ object JsonCodeToNameEngine {
                                 UnmappedCodeItem(
                                     universalCode = potentialCode,
                                     universalName = mappedUniversal?.name,
-                                    subFlagCode = subCode,
+                                    subFlagCode = resolvedSubCode,
                                     rawEntry = rawStr,
                                     isUniversalUnmapped = !isUniversalMapped
                                 )
                             )
                         }
 
-                        val formattedSubString = if (isSubMapped) {
-                            formatSubFlagOutput(subCode, mappedSub!!.name, subValue)
-                        } else {
-                            rawStr
+                        val formattedSubString = when (direction) {
+                            ConversionDirection.CODE_TO_NAME -> {
+                                if (isSubMapped) formatSubFlagOutput(resolvedSubCode, mappedSub!!.name, subValue) else rawStr
+                            }
+                            ConversionDirection.NAME_TO_CODE -> {
+                                if (isSubMapped && resolvedSubCode.all { it.isDigit() }) {
+                                    formatSubFlagCodeOutput(resolvedSubCode, subValue)
+                                } else {
+                                    rawStr
+                                }
+                            }
                         }
 
                         subFlagEntries.add(
                             ConvertedSubFlag(
-                                numericCode = subCode,
+                                numericCode = resolvedSubCode,
                                 resolvedName = mappedSub?.name,
                                 value = subValue,
                                 originalEntryString = rawStr,
@@ -188,10 +268,10 @@ object JsonCodeToNameEngine {
             // On large inputs (>500 flags) with a known preferredStyle, skip eagerly building the unused copy in RAM
             val buildBoth = preferredStyle == null || totalUniversalCount <= 500
             val prettyJson = if (buildBoth || preferredStyle == JsonFormatStyle.PRETTY) {
-                serializeOrderedJson(orderedConvertedMap, JsonFormatStyle.PRETTY)
+                serializeOrderedJson(orderedConvertedMap, JsonFormatStyle.PRETTY, indentOption)
             } else ""
             val compactJson = if (buildBoth || preferredStyle == JsonFormatStyle.COMPACT) {
-                serializeOrderedJson(orderedConvertedMap, JsonFormatStyle.COMPACT)
+                serializeOrderedJson(orderedConvertedMap, JsonFormatStyle.COMPACT, indentOption)
             } else ""
 
             PerformanceDiagnosticsManager.recordTiming(
@@ -210,7 +290,9 @@ object JsonCodeToNameEngine {
                     convertedFlags = convertedFlags,
                     unmappedItems = unmappedItems,
                     preservedRawEntries = preservedRawEntries,
-                    errorMessages = errorMessages
+                    errorMessages = errorMessages,
+                    direction = direction,
+                    indentOption = indentOption
                 )
             )
         } catch (e: Exception) {
@@ -220,20 +302,61 @@ object JsonCodeToNameEngine {
     }
 
     /**
-     * Returns formatted JSON for the requested style, generating it from convertedFlags + preservedRawEntries
-     * if it was skipped on initial conversion to conserve heap on 50K+ flag backups.
+     * Streams JSON input directly through JsonReader -> JsonWriter to Format (Pretty with 2 or 4 spaces)
+     * or Minify (Compact) without altering keys, values, or data types. Validates line/column syntax first.
      */
-    fun getFormattedOutput(result: CodeToNameResult, style: JsonFormatStyle): String {
+    fun reformatJson(
+        inputJson: String,
+        pretty: Boolean,
+        indentOption: JsonIndentOption = JsonIndentOption.TWO_SPACES
+    ): Result<String> {
+        val validation = MetaToolsSharedUtils.validateJsonWithLocation(inputJson)
+        if (!validation.isValid) {
+            return Result.failure(IllegalArgumentException(validation.formattedMessage()))
+        }
+        return try {
+            val buf = Buffer()
+            val reader = JsonReader.of(Buffer().writeUtf8(inputJson.trim()))
+            reader.isLenient = true
+            val writer = StreamingJsonIo.createJsonWriter(
+                sink = buf,
+                pretty = pretty,
+                indentString = indentOption.indentString
+            )
+            StreamingJsonIo.copyJsonValue(reader, writer)
+            writer.flush()
+            Result.success(buf.readUtf8())
+        } catch (e: Exception) {
+            Result.failure(IllegalArgumentException("Unable to format JSON: ${e.message ?: "Malformed JSON"}"))
+        }
+    }
+
+    /**
+     * Returns formatted JSON for the requested style & indent, generating it from convertedFlags + preservedRawEntries
+     * if it was skipped on initial conversion or if indentOption changed.
+     */
+    fun getFormattedOutput(
+        result: CodeToNameResult,
+        style: JsonFormatStyle,
+        indentOption: JsonIndentOption = result.indentOption
+    ): String {
+        val sameIndent = indentOption == result.indentOption
         return when (style) {
-            JsonFormatStyle.PRETTY -> result.convertedJsonPretty.ifEmpty {
-                val buf = Buffer()
-                writeConvertedResultToSink(buf, result, JsonFormatStyle.PRETTY)
-                buf.readUtf8()
+            JsonFormatStyle.PRETTY -> {
+                if (sameIndent && result.convertedJsonPretty.isNotEmpty()) {
+                    result.convertedJsonPretty
+                } else {
+                    val buf = Buffer()
+                    writeConvertedResultToSink(buf, result, JsonFormatStyle.PRETTY, indentOption)
+                    buf.readUtf8()
+                }
             }
-            JsonFormatStyle.COMPACT -> result.convertedJsonCompact.ifEmpty {
-                val buf = Buffer()
-                writeConvertedResultToSink(buf, result, JsonFormatStyle.COMPACT)
-                buf.readUtf8()
+            JsonFormatStyle.COMPACT -> {
+                result.convertedJsonCompact.ifEmpty {
+                    val buf = Buffer()
+                    writeConvertedResultToSink(buf, result, JsonFormatStyle.COMPACT, indentOption)
+                    buf.readUtf8()
+                }
             }
         }
     }
@@ -241,9 +364,14 @@ object JsonCodeToNameEngine {
     fun writeConvertedResultToSink(
         sink: BufferedSink,
         result: CodeToNameResult,
-        style: JsonFormatStyle
+        style: JsonFormatStyle,
+        indentOption: JsonIndentOption = result.indentOption
     ) {
-        val writer = StreamingJsonIo.createJsonWriter(sink, pretty = (style == JsonFormatStyle.PRETTY))
+        val writer = StreamingJsonIo.createJsonWriter(
+            sink = sink,
+            pretty = (style == JsonFormatStyle.PRETTY),
+            indentString = indentOption.indentString
+        )
         writer.beginObject()
         for (flag in result.convertedFlags) {
             writer.name(flag.formattedKey)
@@ -261,19 +389,32 @@ object JsonCodeToNameEngine {
         writer.flush()
     }
 
-    fun parseSubFlagCodeAndValue(rawEntry: String): Pair<String, String> {
+    data class SubFlagEntryParts(
+        val firstToken: String,
+        val secondToken: String,
+        val value: String
+    )
+
+    fun parseSubFlagParts(rawEntry: String): SubFlagEntryParts {
         val trimmed = rawEntry.trim()
         val colonIdx = trimmed.indexOf(':')
-        if (colonIdx < 0) return Pair(trimmed, "")
+        if (colonIdx < 0) return SubFlagEntryParts(trimmed, "", "")
 
-        val subCode = trimmed.substring(0, colonIdx).trim()
+        val first = trimmed.substring(0, colonIdx).trim()
         val secondColon = trimmed.indexOf(':', startIndex = colonIdx + 1)
-        val value = if (secondColon >= 0) {
-            trimmed.substring(secondColon + 1).trim()
+        return if (secondColon >= 0) {
+            val second = trimmed.substring(colonIdx + 1, secondColon).trim()
+            val value = trimmed.substring(secondColon + 1).trim()
+            SubFlagEntryParts(first, second, value)
         } else {
-            trimmed.substring(colonIdx + 1).trim()
+            val value = trimmed.substring(colonIdx + 1).trim()
+            SubFlagEntryParts(first, "", value)
         }
-        return Pair(subCode, value)
+    }
+
+    fun parseSubFlagCodeAndValue(rawEntry: String): Pair<String, String> {
+        val parts = parseSubFlagParts(rawEntry)
+        return Pair(parts.firstToken, parts.value)
     }
 
     fun formatSubFlagOutput(subCode: String, subFlagName: String, value: String): String {
@@ -281,6 +422,14 @@ object JsonCodeToNameEngine {
             "$subCode: $subFlagName: "
         } else {
             "$subCode: $subFlagName: $value"
+        }
+    }
+
+    fun formatSubFlagCodeOutput(subCode: String, value: String): String {
+        return if (value.isEmpty()) {
+            "$subCode: : "
+        } else {
+            "$subCode: : $value"
         }
     }
 
@@ -351,15 +500,28 @@ object JsonCodeToNameEngine {
         }
     }
 
-    fun writeOrderedJsonToSink(sink: BufferedSink, map: Map<String, Any?>, style: JsonFormatStyle) {
-        val writer = StreamingJsonIo.createJsonWriter(sink, pretty = (style == JsonFormatStyle.PRETTY))
+    fun writeOrderedJsonToSink(
+        sink: BufferedSink,
+        map: Map<String, Any?>,
+        style: JsonFormatStyle,
+        indentOption: JsonIndentOption = JsonIndentOption.TWO_SPACES
+    ) {
+        val writer = StreamingJsonIo.createJsonWriter(
+            sink = sink,
+            pretty = (style == JsonFormatStyle.PRETTY),
+            indentString = indentOption.indentString
+        )
         writeMapValue(writer, map)
         writer.flush()
     }
 
-    fun serializeOrderedJson(map: Map<String, Any?>, style: JsonFormatStyle): String {
+    fun serializeOrderedJson(
+        map: Map<String, Any?>,
+        style: JsonFormatStyle,
+        indentOption: JsonIndentOption = JsonIndentOption.TWO_SPACES
+    ): String {
         val buf = Buffer()
-        writeOrderedJsonToSink(buf, map, style)
+        writeOrderedJsonToSink(buf, map, style, indentOption)
         return buf.readUtf8()
     }
 

@@ -198,4 +198,73 @@ class FlagTransferEngineTest {
             .create(FlagTransferViewModel::class.java)
         assertNotNull(vm)
     }
+
+    @Test
+    fun `parent-child checkbox sync and subflag ON-OFF switches preserve non-boolean values`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = FlagTransferViewModel(app)
+        val overridesJson = """
+        {
+          "130058:": [
+            "0: : true",
+            "1: : false",
+            "2: : 10",
+            "3: : control"
+          ],
+          "_qe_overrides_": []
+        }
+        """.trimIndent()
+        val parsedA = FlagTransferParserEngine.parseJsonString(overridesJson, "overrides_a.json", sampleDb()).getOrThrow()
+        val parsedB = FlagTransferParserEngine.parseJsonString("""{"130058:": ["0: : false"]}""", "overrides_b.json", sampleDb()).getOrThrow()
+
+        val setMethod = FlagTransferViewModel::class.java.getDeclaredMethod(
+            "setFlagsForSide",
+            com.example.model.TransferFileSide::class.java,
+            List::class.java
+        ).apply { isAccessible = true }
+        setMethod.invoke(vm, com.example.model.TransferFileSide.FILE_A, parsedA.flags)
+        setMethod.invoke(vm, com.example.model.TransferFileSide.FILE_B, parsedB.flags)
+
+        val parentA = vm.fileAFlags.value.first()
+        val sub0A = parentA.subFlags[0]
+        val sub1A = parentA.subFlags[1]
+        val nonBoolSub = parentA.subFlags[2]
+
+        // Selecting a single child subflag automatically selects the parent in File A
+        vm.toggleSubFlagSelection(parentA.id, sub1A.id)
+        assertTrue(vm.selectedFlagIds.value.contains(parentA.id))
+        assertEquals(setOf(sub1A.id), vm.selectedSubFlagIdsByParent.value[parentA.id])
+
+        // Toggling off the only selected child subflag deselects the parent automatically
+        vm.toggleSubFlagSelection(parentA.id, sub1A.id)
+        assertFalse(vm.selectedFlagIds.value.contains(parentA.id))
+        assertFalse(vm.selectedSubFlagIdsByParent.value.containsKey(parentA.id))
+
+        // Toggling parent selects ALL subflags; toggling again deselects parent & children
+        vm.toggleFlagSelection(parentA.id)
+        assertEquals(4, vm.selectedSubFlagIdsByParent.value[parentA.id]?.size)
+        vm.toggleFlagSelection(parentA.id)
+        assertFalse(vm.selectedFlagIds.value.contains(parentA.id))
+
+        // Same parent-child synchronization in File B independently
+        val parentB = vm.fileBFlags.value.first()
+        val sub0B = parentB.subFlags.first()
+        vm.toggleFileBSubFlagSelection(parentB.id, sub0B.id)
+        assertTrue(vm.selectedFileBIds.value.contains(parentB.id))
+        vm.toggleFileBSelection(parentB.id)
+        assertFalse(vm.selectedFileBIds.value.contains(parentB.id))
+
+        // Subflag ON/OFF switch updates boolean subflags & leaves non-boolean subflag untouched
+        assertFalse(nonBoolSub.isBooleanValue)
+        vm.setSubFlagEnabled(com.example.model.TransferFileSide.FILE_A, parentA.id, sub1A.id, true)
+        vm.setSubFlagEnabled(com.example.model.TransferFileSide.FILE_A, parentA.id, nonBoolSub.id, true)
+        val updatedParentA = vm.fileAFlags.value.first()
+        val updatedSub1A = updatedParentA.subFlags.first { it.id == sub1A.id }
+        val updatedNonBool = updatedParentA.subFlags.first { it.id == nonBoolSub.id }
+        assertTrue(updatedSub1A.isEnabled)
+        assertEquals(": : true", updatedSub1A.rawValueSuffix?.trim())
+        assertEquals(": : 10", updatedNonBool.rawValueSuffix?.trim())
+        assertTrue(updatedParentA.subFlags.first { it.id == sub0A.id }.isBooleanValue)
+    }
 }
+

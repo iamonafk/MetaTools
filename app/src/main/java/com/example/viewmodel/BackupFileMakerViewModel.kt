@@ -22,6 +22,7 @@ import com.example.model.BackupMakerSection
 import com.example.model.BackupMakerWorkspaceSummary
 import com.example.model.MakerCategoryStat
 import com.example.model.MakerDashboardStats
+import com.example.model.MakerDirectSubFlagMatch
 import com.example.model.MakerEntryChangeRecord
 import com.example.model.MakerFilterOption
 import com.example.model.MakerHushGramMetadata
@@ -34,6 +35,7 @@ import com.example.model.MakerSortOrder
 import com.example.model.MakerSubFlag
 import com.example.model.MakerUniversalFlag
 import com.example.model.MakerValidationReport
+import com.example.model.MakerValueType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -152,11 +154,17 @@ class BackupFileMakerViewModel(application: Application) : AndroidViewModel(appl
     private val _filteredFlags = MutableStateFlow<List<MakerUniversalFlag>>(emptyList())
     val filteredFlags: StateFlow<List<MakerUniversalFlag>> = _filteredFlags.asStateFlow()
 
+    private val _directSubFlagMatches = MutableStateFlow<List<MakerDirectSubFlagMatch>>(emptyList())
+    val directSubFlagMatches: StateFlow<List<MakerDirectSubFlagMatch>> = _directSubFlagMatches.asStateFlow()
+
     private val _displayedFlags = MutableStateFlow<List<MakerUniversalFlag>>(emptyList())
     val displayedFlags: StateFlow<List<MakerUniversalFlag>> = _displayedFlags.asStateFlow()
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    private val _searchHistory = MutableStateFlow<List<String>>(emptyList())
+    val searchHistory: StateFlow<List<String>> = _searchHistory.asStateFlow()
 
     private val _searchTarget = MutableStateFlow(MakerSearchTarget.ALL)
     val searchTarget: StateFlow<MakerSearchTarget> = _searchTarget.asStateFlow()
@@ -307,11 +315,13 @@ class BackupFileMakerViewModel(application: Application) : AndroidViewModel(appl
             val loadedPresets = BackupFileMakerStorage.loadPresets(app)
             val loadedHistory = BackupFileMakerStorage.loadExportHistory(app)
             val hasRecovery = BackupFileMakerStorage.hasRecoverySession(app)
+            val loadedSearches = BackupFileMakerStorage.loadSearchHistory(app)
             _workspaces.value = loadedWorkspaces
             _drafts.value = loadedDrafts
             _presets.value = loadedPresets
             _exportHistory.value = loadedHistory
             _hasRecoverySession.value = hasRecovery
+            _searchHistory.value = loadedSearches
         }
 
         // 2. Reuse already-loaded global MappingIndex if present or stream-load cleanly in background
@@ -321,7 +331,7 @@ class BackupFileMakerViewModel(application: Application) : AndroidViewModel(appl
         viewModelScope.launch {
             val baseParams = combine(
                 _structureVersion,
-                _searchQuery.debounce(220),
+                _searchQuery.debounce(200),
                 _searchTarget,
                 _filterOption,
                 _categoryFilter
@@ -343,7 +353,7 @@ class BackupFileMakerViewModel(application: Application) : AndroidViewModel(appl
                 val selIdsSnapshot = if (req.filterOption == MakerFilterOption.SELECTED) _selectedFlagIds.value else emptySet()
                 val result = withContext(Dispatchers.Default) {
                     val job = coroutineContext[Job]
-                    BackupFileMakerEngine.searchAndFilter(
+                    BackupFileMakerEngine.searchAndFilterWithSubMatches(
                         flags = listSnapshot,
                         query = req.query,
                         searchTarget = req.searchTarget,
@@ -355,7 +365,8 @@ class BackupFileMakerViewModel(application: Application) : AndroidViewModel(appl
                         checkCancelled = { if (job?.isActive == false) throw CancellationException("Search superseded") }
                     )
                 }
-                _filteredFlags.value = result
+                _filteredFlags.value = result.universalMatches
+                _directSubFlagMatches.value = result.directSubFlagMatches
             }
         }
 
@@ -495,6 +506,19 @@ class BackupFileMakerViewModel(application: Application) : AndroidViewModel(appl
     fun updateSearchQuery(q: String) {
         _searchQuery.value = q
         _visibleLimit.value = _pageSize.value
+    }
+
+    fun commitSearchToHistory() {
+        val q = _searchQuery.value.trim()
+        if (q.isEmpty()) return
+        val next = (listOf(q) + _searchHistory.value.filterNot { it.equals(q, ignoreCase = true) }).take(12)
+        _searchHistory.value = next
+        BackupFileMakerStorage.saveSearchHistory(getApplication(), next)
+    }
+
+    fun clearSearchHistory() {
+        _searchHistory.value = emptyList()
+        BackupFileMakerStorage.clearSearchHistory(getApplication())
     }
 
     fun setSearchTarget(target: MakerSearchTarget) {
@@ -1240,20 +1264,111 @@ class BackupFileMakerViewModel(application: Application) : AndroidViewModel(appl
         if (subIdx < 0) return
 
         val subBefore = before.subFlags[subIdx]
-        val flipped = if (subBefore.value.equals("true", ignoreCase = true)) "false" else "true"
-        val subAfter = subBefore.copy(
-            value = flipped,
-            valueType = BackupFileMakerEngine.inferValueType(flipped),
-            isModified = flipped != subBefore.originalValue || subBefore.isModified
-        )
+        val subAfter = if (subBefore.valueType == MakerValueType.BOOLEAN) {
+            val flipped = if (subBefore.value.equals("true", ignoreCase = true)) "false" else "true"
+            subBefore.copy(
+                value = flipped,
+                valueType = MakerValueType.BOOLEAN,
+                isIncluded = true,
+                isModified = flipped != subBefore.originalValue || subBefore.isModified
+            )
+        } else {
+            // Preserve numeric/decimal/string value & type — toggle inclusion only
+            val nextInc = !subBefore.isIncluded
+            subBefore.copy(
+                isIncluded = nextInc,
+                isModified = nextInc != subBefore.originalIsIncluded || subBefore.isModified
+            )
+        }
         val nextSubs = before.subFlags.toMutableList().apply { set(subIdx, subAfter) }
+        val nextParentEnabled = if (subAfter.isIncluded && (subAfter.valueType != MakerValueType.BOOLEAN || subAfter.value.equals("true", true))) {
+            true
+        } else {
+            before.isEnabled
+        }
         val after = before.copy(
-            isEnabled = true,
+            isEnabled = nextParentEnabled,
             subFlags = nextSubs,
             isModified = true,
             lastEditedAt = System.currentTimeMillis()
         )
         applySingleFlagMutation(idx, before, after, recordDeltaUndo = true, contentTextChanged = true)
+    }
+
+    fun toggleSubFlagIncluded(flagId: String, subFlagId: String) {
+        val curList = _flags.value
+        val idx = resolveIndexForFlag(curList, flagId)
+        if (idx < 0) return
+        val before = curList[idx]
+        val subIdx = before.subFlags.indexOfFirst { it.id == subFlagId }
+        if (subIdx < 0) return
+        val subBefore = before.subFlags[subIdx]
+        val nextInc = !subBefore.isIncluded
+        val subAfter = subBefore.copy(
+            isIncluded = nextInc,
+            isModified = nextInc != subBefore.originalIsIncluded || subBefore.isModified
+        )
+        val nextSubs = before.subFlags.toMutableList().apply { set(subIdx, subAfter) }
+        val after = before.copy(
+            subFlags = nextSubs,
+            isModified = true,
+            lastEditedAt = System.currentTimeMillis()
+        )
+        applySingleFlagMutation(idx, before, after, recordDeltaUndo = true, contentTextChanged = false)
+    }
+
+    fun setCategoryEnabled(categoryName: String, enabled: Boolean) {
+        viewModelScope.launch {
+            pushFullUndoSnapshot()
+            val now = System.currentTimeMillis()
+            val allCats = categoryName == "See All Flags"
+            var affected = 0
+            val next = withContext(Dispatchers.Default) {
+                _flags.value.map { f ->
+                    if (allCats || f.category.equals(categoryName, ignoreCase = true)) {
+                        affected++
+                        f.copy(
+                            isEnabled = enabled,
+                            isModified = enabled != f.originalIsEnabled || f.isModified,
+                            lastEditedAt = now
+                        )
+                    } else f
+                }
+            }
+            _flags.value = next
+            onFullDatasetReplaced(next)
+            scheduleAutoSaveWorkspace()
+            _events.emit(
+                BackupMakerUiEvent.Toast(
+                    "${if (enabled) "Enabled" else "Disabled"} $affected flags in $categoryName"
+                )
+            )
+        }
+    }
+
+    fun bulkSetCategorySubFlagValue(categoryName: String, newValue: String) {
+        viewModelScope.launch {
+            pushFullUndoSnapshot()
+            val now = System.currentTimeMillis()
+            val vType = BackupFileMakerEngine.inferValueType(newValue)
+            val allCats = categoryName == "See All Flags"
+            var affected = 0
+            val next = withContext(Dispatchers.Default) {
+                _flags.value.map { f ->
+                    if ((allCats || f.category.equals(categoryName, ignoreCase = true)) && f.subFlags.isNotEmpty()) {
+                        affected++
+                        val nextSubs = f.subFlags.map { s ->
+                            s.copy(value = newValue, valueType = vType, isIncluded = true, isModified = true)
+                        }
+                        f.copy(subFlags = nextSubs, isModified = true, lastEditedAt = now)
+                    } else f
+                }
+            }
+            _flags.value = next
+            onFullDatasetReplaced(next)
+            scheduleAutoSaveWorkspace()
+            _events.emit(BackupMakerUiEvent.Toast("Updated $affected flags in $categoryName to '$newValue'"))
+        }
     }
 
     fun saveEditedFlag(editedFlag: MakerUniversalFlag) {
@@ -1538,7 +1653,7 @@ class BackupFileMakerViewModel(application: Application) : AndroidViewModel(appl
         }
         _flags.value = nextList
 
-        // Update search index subflag text in-place when structure didn't change
+        // Update search index subflag text in-place AND emit a fresh category map for Compose
         val si = currentSearchIndex
         if (si != null && si.flagsCount == nextList.size) {
             if (contentTextChanged && !needsIndexRebuild) {
@@ -1553,12 +1668,33 @@ class BackupFileMakerViewModel(application: Application) : AndroidViewModel(appl
                     si.subValuesJoinedLower[idx] = sb.toString()
                 }
             }
-            // Update category bucket list item in-place too so Categories screen sees new toggle immediately
-            val catBucket = si.categoryFlagsMap[after.category]
-            if (!needsIndexRebuild && catBucket is ArrayList<MakerUniversalFlag>) {
-                val bIdx = catBucket.indexOfFirst { it.id == after.id }
+            if (!needsIndexRebuild) {
+                val catBucket = si.categoryFlagsMap[after.category]
+                if (catBucket != null) {
+                    val bIdx = catBucket.indexOfFirst { it.id == after.id }
+                    if (bIdx >= 0) {
+                        val updatedBucket = ArrayList<MakerUniversalFlag>(catBucket).apply { set(bIdx, after) }
+                        if (si.categoryFlagsMap is MutableMap) {
+                            @Suppress("UNCHECKED_CAST")
+                            (si.categoryFlagsMap as MutableMap<String, List<MakerUniversalFlag>>)[after.category] = updatedBucket
+                        }
+                        val nextCatMap = LinkedHashMap<String, List<MakerUniversalFlag>>(_categoryFlagsByCat.value).apply {
+                            put(after.category, updatedBucket)
+                        }
+                        _categoryFlagsByCat.value = nextCatMap
+                    }
+                }
+            }
+        } else if (!needsIndexRebuild) {
+            val existingMap = _categoryFlagsByCat.value
+            val bucket = existingMap[after.category]
+            if (bucket != null) {
+                val bIdx = bucket.indexOfFirst { it.id == after.id }
                 if (bIdx >= 0) {
-                    catBucket[bIdx] = after
+                    val updatedBucket = ArrayList<MakerUniversalFlag>(bucket).apply { set(bIdx, after) }
+                    _categoryFlagsByCat.value = LinkedHashMap<String, List<MakerUniversalFlag>>(existingMap).apply {
+                        put(after.category, updatedBucket)
+                    }
                 }
             }
         }
@@ -1584,6 +1720,7 @@ class BackupFileMakerViewModel(application: Application) : AndroidViewModel(appl
                 fOpt == MakerFilterOption.ENABLED ||
                     fOpt == MakerFilterOption.DISABLED ||
                     fOpt == MakerFilterOption.MODIFIED ||
+                    fOpt == MakerFilterOption.UNMODIFIED ||
                     (fOpt == MakerFilterOption.FAVORITE && before.isFavorite != after.isFavorite) ||
                     sOrd == MakerSortOrder.MODIFIED_FIRST ||
                     (contentTextChanged && _searchQuery.value.isNotBlank())
@@ -1591,7 +1728,7 @@ class BackupFileMakerViewModel(application: Application) : AndroidViewModel(appl
             if (mustRefilter) {
                 _structureVersion.value = _structureVersion.value + 1L
             } else {
-                // Replace inline inside filteredFlags & displayedFlags in microseconds
+                // Replace inline inside filteredFlags, displayedFlags & directSubFlagMatches in microseconds
                 replaceInDisplayedLists(after)
             }
         }
@@ -1611,6 +1748,22 @@ class BackupFileMakerViewModel(application: Application) : AndroidViewModel(appl
         if (dIdx >= 0) {
             val nextDisp = ArrayList<MakerUniversalFlag>(curDisp).apply { set(dIdx, updated) }
             _displayedFlags.value = nextDisp
+        }
+        val curDirect = _directSubFlagMatches.value
+        if (curDirect.isNotEmpty() && curDirect.any { it.parentFlagId == updated.id }) {
+            val subById = updated.subFlags.associateBy { it.id }
+            _directSubFlagMatches.value = curDirect.mapNotNull { m ->
+                if (m.parentFlagId != updated.id) m
+                else subById[m.subFlag.id]?.let { newSub ->
+                    m.copy(
+                        parentCode = updated.code,
+                        parentName = updated.name,
+                        parentCategory = updated.category,
+                        parentIsEnabled = updated.isEnabled,
+                        subFlag = newSub
+                    )
+                }
+            }
         }
     }
 
@@ -1955,7 +2108,8 @@ class BackupFileMakerViewModel(application: Application) : AndroidViewModel(appl
             selectedFlagIds = _selectedFlagIds.value,
             selectedCategories = _selectedCategories.value,
             selectedSubFlagIdsByParent = _selectedSubFlagIdsByParent.value,
-            singleCategory = _categoryFilter.value
+            singleCategory = _categoryFilter.value,
+            currentSearchResults = _filteredFlags.value
         )
     }
 
@@ -2015,6 +2169,7 @@ class BackupFileMakerViewModel(application: Application) : AndroidViewModel(appl
             "validation" -> BackupFileMakerEngine.buildValidationReportJson(validateFormat(_previewFormat.value))
             "unknown" -> BackupFileMakerEngine.buildUnknownReportJson(_flags.value)
             "duplicates" -> BackupFileMakerEngine.buildDuplicatesReportJson(_flags.value)
+            "missing_mapping" -> BackupFileMakerEngine.buildMissingMappingReportJson(_flags.value, cachedMappingIndex)
             else -> buildPreviewText(_previewFormat.value, _exportScope.value)
         }
     }
@@ -2275,8 +2430,9 @@ class BackupFileMakerViewModel(application: Application) : AndroidViewModel(appl
         val selIds = _selectedFlagIds.value
         val selSubs = _selectedSubFlagIdsByParent.value
         val qeCnt = _qeOverridesCount.value
+        val qeRaw = _qeOverridesRawJson.value
         statsJob = viewModelScope.launch(Dispatchers.Default) {
-            val stats = BackupFileMakerEngine.computeDashboardStats(currentFlags, selIds, selSubs, qeCnt)
+            val stats = BackupFileMakerEngine.computeDashboardStats(currentFlags, selIds, selSubs, qeCnt, qeRaw)
             val catStats = BackupFileMakerEngine.computeCategoryStats(currentFlags, selIds)
             _dashboardStats.value = stats
             _categoryStats.value = catStats

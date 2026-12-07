@@ -10,12 +10,14 @@ import com.example.model.CodeToNameMappingSource
 import com.example.model.CodeToNameRecoveryDraft
 import com.example.model.CodeToNameResult
 import com.example.model.ConversionAnalysisStats
+import com.example.model.ConversionDirection
 import com.example.model.ConvertedSubFlag
 import com.example.model.ConvertedUniversalFlag
 import com.example.model.DetectedJsonFormat
 import com.example.model.EntryCountVerification
 import com.example.model.JsonFormatDetectionReport
 import com.example.model.JsonFormatStyle
+import com.example.model.JsonIndentOption
 import com.example.model.ManualCodeCorrection
 import com.example.model.MappingCollisionItem
 import com.example.model.MappingConfidenceReport
@@ -90,7 +92,17 @@ object CodeToNameAdvancedEngine {
             var namedKeys = 0
             var objectSubValues = 0
             val detectedCodes = ArrayList<String>(targetMap.size)
+            val detectedNamesLower = ArrayList<String>(targetMap.size)
             val hasQe = targetMap.containsKey("_qe_overrides_") || targetMap.containsKey("qe_overrides")
+
+            val builtInByCode = builtInIndex?.universalByCode
+                ?: builtInFlags.associateBy { it.code.trim() }
+            val customByCode = customIndex?.universalByCode
+                ?: customFlags.associateBy { it.code.trim() }
+            val builtInByNameLower = builtInIndex?.universalByNameLower
+                ?: builtInFlags.associateBy { it.name.trim().lowercase(Locale.ROOT) }
+            val customByNameLower = customIndex?.universalByNameLower
+                ?: customFlags.associateBy { it.name.trim().lowercase(Locale.ROOT) }
 
             for ((rawKey, v) in targetMap) {
                 val clean = rawKey.trim()
@@ -104,8 +116,16 @@ object CodeToNameAdvancedEngine {
                         detectedCodes.add(beforeColon)
                     } else {
                         namedKeys++
+                        detectedCodes.add(beforeColon)
                     }
                     if (v is Map<*, *>) objectSubValues++
+                } else if (v is List<*> || v is Map<*, *>) {
+                    val cleanLower = clean.lowercase(Locale.ROOT)
+                    if (builtInByNameLower.containsKey(cleanLower) || customByNameLower.containsKey(cleanLower)) {
+                        namedKeys++
+                        detectedNamesLower.add(cleanLower)
+                        if (v is Map<*, *>) objectSubValues++
+                    }
                 }
             }
 
@@ -117,24 +137,20 @@ object CodeToNameAdvancedEngine {
                 else -> DetectedJsonFormat.UNKNOWN
             }
 
-            val builtInMap = builtInIndex?.universalByCode
-                ?: HashSet<String>(builtInFlags.size.coerceAtLeast(16)).apply {
-                    for (f in builtInFlags) add(f.code.trim())
-                }.associateWith { Unit }
-            val customMap = customIndex?.universalByCode
-                ?: HashSet<String>(customFlags.size.coerceAtLeast(16)).apply {
-                    for (f in customFlags) add(f.code.trim())
-                }.associateWith { Unit }
-
             var builtInMatches = 0
             var customMatches = 0
             val checkCustom = customFlags.isNotEmpty() || customIndex != null
+            val totalChecked = detectedCodes.size + detectedNamesLower.size
             for (c in detectedCodes) {
-                if (builtInMap.containsKey(c)) builtInMatches++
-                if (checkCustom && customMap.containsKey(c)) customMatches++
+                if (builtInByCode.containsKey(c)) builtInMatches++
+                if (checkCustom && customByCode.containsKey(c)) customMatches++
             }
-            val builtInRate = if (detectedCodes.isEmpty()) 0f else (builtInMatches.toFloat() / detectedCodes.size) * 100f
-            val customRate = if (detectedCodes.isEmpty() || !checkCustom) 0f else (customMatches.toFloat() / detectedCodes.size) * 100f
+            for (n in detectedNamesLower) {
+                if (builtInByNameLower.containsKey(n)) builtInMatches++
+                if (checkCustom && customByNameLower.containsKey(n)) customMatches++
+            }
+            val builtInRate = if (totalChecked == 0) 0f else (builtInMatches.toFloat() / totalChecked) * 100f
+            val customRate = if (totalChecked == 0 || !checkCustom) 0f else (customMatches.toFloat() / totalChecked) * 100f
 
             val recommended = if (checkCustom && customRate > builtInRate) {
                 CodeToNameMappingSource.CUSTOM
@@ -194,6 +210,14 @@ object CodeToNameAdvancedEngine {
         }
 
         val startNs = System.nanoTime()
+        val direction = options.direction
+        val indentOption = options.indentOption
+
+        val validation = MetaToolsSharedUtils.validateJsonWithLocation(trimmed)
+        if (!validation.isValid) {
+            return Result.failure(IllegalArgumentException(validation.formattedMessage()))
+        }
+
         return try {
             val rawRootMap = JsonCodeToNameEngine.parseOrderedJson(trimmed)
             val isIbackupEnvelope = rawRootMap.containsKey("backup") && rawRootMap["backup"] is Map<*, *>
@@ -213,6 +237,15 @@ object CodeToNameAdvancedEngine {
                         if (c.isNotEmpty() && !containsKey(c)) put(c, flag)
                     }
                 }
+            val universalByNameLower: Map<String, UniversalFlag> = fastIndex?.universalByNameLower
+                ?: if (direction == ConversionDirection.NAME_TO_CODE) {
+                    HashMap<String, UniversalFlag>(mappingFlags.size.coerceAtLeast(16)).apply {
+                        for (flag in mappingFlags) {
+                            val n = flag.name.trim().lowercase(Locale.ROOT)
+                            if (n.isNotEmpty() && !containsKey(n)) put(n, flag)
+                        }
+                    }
+                } else emptyMap()
 
             val collidingUniversals = HashMap<String, MutableList<UniversalFlag>>()
             run {
@@ -241,10 +274,18 @@ object CodeToNameAdvancedEngine {
                 manualCorrections.filter { it.scope == "UNIVERSAL" && it.assignedName.isNotBlank() }
                     .associateBy { it.universalCode.trim() }
             } else emptyMap()
+            val manualUniversalByNameLower = if (options.useManualCorrections && direction == ConversionDirection.NAME_TO_CODE) {
+                manualCorrections.filter { it.scope == "UNIVERSAL" && it.assignedName.isNotBlank() }
+                    .associateBy { it.assignedName.trim().lowercase(Locale.ROOT) }
+            } else emptyMap()
 
             val manualSubMap = if (options.useManualCorrections) {
                 manualCorrections.filter { it.scope == "SUBFLAG" && it.assignedName.isNotBlank() }
                     .associateBy { "${it.universalCode.trim()}::${it.subFlagCode.trim()}" }
+            } else emptyMap()
+            val manualSubByNameLower = if (options.useManualCorrections && direction == ConversionDirection.NAME_TO_CODE) {
+                manualCorrections.filter { it.scope == "SUBFLAG" && it.assignedName.isNotBlank() }
+                    .associateBy { "${it.universalCode.trim()}::${it.assignedName.trim().lowercase(Locale.ROOT)}" }
             } else emptyMap()
 
             val convertedFlags = ArrayList<ConvertedUniversalFlag>()
@@ -287,12 +328,29 @@ object CodeToNameAdvancedEngine {
                 }
 
                 val cleanKey = key.trim()
-                val potentialCode = cleanKey.substringBefore(':').trim()
-                val hasNumericPrefix = potentialCode.isNotEmpty() && potentialCode.all { it.isDigit() } &&
-                    cleanKey != "_qe_overrides_" && cleanKey != "qe_overrides"
+                val isQe = cleanKey == "_qe_overrides_" || cleanKey == "qe_overrides"
+                val colonIdx = cleanKey.indexOf(':')
+                val prefixToken = if (colonIdx >= 0) cleanKey.substring(0, colonIdx).trim() else cleanKey
+                val suffixName = if (colonIdx >= 0) cleanKey.substring(colonIdx + 1).trim() else ""
+
+                val hasNumericPrefix = prefixToken.isNotEmpty() && prefixToken.all { it.isDigit() } && !isQe
+                val matchedPureNameUni = if (!isQe && !hasNumericPrefix && direction == ConversionDirection.NAME_TO_CODE && (value is List<*> || value is Map<*, *>)) {
+                    universalByNameLower[cleanKey.lowercase(Locale.ROOT)]
+                } else null
+                val manualPureNameUni = if (!isQe && !hasNumericPrefix && direction == ConversionDirection.NAME_TO_CODE && (value is List<*> || value is Map<*, *>)) {
+                    manualUniversalByNameLower[cleanKey.lowercase(Locale.ROOT)]
+                } else null
+
+                val isFlagContainer = (hasNumericPrefix || matchedPureNameUni != null || manualPureNameUni != null) &&
+                    !isQe && (value is List<*> || value is Map<*, *>)
 
                 // Recognize either list of colon entries or nested object subflag map (#3)
-                if (hasNumericPrefix && (value is List<*> || value is Map<*, *>)) {
+                if (isFlagContainer) {
+                    val potentialCode = when {
+                        hasNumericPrefix -> prefixToken
+                        manualPureNameUni != null -> manualPureNameUni.universalCode.trim()
+                        else -> matchedPureNameUni!!.code.trim()
+                    }
                     totalUniversalCount++
                     val isDupUniversal = !seenUniversalCodes.add(potentialCode)
                     if (isDupUniversal) duplicateUniversalCount++
@@ -300,10 +358,14 @@ object CodeToNameAdvancedEngine {
                     val candidates = collidingUniversals[potentialCode]
                     if (candidates != null) ambiguousUniCount++
 
-                    val mappedUniversal = universalByCode[potentialCode]
-                    val manualUni = manualUniversalMap[potentialCode]
+                    val mappedUniversal = when {
+                        hasNumericPrefix -> universalByCode[potentialCode]
+                            ?: suffixName.takeIf { it.isNotEmpty() }?.let { universalByNameLower[it.lowercase(Locale.ROOT)] }
+                        else -> matchedPureNameUni
+                    }
+                    val manualUni = manualUniversalMap[potentialCode] ?: manualPureNameUni
                     val resolvedUniName = manualUni?.assignedName ?: mappedUniversal?.name
-                    val isUniversalMapped = resolvedUniName != null
+                    val isUniversalMapped = resolvedUniName != null || (direction == ConversionDirection.NAME_TO_CODE && manualUni != null)
                     val detectedCat = when {
                         mappedUniversal != null -> mappedUniversal.category
                         resolvedUniName != null -> MetaConfigParser.detectCategory(resolvedUniName)
@@ -324,14 +386,20 @@ object CodeToNameAdvancedEngine {
                         unmappedUniversalCount++
                     }
 
-                    val outputKey = if (shouldConvertUniversal && resolvedUniName != null) {
-                        "$potentialCode:$resolvedUniName"
-                    } else {
-                        cleanKey
+                    val outputKey = when (direction) {
+                        ConversionDirection.CODE_TO_NAME -> {
+                            if (shouldConvertUniversal && resolvedUniName != null) "$potentialCode:$resolvedUniName" else cleanKey
+                        }
+                        ConversionDirection.NAME_TO_CODE -> {
+                            if (shouldConvertUniversal && isUniversalMapped) "$potentialCode:" else cleanKey
+                        }
                     }
 
                     val localSubMap = if (fastIndex == null && candidates == null && mappedUniversal != null && mappedUniversal.subFlags.isNotEmpty()) {
                         mappedUniversal.subFlags.associateBy { it.code.trim() }
+                    } else null
+                    val localSubNameLowerMap = if (fastIndex == null && candidates == null && direction == ConversionDirection.NAME_TO_CODE && mappedUniversal != null && mappedUniversal.subFlags.isNotEmpty()) {
+                        mappedUniversal.subFlags.associateBy { it.name.trim().lowercase(Locale.ROOT) }
                     } else null
 
                     if (outputKey != cleanKey) {
@@ -374,38 +442,75 @@ object CodeToNameAdvancedEngine {
 
                             val rawStr = rawItem.toString().trim()
                             totalSubFlagCount++
-                            val (subCode, subValue) = JsonCodeToNameEngine.parseSubFlagCodeAndValue(rawStr)
+                            val parts = JsonCodeToNameEngine.parseSubFlagParts(rawStr)
+                            val rawFirst = parts.firstToken
+                            val subValue = parts.value
+                            val isFirstNumeric = rawFirst.isNotEmpty() && rawFirst.all { it.isDigit() }
                             if (subValue.isEmpty()) emptyPreservedCount++
 
-                            if (!seenSubCodesInFlag.add(subCode)) duplicateSubFlagCount++
-
-                            val mappedSub = when {
-                                candidates != null -> {
-                                    val subCandidates = candidates.flatMap { it.subFlags }.filter { it.code.trim() == subCode }
-                                    val distinctSubNames = subCandidates.map { it.name }.distinct()
-                                    if (distinctSubNames.size > 1) {
-                                        ambiguousSubCount++
-                                        val colKey = "$potentialCode::$subCode"
-                                        if (recordedSubCollisions.add(colKey)) {
-                                            collisions.add(
-                                                MappingCollisionItem(
-                                                    scope = "SUBFLAG",
-                                                    code = subCode,
-                                                    parentCode = potentialCode,
-                                                    candidateNames = distinctSubNames
+                            val mappedSub = if (direction == ConversionDirection.CODE_TO_NAME) {
+                                when {
+                                    candidates != null -> {
+                                        val subCandidates = candidates.flatMap { it.subFlags }.filter { it.code.trim() == rawFirst }
+                                        val distinctSubNames = subCandidates.map { it.name }.distinct()
+                                        if (distinctSubNames.size > 1) {
+                                            ambiguousSubCount++
+                                            val colKey = "$potentialCode::$rawFirst"
+                                            if (recordedSubCollisions.add(colKey)) {
+                                                collisions.add(
+                                                    MappingCollisionItem(
+                                                        scope = "SUBFLAG",
+                                                        code = rawFirst,
+                                                        parentCode = potentialCode,
+                                                        candidateNames = distinctSubNames
+                                                    )
                                                 )
-                                            )
+                                            }
+                                        }
+                                        subCandidates.firstOrNull()
+                                    }
+                                    fastIndex != null -> fastIndex.subByParentAndCode[MappingIndex.composeKey(potentialCode, rawFirst)]
+                                    else -> localSubMap?.get(rawFirst)
+                                }
+                            } else {
+                                if (isFirstNumeric) {
+                                    when {
+                                        candidates != null -> candidates.asSequence().flatMap { it.subFlags.asSequence() }.firstOrNull { it.code.trim() == rawFirst }
+                                        fastIndex != null -> fastIndex.subByParentAndCode[MappingIndex.composeKey(potentialCode, rawFirst)]
+                                        else -> localSubMap?.get(rawFirst)
+                                    } ?: parts.secondToken.takeIf { it.isNotEmpty() }?.lowercase(Locale.ROOT)?.let { sName ->
+                                        when {
+                                            candidates != null -> candidates.asSequence().flatMap { it.subFlags.asSequence() }.firstOrNull { it.name.trim().lowercase(Locale.ROOT) == sName }
+                                            fastIndex != null -> fastIndex.subByParentAndNameLower[MappingIndex.composeKey(potentialCode, sName)]
+                                            else -> localSubNameLowerMap?.get(sName)
                                         }
                                     }
-                                    subCandidates.firstOrNull()
+                                } else {
+                                    val sNameLower = rawFirst.lowercase(Locale.ROOT)
+                                    when {
+                                        candidates != null -> candidates.asSequence().flatMap { it.subFlags.asSequence() }.firstOrNull { it.name.trim().lowercase(Locale.ROOT) == sNameLower }
+                                        fastIndex != null -> fastIndex.subByParentAndNameLower[MappingIndex.composeKey(potentialCode, sNameLower)]
+                                        else -> localSubNameLowerMap?.get(sNameLower)
+                                    }
                                 }
-                                fastIndex != null -> fastIndex.subByParentAndCode[MappingIndex.composeKey(potentialCode, subCode)]
-                                else -> localSubMap?.get(subCode)
                             }
-                            val manualSub = manualSubMap["$potentialCode::$subCode"]
+
+                            val manualSub = if (isFirstNumeric) {
+                                manualSubMap["$potentialCode::$rawFirst"]
+                            } else {
+                                manualSubByNameLower["$potentialCode::${rawFirst.lowercase(Locale.ROOT)}"]
+                            }
+                            val resolvedSubCode = when {
+                                isFirstNumeric -> rawFirst
+                                manualSub != null -> manualSub.subFlagCode.trim()
+                                mappedSub != null -> mappedSub.code.trim()
+                                else -> rawFirst
+                            }
+                            if (!seenSubCodesInFlag.add(resolvedSubCode)) duplicateSubFlagCount++
+
                             val resolvedSubName = manualSub?.assignedName ?: mappedSub?.name
-                            val subAllowed = shouldConvertUniversal && !options.excludedSubFlagKeys.contains("$potentialCode::$subCode")
-                            val isSubMapped = subAllowed && resolvedSubName != null
+                            val subAllowed = shouldConvertUniversal && !options.excludedSubFlagKeys.contains("$potentialCode::$resolvedSubCode")
+                            val isSubMapped = subAllowed && (resolvedSubName != null || (direction == ConversionDirection.NAME_TO_CODE && resolvedSubCode.all { it.isDigit() } && manualSub != null))
 
                             if (isSubMapped) {
                                 mappedSubFlagCount++
@@ -416,7 +521,7 @@ object CodeToNameAdvancedEngine {
                                     UnmappedCodeItem(
                                         universalCode = potentialCode,
                                         universalName = resolvedUniName,
-                                        subFlagCode = subCode,
+                                        subFlagCode = resolvedSubCode,
                                         rawEntry = rawStr,
                                         isUniversalUnmapped = !isUniversalMapped
                                     )
@@ -427,7 +532,18 @@ object CodeToNameAdvancedEngine {
                             val formattedOutValue: Any = if (rawItem !is String && !isSubMapped) {
                                 rawItem
                             } else if (isSubMapped) {
-                                val formatted = JsonCodeToNameEngine.formatSubFlagOutput(subCode, resolvedSubName!!, subValue)
+                                val formatted = when (direction) {
+                                    ConversionDirection.CODE_TO_NAME -> {
+                                        JsonCodeToNameEngine.formatSubFlagOutput(resolvedSubCode, resolvedSubName!!, subValue)
+                                    }
+                                    ConversionDirection.NAME_TO_CODE -> {
+                                        if (resolvedSubCode.all { it.isDigit() }) {
+                                            JsonCodeToNameEngine.formatSubFlagCodeOutput(resolvedSubCode, subValue)
+                                        } else {
+                                            rawStr
+                                        }
+                                    }
+                                }
                                 if (formatted != rawStr) {
                                     diffItems.add(
                                         CodeToNameDiffItem(
@@ -446,7 +562,7 @@ object CodeToNameAdvancedEngine {
 
                             subFlagEntries.add(
                                 ConvertedSubFlag(
-                                    numericCode = subCode,
+                                    numericCode = resolvedSubCode,
                                     resolvedName = resolvedSubName,
                                     value = subValue,
                                     originalEntryString = rawStr,
@@ -463,20 +579,43 @@ object CodeToNameAdvancedEngine {
                         if (value.isEmpty()) emptyPreservedCount++
                         val outSubMap = LinkedHashMap<String, Any?>(value.size)
                         for ((subK, subV) in value) {
-                            val subCode = subK.toString().trim()
+                            val rawSubKey = subK.toString().trim()
+                            val subColonIdx = rawSubKey.indexOf(':')
+                            val subPrefix = if (subColonIdx >= 0) rawSubKey.substring(0, subColonIdx).trim() else rawSubKey
+                            val subSuffix = if (subColonIdx >= 0) rawSubKey.substring(subColonIdx + 1).trim() else ""
+                            val isSubPrefixNumeric = subPrefix.isNotEmpty() && subPrefix.all { it.isDigit() }
                             totalSubFlagCount++
                             if (subV == null) nullPreservedCount++
                             if (subV is String && subV.isEmpty()) emptyPreservedCount++
 
-                            val mappedSub = when {
-                                candidates != null -> candidates.asSequence().flatMap { it.subFlags.asSequence() }.firstOrNull { it.code.trim() == subCode }
-                                fastIndex != null -> fastIndex.subByParentAndCode[MappingIndex.composeKey(potentialCode, subCode)]
-                                else -> localSubMap?.get(subCode)
+                            val mappedSub = if (isSubPrefixNumeric) {
+                                when {
+                                    candidates != null -> candidates.asSequence().flatMap { it.subFlags.asSequence() }.firstOrNull { it.code.trim() == subPrefix }
+                                    fastIndex != null -> fastIndex.subByParentAndCode[MappingIndex.composeKey(potentialCode, subPrefix)]
+                                    else -> localSubMap?.get(subPrefix)
+                                }
+                            } else {
+                                val sNameLower = rawSubKey.lowercase(Locale.ROOT)
+                                when {
+                                    candidates != null -> candidates.asSequence().flatMap { it.subFlags.asSequence() }.firstOrNull { it.name.trim().lowercase(Locale.ROOT) == sNameLower }
+                                    fastIndex != null -> fastIndex.subByParentAndNameLower[MappingIndex.composeKey(potentialCode, sNameLower)]
+                                    else -> localSubNameLowerMap?.get(sNameLower)
+                                }
                             }
-                            val manualSub = manualSubMap["$potentialCode::$subCode"]
+                            val manualSub = if (isSubPrefixNumeric) {
+                                manualSubMap["$potentialCode::$subPrefix"]
+                            } else {
+                                manualSubByNameLower["$potentialCode::${rawSubKey.lowercase(Locale.ROOT)}"]
+                            }
+                            val subCode = when {
+                                isSubPrefixNumeric -> subPrefix
+                                manualSub != null -> manualSub.subFlagCode.trim()
+                                mappedSub != null -> mappedSub.code.trim()
+                                else -> rawSubKey
+                            }
                             val resolvedSubName = manualSub?.assignedName ?: mappedSub?.name
                             val subAllowed = shouldConvertUniversal && !options.excludedSubFlagKeys.contains("$potentialCode::$subCode")
-                            val isSubMapped = subAllowed && resolvedSubName != null
+                            val isSubMapped = subAllowed && (resolvedSubName != null || (direction == ConversionDirection.NAME_TO_CODE && subCode.all { it.isDigit() } && manualSub != null))
 
                             if (isSubMapped) {
                                 mappedSubFlagCount++
@@ -488,20 +627,23 @@ object CodeToNameAdvancedEngine {
                                         universalCode = potentialCode,
                                         universalName = resolvedUniName,
                                         subFlagCode = subCode,
-                                        rawEntry = "$subCode: $subV",
+                                        rawEntry = "$rawSubKey: $subV",
                                         isUniversalUnmapped = !isUniversalMapped
                                     )
                                 )
                             }
 
-                            val outSubKey = if (isSubMapped) "$subCode:$resolvedSubName" else subCode
+                            val outSubKey = when (direction) {
+                                ConversionDirection.CODE_TO_NAME -> if (isSubMapped) "$subCode:$resolvedSubName" else rawSubKey
+                                ConversionDirection.NAME_TO_CODE -> if (isSubMapped && subCode.all { it.isDigit() }) subCode else rawSubKey
+                            }
                             outSubMap[outSubKey] = subV
                             subFlagEntries.add(
                                 ConvertedSubFlag(
                                     numericCode = subCode,
                                     resolvedName = resolvedSubName,
                                     value = subV?.toString() ?: "null",
-                                    originalEntryString = "$subCode: $subV",
+                                    originalEntryString = "$rawSubKey: $subV",
                                     formattedOutputString = "$outSubKey: $subV",
                                     isMapped = isSubMapped
                                 )
@@ -525,7 +667,7 @@ object CodeToNameAdvancedEngine {
                     inputNonFlagCount++
                     if (value == null) nullPreservedCount++
                     if (value is List<*> && value.isEmpty()) emptyPreservedCount++
-                    if (options.preserveUnknownProperties || cleanKey == "_qe_overrides_" || cleanKey == "qe_overrides") {
+                    if (options.preserveUnknownProperties || isQe) {
                         outputNonFlagCount++
                         preservedRawEntries[cleanKey] = value
                         orderedConvertedMap[cleanKey] = value
@@ -544,10 +686,10 @@ object CodeToNameAdvancedEngine {
 
             val buildBoth = preferredStyle == null || totalUniversalCount <= 500
             val prettyJson = if (buildBoth || preferredStyle == JsonFormatStyle.PRETTY) {
-                JsonCodeToNameEngine.serializeOrderedJson(finalRootMap, JsonFormatStyle.PRETTY)
+                JsonCodeToNameEngine.serializeOrderedJson(finalRootMap, JsonFormatStyle.PRETTY, indentOption)
             } else ""
             val compactJson = if (buildBoth || preferredStyle == JsonFormatStyle.COMPACT) {
-                JsonCodeToNameEngine.serializeOrderedJson(finalRootMap, JsonFormatStyle.COMPACT)
+                JsonCodeToNameEngine.serializeOrderedJson(finalRootMap, JsonFormatStyle.COMPACT, indentOption)
             } else ""
 
             val primaryOutForHash = prettyJson.ifEmpty { compactJson }
@@ -606,7 +748,9 @@ object CodeToNameAdvancedEngine {
                 convertedFlags = convertedFlags,
                 unmappedItems = unmappedItems,
                 preservedRawEntries = preservedRawEntries,
-                errorMessages = errorMessages
+                errorMessages = errorMessages,
+                direction = direction,
+                indentOption = indentOption
             )
 
             com.example.data.perf.PerformanceDiagnosticsManager.recordTiming(

@@ -11,11 +11,37 @@ enum class CodeToNameMappingSource {
 }
 
 /**
+ * Direction of conversion in JSON Code <-> Name Converter.
+ */
+enum class ConversionDirection(val label: String) {
+    CODE_TO_NAME("Code → Name"),
+    NAME_TO_CODE("Name → Code")
+}
+
+/**
  * JSON formatting style for output generation.
  */
 enum class JsonFormatStyle {
     PRETTY,
     COMPACT
+}
+
+/**
+ * Indentation spacing option for pretty JSON formatting.
+ */
+enum class JsonIndentOption(val spaces: Int, val indentString: String, val label: String) {
+    TWO_SPACES(2, "  ", "2 Spaces"),
+    FOUR_SPACES(4, "    ", "4 Spaces")
+}
+
+/**
+ * Filter criteria for Converted Entries section.
+ */
+enum class ConvertedEntryFilter(val label: String) {
+    ALL("All"),
+    CONVERTED("Converted"),
+    UNMAPPED("Unmapped"),
+    UNCHANGED("Unchanged")
 }
 
 /**
@@ -28,7 +54,9 @@ data class ConvertedSubFlag(
     val originalEntryString: String,
     val formattedOutputString: String,
     val isMapped: Boolean
-)
+) {
+    val isChanged: Boolean get() = originalEntryString != formattedOutputString
+}
 
 /**
  * Represents a universal flag converted entry.
@@ -45,6 +73,7 @@ data class ConvertedUniversalFlag(
     val totalSubFlags: Int get() = subFlags.size
     val mappedSubFlags: Int get() = subFlags.count { it.isMapped }
     val unmappedSubFlags: Int get() = subFlags.count { !it.isMapped }
+    val isChanged: Boolean get() = originalKey != formattedKey || subFlags.any { it.isChanged }
 }
 
 /**
@@ -89,7 +118,7 @@ data class ConversionHistoryItem(
 )
 
 /**
- * Complete result of a code-to-name conversion.
+ * Complete result of a code-to-name / name-to-code conversion.
  */
 data class CodeToNameResult(
     val convertedJsonPretty: String,
@@ -98,5 +127,7 @@ data class CodeToNameResult(
     val convertedFlags: List<ConvertedUniversalFlag>,
     val unmappedItems: List<UnmappedCodeItem>,
     val preservedRawEntries: Map<String, Any?>,
-    val errorMessages: List<String> = emptyList()
+    val errorMessages: List<String> = emptyList(),
+    val direction: ConversionDirection = ConversionDirection.CODE_TO_NAME,
+    val indentOption: JsonIndentOption = JsonIndentOption.TWO_SPACES
 )

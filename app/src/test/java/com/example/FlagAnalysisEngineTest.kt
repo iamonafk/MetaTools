@@ -211,4 +211,123 @@ class FlagAnalysisEngineTest {
         val unmappedArray = backup.getJSONArray("999999:")
         assertEquals("7: : true", unmappedArray.getString(0))
     }
+
+    @Test
+    fun testMultiFormatExportAndMetadataIsolation() {
+        val mixedJson = """
+        {
+          "130058:": [
+            "0: : true",
+            "1: : false",
+            "2: : 10",
+            "3: : control",
+            "4: : "
+          ],
+          "_qe_overrides_": [{"k": "v"}],
+          "extra_unknown": "keep_me"
+        }
+        """.trimIndent()
+
+        val state = FlagAnalysisEngine.parseBackup(mixedJson, "backup_mixed.json", sampleMapping).getOrThrow()
+        val uFlag = state.flags.first { it.code == "130058" }
+        assertTrue(uFlag.subFlags.first { it.subCode == "0" }.isBooleanValue)
+        assertTrue(uFlag.subFlags.first { it.subCode == "1" }.isBooleanValue)
+        assertFalse(uFlag.subFlags.first { it.subCode == "2" }.isBooleanValue)
+        assertFalse(uFlag.subFlags.first { it.subCode == "3" }.isBooleanValue)
+        assertFalse(uFlag.subFlags.first { it.subCode == "4" }.isBooleanValue)
+
+        // Non-boolean subflags must NOT be mutated by toggle, update, or category toggles
+        val afterToggleNonBool = FlagAnalysisEngine.toggleSubFlagState(state.flags, "130058", "2")
+        assertEquals("2: : 10", afterToggleNonBool.first().subFlags.first { it.subCode == "2" }.rawEntryString)
+        assertFalse(afterToggleNonBool.first().subFlags.first { it.subCode == "2" }.isModified)
+
+        val afterCatDisable = FlagAnalysisEngine.setCategoryFlagsState(state.flags, "Direct", false)
+        assertFalse(afterCatDisable.first().subFlags.first { it.subCode == "0" }.isEnabled)
+        assertEquals("3: : control", afterCatDisable.first().subFlags.first { it.subCode == "3" }.rawEntryString)
+
+        val stats = FlagAnalysisEngine.calculateDashboardStats(
+            flags = state.flags,
+            originalByteSize = state.byteSize,
+            estimatedExportBytes = FlagAnalysisEngine.estimateExportSizeBytes(
+                state,
+                com.example.model.FlagAnalysisExportFormat.INSTA_AIR
+            )
+        )
+        assertEquals(1, stats.mixedUniversalCount)
+        assertEquals(3, stats.nonBooleanSubFlags)
+        assertTrue(stats.estimatedExportBytes > stats.originalByteSize)
+
+        // Strict metadata isolation for InstaAir vs HushGram
+        val invalidAirOpts = com.example.model.AnalysisExportOptions(
+            format = com.example.model.FlagAnalysisExportFormat.INSTA_AIR,
+            instaAirMeta = com.example.model.AnalysisInstaAirExportMeta()
+        )
+        val airErrors = FlagAnalysisEngine.validateBackupForFormat(state, invalidAirOpts)
+        assertTrue(airErrors.isNotEmpty())
+
+        val validAirSha = "a".repeat(64)
+        val validHushSha = "b".repeat(64)
+        val isolatedAirOpts = com.example.model.AnalysisExportOptions(
+            format = com.example.model.FlagAnalysisExportFormat.INSTA_AIR,
+            instaAirMeta = com.example.model.AnalysisInstaAirExportMeta(
+                project = "InstaAir-overrides",
+                format = 1,
+                hostPackage = "com.instagram.android",
+                hostVersion = "429.0.0.51.114",
+                hostCodeText = "382948102",
+                schemaSha256 = validAirSha,
+                schemaParametersText = "7421"
+            ),
+            hushGramMeta = com.example.model.AnalysisHushGramExportMeta() // remains empty!
+        )
+        assertTrue(FlagAnalysisEngine.validateBackupForFormat(state, isolatedAirOpts).isEmpty())
+
+        // HushGram must STILL fail validation because InstaAir metadata is never copied into HushGram
+        val hushEmptyOpts = isolatedAirOpts.copy(format = com.example.model.FlagAnalysisExportFormat.HUSH_GRAM)
+        assertTrue(FlagAnalysisEngine.validateBackupForFormat(state, hushEmptyOpts).isNotEmpty())
+
+        val airOut = FlagAnalysisEngine.generateExportContent(state, isolatedAirOpts).getOrThrow()
+        val airRoot = JSONObject(airOut)
+        assertEquals("InstaAir-overrides", airRoot.getString("project"))
+        assertEquals(validAirSha, airRoot.getJSONObject("schema").getString("sha256"))
+        val airOverrides = airRoot.getJSONObject("overrides")
+        assertEquals("keep_me", airOverrides.getString("extra_unknown"))
+        assertEquals(1, airOverrides.getJSONArray("_qe_overrides_").length())
+        assertEquals("2: : 10", airOverrides.getJSONArray("130058:").getString(2))
+
+        val validHushOpts = isolatedAirOpts.copy(
+            format = com.example.model.FlagAnalysisExportFormat.HUSH_GRAM,
+            hushGramMeta = com.example.model.AnalysisHushGramExportMeta(
+                project = "HushGram-overrides",
+                format = 1,
+                hostPackage = "com.instagram.android",
+                hostVersion = "435.0.0.10.20",
+                hostCodeText = "390112233",
+                schemaSha256 = validHushSha,
+                schemaParametersText = "8100"
+            )
+        )
+        assertTrue(FlagAnalysisEngine.validateBackupForFormat(state, validHushOpts).isEmpty())
+        val hushOut = FlagAnalysisEngine.generateExportContent(state, validHushOpts).getOrThrow()
+        val hushRoot = JSONObject(hushOut)
+        assertEquals("HushGram-overrides", hushRoot.getString("project"))
+        assertEquals(validHushSha, hushRoot.getJSONObject("schema").getString("sha256"))
+
+        // Filename extension helper
+        assertEquals(
+            "my_backup.ibackup",
+            FlagAnalysisEngine.replaceFileExtensionForFormat(
+                "my_backup.json",
+                com.example.model.FlagAnalysisExportFormat.IBACKUP
+            )
+        )
+        assertEquals(
+            "my_backup.json",
+            FlagAnalysisEngine.replaceFileExtensionForFormat(
+                "my_backup.ibackup",
+                com.example.model.FlagAnalysisExportFormat.HUSH_GRAM
+            )
+        )
+    }
 }
+

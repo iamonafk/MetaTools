@@ -46,13 +46,17 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -388,13 +392,23 @@ fun TransferUniversalFlagCard(
     onDuplicateDraft: () -> Unit,
     onResetFlag: () -> Unit,
     onToggleSubFlagSelect: (String) -> Unit,
+    onToggleSubFlagEnabled: (String, Boolean) -> Unit = { _, _ -> },
+    onSetAllSubFlagsEnabledInParent: (Boolean) -> Unit = {},
     onCopySingleSubFlag: (TransferSubFlag) -> Unit,
     onCopySelectedSubFlagsInParent: () -> Unit,
     onCopyAllSubFlagsInParent: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val toggleState = when {
+        flag.subFlags.isEmpty() -> if (isSelected) ToggleableState.On else ToggleableState.Off
+        selectedSubFlagIds.size == flag.subFlags.size -> ToggleableState.On
+        selectedSubFlagIds.isNotEmpty() -> ToggleableState.Indeterminate
+        isSelected -> ToggleableState.On
+        else -> ToggleableState.Off
+    }
     val borderColor = when {
-        isSelected -> AccentGreen
+        toggleState == ToggleableState.On -> AccentGreen
+        toggleState == ToggleableState.Indeterminate -> InfoBlue
         flag.isUnknown -> UpdatedOrange.copy(alpha = 0.7f)
         flag.isModified -> InfoBlue.copy(alpha = 0.65f)
         else -> AmoledBorder
@@ -406,7 +420,7 @@ fun TransferUniversalFlagCard(
             .border(1.dp, borderColor, RoundedCornerShape(12.dp))
             .testTag("transfer_flag_card_${side.name}_${flag.sequenceNumber}"),
         colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) AccentGreenContainer.copy(alpha = 0.35f) else AmoledCard
+            containerColor = if (toggleState != ToggleableState.Off) AccentGreenContainer.copy(alpha = 0.35f) else AmoledCard
         ),
         shape = RoundedCornerShape(12.dp)
     ) {
@@ -418,9 +432,9 @@ fun TransferUniversalFlagCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top
             ) {
-                Checkbox(
-                    checked = isSelected,
-                    onCheckedChange = { onToggleSelect() },
+                TriStateCheckbox(
+                    state = toggleState,
+                    onClick = onToggleSelect,
                     colors = CheckboxDefaults.colors(
                         checkedColor = AccentGreen,
                         uncheckedColor = TextTertiary,
@@ -494,9 +508,17 @@ fun TransferUniversalFlagCard(
                             color = TextSecondary,
                             fontSize = 11.sp
                         )
+                        if (flag.subFlags.isNotEmpty()) {
+                            Text(
+                                text = "${flag.enabledSubFlagsCount} ON/${flag.disabledSubFlagsCount} OFF",
+                                color = if (flag.disabledSubFlagsCount > 0) UpdatedOrange else AccentGreen,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                         if (selectedSubFlagIds.isNotEmpty()) {
                             Text(
-                                text = "${selectedSubFlagIds.size} sub selected",
+                                text = "${selectedSubFlagIds.size}/${flag.subFlags.size} sel",
                                 color = AccentGreen,
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold
@@ -656,24 +678,47 @@ fun TransferUniversalFlagCard(
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold
                         )
-                        if (side == TransferFileSide.FILE_A && flag.subFlags.isNotEmpty()) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (selectedSubFlagIds.isNotEmpty()) {
+                        if (flag.subFlags.isNotEmpty()) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "All ON",
+                                    color = AccentGreen,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier
+                                        .clickable { onSetAllSubFlagsEnabledInParent(true) }
+                                        .testTag("btn_all_subs_on_${side.name}_${flag.sequenceNumber}")
+                                )
+                                Text(
+                                    text = "All OFF",
+                                    color = UpdatedOrange,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier
+                                        .clickable { onSetAllSubFlagsEnabledInParent(false) }
+                                        .testTag("btn_all_subs_off_${side.name}_${flag.sequenceNumber}")
+                                )
+                                if (side == TransferFileSide.FILE_A) {
+                                    if (selectedSubFlagIds.isNotEmpty()) {
+                                        Text(
+                                            text = "Copy Sel (${selectedSubFlagIds.size})",
+                                            color = AccentGreen,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.clickable(onClick = onCopySelectedSubFlagsInParent)
+                                        )
+                                    }
                                     Text(
-                                        text = "Copy Selected (${selectedSubFlagIds.size})",
-                                        color = AccentGreen,
+                                        text = "Copy All",
+                                        color = InfoBlue,
                                         fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.clickable(onClick = onCopySelectedSubFlagsInParent)
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.clickable(onClick = onCopyAllSubFlagsInParent)
                                     )
                                 }
-                                Text(
-                                    text = "Copy All Subs",
-                                    color = InfoBlue,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.clickable(onClick = onCopyAllSubFlagsInParent)
-                                )
                             }
                         }
                     }
@@ -701,18 +746,16 @@ fun TransferUniversalFlagCard(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                if (side == TransferFileSide.FILE_A) {
-                                    Checkbox(
-                                        checked = subSelected,
-                                        onCheckedChange = { onToggleSubFlagSelect(sub.id) },
-                                        colors = CheckboxDefaults.colors(
-                                            checkedColor = AccentGreen,
-                                            uncheckedColor = TextTertiary,
-                                            checkmarkColor = Color.Black
-                                        ),
-                                        modifier = Modifier.testTag("checkbox_subflag_${flag.sequenceNumber}_${sub.number}")
-                                    )
-                                }
+                                Checkbox(
+                                    checked = subSelected,
+                                    onCheckedChange = { onToggleSubFlagSelect(sub.id) },
+                                    colors = CheckboxDefaults.colors(
+                                        checkedColor = AccentGreen,
+                                        uncheckedColor = TextTertiary,
+                                        checkmarkColor = Color.Black
+                                    ),
+                                    modifier = Modifier.testTag("checkbox_subflag_${side.name}_${flag.sequenceNumber}_${sub.number}")
+                                )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Row(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -732,6 +775,17 @@ fun TransferUniversalFlagCard(
                                                 fontFamily = FontFamily.Monospace
                                             )
                                         }
+                                        if (sub.isBooleanValue) {
+                                            SmallStatusTag(
+                                                label = if (sub.isEnabled) "ON" else "OFF",
+                                                accent = if (sub.isEnabled) AccentGreen else DangerRed
+                                            )
+                                        } else {
+                                            SmallStatusTag(
+                                                label = sub.rawValueSuffix?.removePrefix(":")?.trim()?.take(18) ?: "VALUE",
+                                                accent = InfoBlue
+                                            )
+                                        }
                                         if (sub.isUnknown) SmallStatusTag("UNKNOWN", UpdatedOrange)
                                         if (sub.isModified) SmallStatusTag("EDITED", InfoBlue)
                                     }
@@ -740,6 +794,19 @@ fun TransferUniversalFlagCard(
                                         color = if (sub.isUnknown) UpdatedOrange else TextPrimary,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium
+                                    )
+                                }
+                                if (sub.isBooleanValue) {
+                                    Switch(
+                                        checked = sub.isEnabled,
+                                        onCheckedChange = { enabledNow -> onToggleSubFlagEnabled(sub.id, enabledNow) },
+                                        colors = SwitchDefaults.colors(
+                                            checkedThumbColor = Color.Black,
+                                            checkedTrackColor = AccentGreen,
+                                            uncheckedThumbColor = TextSecondary,
+                                            uncheckedTrackColor = AmoledBackground
+                                        ),
+                                        modifier = Modifier.testTag("switch_subflag_${side.name}_${flag.sequenceNumber}_${sub.number}")
                                     )
                                 }
                                 IconButton(

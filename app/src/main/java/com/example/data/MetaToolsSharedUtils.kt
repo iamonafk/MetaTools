@@ -163,16 +163,333 @@ object MetaToolsSharedUtils {
         }
     }
 
+    data class JsonValidationReport(
+        val isValid: Boolean,
+        val line: Int? = null,
+        val column: Int? = null,
+        val reason: String = "",
+        val topLevelKeys: Int = 0,
+        val duplicateKeys: List<String> = emptyList()
+    ) {
+        fun formattedMessage(): String {
+            return if (isValid) {
+                "Valid JSON ($topLevelKeys top-level entries)"
+            } else if (line != null && column != null) {
+                "Invalid JSON at Line $line, Col $column: $reason"
+            } else {
+                "Invalid JSON: $reason"
+            }
+        }
+    }
+
+    /**
+     * Validates strict JSON syntax with exact 1-based line and column error reporting, plus optional
+     * duplicate-key scanning for objects. Safe on malformed, truncated, or multi-MB inputs.
+     */
+    fun validateJsonWithLocation(jsonString: String): JsonValidationReport {
+        if (jsonString.isBlank()) {
+            return JsonValidationReport(
+                isValid = false,
+                line = 1,
+                column = 1,
+                reason = "JSON content is empty."
+            )
+        }
+
+        val scanner = JsonSyntaxScanner(jsonString)
+        val syntaxError = scanner.validate()
+        if (syntaxError != null) {
+            return JsonValidationReport(
+                isValid = false,
+                line = syntaxError.line,
+                column = syntaxError.column,
+                reason = syntaxError.reason
+            )
+        }
+
+        val duplicates = if (jsonString.length <= 2_000_000) {
+            scanDuplicateJsonKeys(jsonString)
+        } else {
+            emptyList()
+        }
+
+        return JsonValidationReport(
+            isValid = true,
+            topLevelKeys = scanner.rootObjectKeyCount,
+            duplicateKeys = duplicates
+        )
+    }
+
+    private data class JsonSyntaxLocation(val line: Int, val column: Int, val reason: String)
+
+    private class JsonSyntaxScanner(private val text: String) {
+        private var pos = 0
+        private var line = 1
+        private var col = 1
+        private val len = text.length
+        var rootObjectKeyCount = 0
+            private set
+
+        fun validate(): JsonSyntaxLocation? {
+            skipWhitespace()
+            if (pos >= len) {
+                return JsonSyntaxLocation(line, col, "JSON content is empty.")
+            }
+            val err = parseValue(depth = 0)
+            if (err != null) return err
+            skipWhitespace()
+            if (pos < len) {
+                return JsonSyntaxLocation(line, col, "Unexpected trailing character '${describeChar(text[pos])}' after root JSON value.")
+            }
+            return null
+        }
+
+        private fun parseValue(depth: Int): JsonSyntaxLocation? {
+            if (depth > 128) {
+                return JsonSyntaxLocation(line, col, "Maximum JSON nesting depth (>128) exceeded.")
+            }
+            skipWhitespace()
+            if (pos >= len) {
+                return JsonSyntaxLocation(line, col, "Unexpected end of JSON input while expecting a value.")
+            }
+            return when (val ch = text[pos]) {
+                '{' -> parseObject(depth)
+                '[' -> parseArray(depth)
+                '"' -> parseString()
+                't' -> parseLiteral("true")
+                'f' -> parseLiteral("false")
+                'n' -> parseLiteral("null")
+                '-', in '0'..'9' -> parseNumber()
+                else -> JsonSyntaxLocation(line, col, "Unexpected character '${describeChar(ch)}' while expecting a JSON value.")
+            }
+        }
+
+        private fun parseObject(depth: Int): JsonSyntaxLocation? {
+            advance() // '{'
+            skipWhitespace()
+            if (pos >= len) {
+                return JsonSyntaxLocation(line, col, "Unclosed JSON object '{'; reached end of input.")
+            }
+            if (text[pos] == '}') {
+                advance()
+                return null
+            }
+            while (true) {
+                skipWhitespace()
+                if (pos >= len) {
+                    return JsonSyntaxLocation(line, col, "Expected object key or '}' before end of input.")
+                }
+                if (text[pos] != '"') {
+                    return JsonSyntaxLocation(line, col, "Expected quoted property key, found '${describeChar(text[pos])}'.")
+                }
+                val keyErr = parseString()
+                if (keyErr != null) return keyErr
+                if (depth == 0) rootObjectKeyCount++
+
+                skipWhitespace()
+                if (pos >= len) {
+                    return JsonSyntaxLocation(line, col, "Expected ':' after object property key.")
+                }
+                if (text[pos] != ':') {
+                    return JsonSyntaxLocation(line, col, "Expected ':' after object property key, found '${describeChar(text[pos])}'.")
+                }
+                advance() // ':'
+
+                val valErr = parseValue(depth + 1)
+                if (valErr != null) return valErr
+
+                skipWhitespace()
+                if (pos >= len) {
+                    return JsonSyntaxLocation(line, col, "Expected ',' or '}' in JSON object before end of input.")
+                }
+                when (text[pos]) {
+                    ',' -> {
+                        val commaLine = line
+                        val commaCol = col
+                        advance()
+                        skipWhitespace()
+                        if (pos < len && text[pos] == '}') {
+                            return JsonSyntaxLocation(commaLine, commaCol, "Trailing comma before '}' is not allowed in JSON.")
+                        }
+                    }
+                    '}' -> {
+                        advance()
+                        return null
+                    }
+                    else -> {
+                        return JsonSyntaxLocation(line, col, "Expected ',' or '}', found '${describeChar(text[pos])}'.")
+                    }
+                }
+            }
+        }
+
+        private fun parseArray(depth: Int): JsonSyntaxLocation? {
+            advance() // '['
+            skipWhitespace()
+            if (pos >= len) {
+                return JsonSyntaxLocation(line, col, "Unclosed JSON array '['; reached end of input.")
+            }
+            if (text[pos] == ']') {
+                advance()
+                return null
+            }
+            while (true) {
+                val valErr = parseValue(depth + 1)
+                if (valErr != null) return valErr
+
+                skipWhitespace()
+                if (pos >= len) {
+                    return JsonSyntaxLocation(line, col, "Expected ',' or ']' in JSON array before end of input.")
+                }
+                when (text[pos]) {
+                    ',' -> {
+                        val commaLine = line
+                        val commaCol = col
+                        advance()
+                        skipWhitespace()
+                        if (pos < len && text[pos] == ']') {
+                            return JsonSyntaxLocation(commaLine, commaCol, "Trailing comma before ']' is not allowed in JSON.")
+                        }
+                    }
+                    ']' -> {
+                        advance()
+                        return null
+                    }
+                    else -> {
+                        return JsonSyntaxLocation(line, col, "Expected ',' or ']', found '${describeChar(text[pos])}'.")
+                    }
+                }
+            }
+        }
+
+        private fun parseString(): JsonSyntaxLocation? {
+            val startLine = line
+            val startCol = col
+            advance() // opening '"'
+            while (pos < len) {
+                val ch = text[pos]
+                when {
+                    ch == '"' -> {
+                        advance()
+                        return null
+                    }
+                    ch == '\\' -> {
+                        advance()
+                        if (pos >= len) {
+                            return JsonSyntaxLocation(line, col, "Unterminated escape sequence in string.")
+                        }
+                        when (val esc = text[pos]) {
+                            '"', '\\', '/', 'b', 'f', 'n', 'r', 't' -> advance()
+                            'u' -> {
+                                advance()
+                                repeat(4) {
+                                    if (pos >= len || !isHexDigit(text[pos])) {
+                                        return JsonSyntaxLocation(line, col, "Invalid \\uXXXX unicode escape sequence.")
+                                    }
+                                    advance()
+                                }
+                            }
+                            else -> {
+                                return JsonSyntaxLocation(line, col, "Invalid escape '\\$esc' in JSON string.")
+                            }
+                        }
+                    }
+                    ch.code < 0x20 -> {
+                        return JsonSyntaxLocation(line, col, "Unescaped control character in JSON string.")
+                    }
+                    else -> advance()
+                }
+            }
+            return JsonSyntaxLocation(startLine, startCol, "Unterminated string literal.")
+        }
+
+        private fun parseNumber(): JsonSyntaxLocation? {
+            val startLine = line
+            val startCol = col
+            if (text[pos] == '-') {
+                advance()
+                if (pos >= len || text[pos] !in '0'..'9') {
+                    return JsonSyntaxLocation(startLine, startCol, "Invalid number after '-'.")
+                }
+            }
+            if (text[pos] == '0') {
+                advance()
+                if (pos < len && text[pos] in '0'..'9') {
+                    return JsonSyntaxLocation(line, col, "Leading zeros are not allowed in JSON numbers.")
+                }
+            } else {
+                while (pos < len && text[pos] in '0'..'9') advance()
+            }
+            if (pos < len && text[pos] == '.') {
+                advance()
+                if (pos >= len || text[pos] !in '0'..'9') {
+                    return JsonSyntaxLocation(line, col, "Expected digit after decimal point in number.")
+                }
+                while (pos < len && text[pos] in '0'..'9') advance()
+            }
+            if (pos < len && (text[pos] == 'e' || text[pos] == 'E')) {
+                advance()
+                if (pos < len && (text[pos] == '+' || text[pos] == '-')) advance()
+                if (pos >= len || text[pos] !in '0'..'9') {
+                    return JsonSyntaxLocation(line, col, "Expected exponent digit in number.")
+                }
+                while (pos < len && text[pos] in '0'..'9') advance()
+            }
+            return null
+        }
+
+        private fun parseLiteral(expected: String): JsonSyntaxLocation? {
+            val startLine = line
+            val startCol = col
+            for (i in expected.indices) {
+                if (pos >= len || text[pos] != expected[i]) {
+                    return JsonSyntaxLocation(startLine, startCol, "Invalid JSON literal while expecting '$expected'.")
+                }
+                advance()
+            }
+            return null
+        }
+
+        private fun skipWhitespace() {
+            while (pos < len) {
+                when (text[pos]) {
+                    ' ', '\t', '\r', '\n', '\uFEFF' -> advance()
+                    else -> return
+                }
+            }
+        }
+
+        private fun advance() {
+            if (text[pos] == '\n') {
+                line++
+                col = 1
+            } else {
+                col++
+            }
+            pos++
+        }
+
+        private fun isHexDigit(ch: Char): Boolean =
+            ch in '0'..'9' || ch in 'a'..'f' || ch in 'A'..'F'
+
+        private fun describeChar(ch: Char): String = when (ch) {
+            '\n' -> "\\n"
+            '\r' -> "\\r"
+            '\t' -> "\\t"
+            else -> ch.toString()
+        }
+    }
+
     /**
      * Validates nested JSON structure safely and returns a list of path-scoped issues.
      */
     fun validateJsonStructure(jsonString: String): List<String> {
+        val locationReport = validateJsonWithLocation(jsonString)
+        if (!locationReport.isValid) {
+            return listOf(locationReport.formattedMessage())
+        }
         val issues = ArrayList<String>()
         val trimmed = jsonString.trim()
-        if (trimmed.isEmpty()) {
-            issues.add("JSON content is empty.")
-            return issues
-        }
         fun walk(reader: JsonReader, depth: Int) {
             if (depth > 64) {
                 if (issues.size < 200) issues.add("Excessive JSON nesting depth (> 64 levels).")

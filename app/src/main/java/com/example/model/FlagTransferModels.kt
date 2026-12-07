@@ -23,6 +23,8 @@ data class TransferSubFlag(
     val isUnknown: Boolean = false,
     val rawValueSuffix: String? = null,
     val rawEntryString: String? = null,
+    val isEnabled: Boolean = true,
+    val isBooleanValue: Boolean = true,
     val isModified: Boolean = false,
     val lastEditedAt: Long? = null
 )
@@ -47,7 +49,10 @@ data class TransferUniversalFlag(
     val lastEditedAt: Long? = null,
     val lastTransferredAt: Long? = null,
     val transferCount: Int = 0
-)
+) {
+    val enabledSubFlagsCount: Int get() = subFlags.count { it.isEnabled }
+    val disabledSubFlagsCount: Int get() = subFlags.count { !it.isEnabled }
+}
 
 data class TransferFileMetadata(
     val fileName: String,

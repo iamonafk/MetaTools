@@ -93,9 +93,14 @@ import com.example.data.FlagAnalysisAdvancedEngine
 import com.example.data.FlagAnalysisEngine
 import com.example.data.MetaToolsSharedUtils
 import com.example.data.StreamingJsonIo
+import com.example.model.AnalysisExportOptions
+import com.example.model.AnalysisHushGramExportMeta
+import com.example.model.AnalysisIBackupExportMeta
+import com.example.model.AnalysisInstaAirExportMeta
 import com.example.model.AnalyzedSubFlag
 import com.example.model.AnalyzedUniversalFlag
 import com.example.model.BackupFileType
+import com.example.model.FlagAnalysisExportFormat
 import com.example.model.FlagAnalysisFilter
 import com.example.model.ModifiedStateFilter
 import com.example.model.OriginalStateFilter
@@ -175,6 +180,7 @@ fun FlagAnalysisScreen(
     var showExportDialog by remember { mutableStateOf(false) }
     var showSaveCollectionDialog by remember { mutableStateOf(false) }
     var exportFileNameInput by remember { mutableStateOf("") }
+    var exportOptions by remember { mutableStateOf(AnalysisExportOptions()) }
     var exportValidationErrors by remember { mutableStateOf<List<String>>(emptyList()) }
 
     var quickModalTitle by remember { mutableStateOf<String?>(null) }
@@ -229,7 +235,14 @@ fun FlagAnalysisScreen(
         contract = ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri: Uri? ->
         if (uri != null && state != null) {
-            viewModel.exportAnalysisBackupToUri(uri) { result ->
+            val chosenName = exportFileNameInput.trim().ifEmpty {
+                FlagAnalysisEngine.getSuggestedExportFileName(state!!, exportOptions.format)
+            }
+            viewModel.exportAnalysisBackupToUri(
+                uri = uri,
+                options = exportOptions,
+                finalFileName = chosenName
+            ) { result ->
                 if (result.isSuccess) {
                     showExportDialog = false
                 }
@@ -399,8 +412,10 @@ fun FlagAnalysisScreen(
                                 state = currentState,
                                 stats = stats,
                                 onExportClick = {
-                                    exportValidationErrors = FlagAnalysisEngine.validateBackup(currentState)
-                                    exportFileNameInput = FlagAnalysisEngine.getSuggestedExportFileName(currentState)
+                                    val initOpts = FlagAnalysisEngine.defaultExportOptionsForState(currentState)
+                                    exportOptions = initOpts
+                                    exportValidationErrors = FlagAnalysisEngine.validateBackupForFormat(currentState, initOpts)
+                                    exportFileNameInput = FlagAnalysisEngine.getSuggestedExportFileName(currentState, initOpts.format)
                                     showExportDialog = true
                                 },
                                 onCompareClick = { showCompareDialog = true },
@@ -827,17 +842,35 @@ fun FlagAnalysisScreen(
 
     // Export Dialog
     if (showExportDialog && state != null) {
+        val currentState = state!!
         ExportBackupDialog(
-            state = state!!,
+            state = currentState,
             fileNameInput = exportFileNameInput,
+            exportOptions = exportOptions,
             validationErrors = exportValidationErrors,
             onFileNameChanged = { exportFileNameInput = it },
+            onOptionsChanged = { updated ->
+                val formatChanged = updated.format != exportOptions.format
+                exportOptions = updated
+                if (formatChanged) {
+                    exportFileNameInput = FlagAnalysisEngine.replaceFileExtensionForFormat(
+                        exportFileNameInput.ifBlank { FlagAnalysisEngine.getSuggestedExportFileName(currentState, updated.format) },
+                        updated.format
+                    )
+                }
+                exportValidationErrors = FlagAnalysisEngine.validateBackupForFormat(currentState, updated)
+            },
             onDismiss = { showExportDialog = false },
             onConfirmExport = {
-                val finalName = exportFileNameInput.trim().ifEmpty {
-                    FlagAnalysisEngine.getSuggestedExportFileName(state!!)
+                val errs = FlagAnalysisEngine.validateBackupForFormat(currentState, exportOptions)
+                exportValidationErrors = errs
+                if (errs.isEmpty()) {
+                    val finalName = exportFileNameInput.trim().ifEmpty {
+                        FlagAnalysisEngine.getSuggestedExportFileName(currentState, exportOptions.format)
+                    }
+                    exportFileNameInput = finalName
+                    exportLauncher.launch(finalName)
                 }
-                exportLauncher.launch(finalName)
             }
         )
     }
@@ -1258,8 +1291,14 @@ private fun AnalysisDashboardCard(
                         .background(if (state.fileType == BackupFileType.IBACKUP) AccentGreenContainer else Color(0xFF1E3A5F))
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
+                    val formatLabel = when (state.detectedExportFormat) {
+                        FlagAnalysisExportFormat.IBACKUP -> "iBackup v${state.manifestVersion ?: 2}"
+                        FlagAnalysisExportFormat.HUSH_GRAM -> "HushGram JSON"
+                        FlagAnalysisExportFormat.INSTA_AIR -> "InstaAir JSON"
+                        FlagAnalysisExportFormat.JSON -> "JSON Backup"
+                    }
                     Text(
-                        text = if (state.fileType == BackupFileType.IBACKUP) "iBackup v${state.manifestVersion ?: 2}" else "JSON Backup",
+                        text = formatLabel,
                         color = if (state.fileType == BackupFileType.IBACKUP) AccentGreen else Color(0xFF64B5F6),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
@@ -1302,6 +1341,24 @@ private fun AnalysisDashboardCard(
                     color = if (stats.modifiedCount > 0) Color(0xFFBA68C8) else TextTertiary,
                     modifier = Modifier.weight(1f)
                 )
+            }
+
+            // Universal flag ON/OFF summary & original vs updated size comparison
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "Universal Rollup: ${stats.allEnabledUniversalCount} All ON • ${stats.allDisabledUniversalCount} All OFF • ${stats.mixedUniversalCount} Mixed" +
+                        if (stats.nonBooleanSubFlags > 0) " • ${stats.nonBooleanSubFlags} Non-Bool" else "",
+                    color = TextSecondary,
+                    fontSize = 11.sp
+                )
+                if (stats.originalByteSize > 0L || stats.estimatedExportBytes > 0L) {
+                    Text(
+                        text = "Size: ${formatAnalysisBytes(stats.originalByteSize)} original → ~${formatAnalysisBytes(stats.estimatedExportBytes)} export",
+                        color = InfoBlue,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
             }
 
             // Progress bar
@@ -2047,17 +2104,35 @@ private fun SubFlagRow(
             Spacer(modifier = Modifier.width(4.dp))
         }
 
-        Switch(
-            checked = subFlag.isEnabled,
-            onCheckedChange = { onToggle() },
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.Black,
-                checkedTrackColor = AccentGreen,
-                uncheckedThumbColor = Color(0xFF757575),
-                uncheckedTrackColor = Color(0xFF2E2E2E)
-            ),
-            modifier = Modifier.testTag("switch_${universalCode}_${subFlag.subCode}")
-        )
+        if (subFlag.isBooleanValue) {
+            Switch(
+                checked = subFlag.isEnabled,
+                onCheckedChange = { onToggle() },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.Black,
+                    checkedTrackColor = AccentGreen,
+                    uncheckedThumbColor = Color(0xFF757575),
+                    uncheckedTrackColor = Color(0xFF2E2E2E)
+                ),
+                modifier = Modifier.testTag("switch_${universalCode}_${subFlag.subCode}")
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0xFF1E2D3E))
+                    .border(1.dp, InfoBlue.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = "VAL: ${subFlag.nonBooleanValueText.ifBlank { "raw" }}",
+                    color = InfoBlue,
+                    fontSize = 10.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
     }
 }
 
@@ -2460,15 +2535,30 @@ private fun CategorySummaryDialog(
     }
 }
 
+private fun formatAnalysisBytes(bytes: Long): String {
+    return when {
+        bytes <= 0L -> "0 B"
+        bytes < 1024L -> "$bytes B"
+        bytes < 1024L * 1024L -> String.format(java.util.Locale.US, "%.1f KB", bytes / 1024f)
+        else -> String.format(java.util.Locale.US, "%.2f MB", bytes / (1024f * 1024f))
+    }
+}
+
 @Composable
 private fun ExportBackupDialog(
     state: ParsedBackupState,
     fileNameInput: String,
+    exportOptions: AnalysisExportOptions,
     validationErrors: List<String>,
     onFileNameChanged: (String) -> Unit,
+    onOptionsChanged: (AnalysisExportOptions) -> Unit,
     onDismiss: () -> Unit,
     onConfirmExport: () -> Unit
 ) {
+    val estimatedBytes = remember(state, exportOptions.format) {
+        FlagAnalysisEngine.estimateExportSizeBytes(state, exportOptions.format)
+    }
+
     Dialog(onDismissRequest = onDismiss) {
         Card(
             modifier = Modifier
@@ -2479,31 +2569,76 @@ private fun ExportBackupDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Export Updated Backup",
-                        color = TextPrimary,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Column {
+                        Text(
+                            text = "Export Updated Backup",
+                            color = TextPrimary,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Est. output: ~${formatAnalysisBytes(estimatedBytes)} • ${state.totalUniversalFlags} flags",
+                            color = TextSecondary,
+                            fontSize = 11.5.sp
+                        )
+                    }
                     IconButton(onClick = onDismiss) {
                         Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = TextSecondary)
                     }
                 }
 
+                // 4-Format Selector
                 Text(
-                    text = "Specify a filename to save the updated backup to your device storage. All original structures, metadata, and untouched entries are preserved.",
-                    color = TextSecondary,
+                    text = "Export Format",
+                    color = TextPrimary,
                     fontSize = 12.5.sp,
-                    lineHeight = 17.sp
+                    fontWeight = FontWeight.SemiBold
                 )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FlagAnalysisExportFormat.entries.forEach { fmt ->
+                        val selected = exportOptions.format == fmt
+                        FilterChip(
+                            selected = selected,
+                            onClick = {
+                                onOptionsChanged(exportOptions.copy(format = fmt))
+                            },
+                            label = {
+                                Text(
+                                    text = "${fmt.displayName} (${fmt.extension})",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = Color(0xFF1E1E1E),
+                                labelColor = TextSecondary,
+                                selectedContainerColor = AccentGreenContainer,
+                                selectedLabelColor = AccentGreen
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = selected,
+                                borderColor = AmoledBorder,
+                                selectedBorderColor = AccentGreen
+                            ),
+                            modifier = Modifier.testTag("chip_export_format_${fmt.name.lowercase()}")
+                        )
+                    }
+                }
 
                 // Validation Status
                 if (validationErrors.isEmpty()) {
@@ -2518,9 +2653,9 @@ private fun ExportBackupDialog(
                         Icon(imageVector = Icons.Default.CheckCircle, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Validation passed: structure is intact and ready for MetaConfig import.",
+                            text = "Validation passed for ${exportOptions.format.displayName}. _qe_overrides_, unknowns & non-boolean values preserved.",
                             color = TextPrimary,
-                            fontSize = 12.sp
+                            fontSize = 11.5.sp
                         )
                     }
                 } else {
@@ -2533,22 +2668,121 @@ private fun ExportBackupDialog(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = "Validation Warnings:",
+                            text = "Required for ${exportOptions.format.displayName}:",
                             color = DangerRed,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )
                         validationErrors.forEach { err ->
-                            Text(text = "• $err", color = TextPrimary, fontSize = 11.5.sp)
+                            Text(text = "• $err", color = TextPrimary, fontSize = 11.sp)
                         }
                     }
+                }
+
+                // Format-specific isolated metadata inputs
+                when (exportOptions.format) {
+                    FlagAnalysisExportFormat.IBACKUP -> {
+                        val m = exportOptions.iBackupMeta
+                        OutlinedTextField(
+                            value = m.name,
+                            onValueChange = { onOptionsChanged(exportOptions.copy(iBackupMeta = m.copy(name = it))) },
+                            label = { Text("iBackup Name") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = m.author,
+                                onValueChange = { onOptionsChanged(exportOptions.copy(iBackupMeta = m.copy(author = it))) },
+                                label = { Text("Author") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = m.version,
+                                onValueChange = { onOptionsChanged(exportOptions.copy(iBackupMeta = m.copy(version = it))) },
+                                label = { Text("Version") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    FlagAnalysisExportFormat.INSTA_AIR -> {
+                        val m = exportOptions.instaAirMeta
+                        Text("InstaAir Header Metadata (isolated)", color = TextSecondary, fontSize = 11.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = m.hostVersion,
+                                onValueChange = { onOptionsChanged(exportOptions.copy(instaAirMeta = m.copy(hostVersion = it))) },
+                                label = { Text("Host Version") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f).testTag("input_instaair_version")
+                            )
+                            OutlinedTextField(
+                                value = m.hostCodeText,
+                                onValueChange = { onOptionsChanged(exportOptions.copy(instaAirMeta = m.copy(hostCodeText = it))) },
+                                label = { Text("Host Code") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f).testTag("input_instaair_code")
+                            )
+                        }
+                        OutlinedTextField(
+                            value = m.schemaSha256,
+                            onValueChange = { onOptionsChanged(exportOptions.copy(instaAirMeta = m.copy(schemaSha256 = it))) },
+                            label = { Text("Schema SHA-256 (64 hex)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("input_instaair_sha256")
+                        )
+                        OutlinedTextField(
+                            value = m.schemaParametersText,
+                            onValueChange = { onOptionsChanged(exportOptions.copy(instaAirMeta = m.copy(schemaParametersText = it))) },
+                            label = { Text("Schema Parameters Count") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("input_instaair_params")
+                        )
+                    }
+                    FlagAnalysisExportFormat.HUSH_GRAM -> {
+                        val m = exportOptions.hushGramMeta
+                        Text("HushGram Header Metadata (isolated)", color = TextSecondary, fontSize = 11.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = m.hostVersion,
+                                onValueChange = { onOptionsChanged(exportOptions.copy(hushGramMeta = m.copy(hostVersion = it))) },
+                                label = { Text("Host Version") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f).testTag("input_hushgram_version")
+                            )
+                            OutlinedTextField(
+                                value = m.hostCodeText,
+                                onValueChange = { onOptionsChanged(exportOptions.copy(hushGramMeta = m.copy(hostCodeText = it))) },
+                                label = { Text("Host Code") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f).testTag("input_hushgram_code")
+                            )
+                        }
+                        OutlinedTextField(
+                            value = m.schemaSha256,
+                            onValueChange = { onOptionsChanged(exportOptions.copy(hushGramMeta = m.copy(schemaSha256 = it))) },
+                            label = { Text("Schema SHA-256 (64 hex)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("input_hushgram_sha256")
+                        )
+                        OutlinedTextField(
+                            value = m.schemaParametersText,
+                            onValueChange = { onOptionsChanged(exportOptions.copy(hushGramMeta = m.copy(schemaParametersText = it))) },
+                            label = { Text("Schema Parameters Count") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("input_hushgram_params")
+                        )
+                    }
+                    FlagAnalysisExportFormat.JSON -> Unit
                 }
 
                 // File name input
                 OutlinedTextField(
                     value = fileNameInput,
                     onValueChange = onFileNameChanged,
-                    label = { Text("Output Filename") },
+                    label = { Text("Output Filename (${exportOptions.format.extension})") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2577,13 +2811,14 @@ private fun ExportBackupDialog(
 
                     Button(
                         onClick = onConfirmExport,
+                        enabled = validationErrors.isEmpty(),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("button_confirm_export"),
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black)
                     ) {
-                        Text("Save File", fontWeight = FontWeight.Bold)
+                        Text("Save ${exportOptions.format.displayName}", fontWeight = FontWeight.Bold)
                     }
                 }
             }

@@ -314,11 +314,11 @@ object StreamingJsonIo {
     /**
      * Helper to open JsonWriter with consistent pretty or compact formatting.
      */
-    fun createJsonWriter(sink: BufferedSink, pretty: Boolean): JsonWriter {
+    fun createJsonWriter(sink: BufferedSink, pretty: Boolean, indentString: String = "  "): JsonWriter {
         return JsonWriter.of(sink).apply {
             isLenient = true
             serializeNulls = true
-            indent = if (pretty) "  " else ""
+            indent = if (pretty) indentString else ""
         }
     }
 }

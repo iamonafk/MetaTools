@@ -37,6 +37,7 @@ object BackupFileMakerStorage {
     private const val ACTIVE_WORKSPACE_PREF = "backup_maker_prefs"
     private const val KEY_ACTIVE_WS_ID = "active_workspace_id"
     private const val KEY_RECOVERY_WS_ID = "recovery_workspace_id"
+    private const val KEY_SEARCH_HISTORY = "maker_search_history"
 
     private fun rootDir(context: Context): File = File(context.filesDir, DIR_NAME).apply {
         if (!exists()) mkdirs()
@@ -52,6 +53,23 @@ object BackupFileMakerStorage {
     fun setActiveWorkspaceId(context: Context, id: String) {
         context.getSharedPreferences(ACTIVE_WORKSPACE_PREF, Context.MODE_PRIVATE)
             .edit().putString(KEY_ACTIVE_WS_ID, id).apply()
+    }
+
+    fun loadSearchHistory(context: Context): List<String> {
+        val raw = context.getSharedPreferences(ACTIVE_WORKSPACE_PREF, Context.MODE_PRIVATE)
+            .getString(KEY_SEARCH_HISTORY, "") ?: ""
+        if (raw.isBlank()) return emptyList()
+        return raw.split('\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(12)
+    }
+
+    fun saveSearchHistory(context: Context, queries: List<String>) {
+        context.getSharedPreferences(ACTIVE_WORKSPACE_PREF, Context.MODE_PRIVATE)
+            .edit().putString(KEY_SEARCH_HISTORY, queries.take(12).joinToString("\n")).apply()
+    }
+
+    fun clearSearchHistory(context: Context) {
+        context.getSharedPreferences(ACTIVE_WORKSPACE_PREF, Context.MODE_PRIVATE)
+            .edit().remove(KEY_SEARCH_HISTORY).apply()
     }
 
     fun hasRecoverySession(context: Context): Boolean {

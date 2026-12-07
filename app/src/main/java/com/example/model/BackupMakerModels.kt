@@ -61,7 +61,8 @@ enum class BackupExportScope(val label: String) {
     MODIFIED_ONLY("Modified Flags Only"),
     SINGLE_CATEGORY("Specific Category"),
     UNIVERSAL_ONLY("Universal Flags Only (No Subflags)"),
-    SELECTED_SUBFLAGS("Selected Subflags Only")
+    SELECTED_SUBFLAGS("Selected Subflags Only"),
+    CURRENT_SEARCH("Current Search Results")
 }
 
 enum class BackupMakerMappingChoice(val label: String) {
@@ -85,6 +86,7 @@ enum class MakerFilterOption(val label: String) {
     ENABLED("Enabled"),
     DISABLED("Disabled"),
     MODIFIED("Modified"),
+    UNMODIFIED("Unmodified"),
     NO_SUBFLAGS("No Subflags"),
     HAS_SUBFLAGS("Has Subflags"),
     UNKNOWN("Unknown"),
@@ -110,6 +112,16 @@ enum class MakerSortOrder(val label: String) {
     SUBFLAGS_DESC("Most Subflags"),
     MODIFIED_FIRST("Modified First")
 }
+
+data class MakerDirectSubFlagMatch(
+    val parentFlagId: String,
+    val parentSequenceNumber: Int,
+    val parentCode: String,
+    val parentName: String,
+    val parentCategory: String,
+    val parentIsEnabled: Boolean,
+    val subFlag: MakerSubFlag
+)
 
 data class MakerSubFlag(
     val id: String = MakerFastId.nextSubId(),
@@ -220,7 +232,9 @@ data class MakerDashboardStats(
     val selectedSubFlags: Int = 0,
     val unknownFlags: Int = 0,
     val duplicateCount: Int = 0,
-    val qeOverridesCount: Int = 0
+    val duplicateSubFlagsCount: Int = 0,
+    val qeOverridesCount: Int = 0,
+    val estimatedExportBytes: Long = 0L
 )
 
 data class MakerCategoryStat(

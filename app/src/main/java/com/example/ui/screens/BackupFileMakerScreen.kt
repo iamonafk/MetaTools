@@ -99,11 +99,18 @@ import com.example.model.BackupMakerExportFormat
 import com.example.model.BackupMakerMappingChoice
 import com.example.model.BackupMakerSection
 import com.example.model.MakerDashboardStats
+import com.example.model.MakerDirectSubFlagMatch
 import com.example.model.MakerFilterOption
 import com.example.model.MakerSearchTarget
 import com.example.model.MakerSortOrder
 import com.example.model.MakerUniversalFlag
 import com.example.model.MakerValueType
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import com.example.ui.components.BackupMakerExportSection
 import com.example.ui.components.BackupMakerPreviewSection
 import com.example.ui.components.BannerTone
@@ -166,7 +173,9 @@ fun BackupFileMakerScreen(
     val sourceLabel by makerViewModel.sourceLabel.collectAsStateWithLifecycle()
     val allFlags by makerViewModel.flags.collectAsStateWithLifecycle()
     val displayedFlags by makerViewModel.displayedFlags.collectAsStateWithLifecycle()
+    val directSubFlagMatches by makerViewModel.directSubFlagMatches.collectAsStateWithLifecycle()
     val searchQuery by makerViewModel.searchQuery.collectAsStateWithLifecycle()
+    val searchHistory by makerViewModel.searchHistory.collectAsStateWithLifecycle()
     val searchTarget by makerViewModel.searchTarget.collectAsStateWithLifecycle()
     val filterOption by makerViewModel.filterOption.collectAsStateWithLifecycle()
     val categoryFilter by makerViewModel.categoryFilter.collectAsStateWithLifecycle()
@@ -256,6 +265,7 @@ fun BackupFileMakerScreen(
     }
 
     val pagedFlags = remember(displayedFlags, visibleLimit) { displayedFlags.take(visibleLimit) }
+    val pagedDirectSubs = remember(directSubFlagMatches, visibleLimit) { directSubFlagMatches.take(visibleLimit) }
 
     val initialPos = remember { makerViewModel.getSectionScrollPosition(activeSection) }
     val listState = rememberLazyListState(
@@ -827,8 +837,20 @@ fun BackupFileMakerScreen(
                                         )
                                     }
                                     if (stat.universalCount > 0 && stat.categoryName != "See All Flags") {
+                                        TextButton(
+                                            onClick = { makerViewModel.setCategoryEnabled(stat.categoryName, enabled = true) },
+                                            modifier = Modifier.testTag("btn_cat_enable_${stat.categoryName}")
+                                        ) {
+                                            Text("On", color = AccentGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                        TextButton(
+                                            onClick = { makerViewModel.setCategoryEnabled(stat.categoryName, enabled = false) },
+                                            modifier = Modifier.testTag("btn_cat_disable_${stat.categoryName}")
+                                        ) {
+                                            Text("Off", color = UpdatedOrange, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
                                         TextButton(onClick = { makerViewModel.selectCategoryFlags(stat.categoryName, includeSubFlags = false) }) {
-                                            Text("Sel", color = AccentGreen, fontSize = 11.sp)
+                                            Text("Sel", color = InfoBlue, fontSize = 11.sp)
                                         }
                                     }
                                     if (stat.universalCount > 0) {
@@ -932,15 +954,43 @@ fun BackupFileMakerScreen(
                                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = AccentGreen) },
                                 trailingIcon = {
                                     if (searchQuery.isNotEmpty()) {
-                                        IconButton(onClick = { makerViewModel.updateSearchQuery("") }) {
+                                        IconButton(onClick = {
+                                            makerViewModel.commitSearchToHistory()
+                                            makerViewModel.updateSearchQuery("")
+                                        }) {
                                             Icon(Icons.Default.Close, contentDescription = "Clear", tint = TextSecondary)
                                         }
                                     }
                                 },
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(onSearch = { makerViewModel.commitSearchToHistory() }),
                                 singleLine = true,
                                 colors = makerDarkColors(),
                                 modifier = Modifier.fillMaxWidth().testTag("search_maker_flags_input")
                             )
+
+                            if (searchHistory.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Recent:", color = TextTertiary, fontSize = 10.sp)
+                                    searchHistory.forEach { term ->
+                                        MakerPill(
+                                            label = term,
+                                            selected = searchQuery.equals(term, ignoreCase = true),
+                                            accent = AccentGreen
+                                        ) { makerViewModel.updateSearchQuery(term) }
+                                    }
+                                    TextButton(
+                                        onClick = { makerViewModel.clearSearchHistory() },
+                                        modifier = Modifier.heightIn(min = 32.dp).testTag("btn_maker_clear_search_history")
+                                    ) {
+                                        Text("Clear", color = DangerRed, fontSize = 10.sp)
+                                    }
+                                }
+                            }
 
                             // Search Target Chips
                             Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1030,7 +1080,7 @@ fun BackupFileMakerScreen(
                         }
                     }
 
-                    if (pagedFlags.isEmpty()) {
+                    if (pagedFlags.isEmpty() && pagedDirectSubs.isEmpty()) {
                         item(key = "maker_empty_flags") {
                             Card(
                                 modifier = Modifier.fillMaxWidth().border(1.dp, AmoledBorder, RoundedCornerShape(12.dp)),
@@ -1057,30 +1107,78 @@ fun BackupFileMakerScreen(
                             }
                         }
                     } else {
-                        items(items = pagedFlags, key = { it.id }) { flag ->
-                            val isSelected = selectedFlagIds.contains(flag.id)
-                            val isExpanded = expandedFlagIds.contains(flag.id)
-                            MakerUniversalFlagCard(
-                                flag = flag,
-                                isSelected = isSelected,
-                                isExpanded = isExpanded,
-                                selectedSubIds = selectedSubFlagIdsByParent[flag.id] ?: emptySet(),
-                                onToggleSelect = { makerViewModel.toggleSelectFlag(flag.id) },
-                                onToggleExpand = { makerViewModel.toggleFlagExpanded(flag.id) },
-                                onToggleUniversalSwitch = { makerViewModel.toggleUniversalSwitch(flag.id) },
-                                onEdit = { editingFlag = flag },
-                                onToggleFavorite = { makerViewModel.toggleFavoriteFlag(flag.id) },
-                                onDuplicate = { makerViewModel.duplicateFlagEntry(flag) },
-                                onRestoreOriginal = { makerViewModel.restoreSingleFlagOriginal(flag.id) },
-                                onDelete = { makerViewModel.removeUniversalFlag(flag.id) },
-                                onToggleSubSelect = { subId -> makerViewModel.toggleSelectSubFlag(flag.id, subId) },
-                                onToggleSubBoolean = { subId -> makerViewModel.toggleSingleSubFlagBoolean(flag.id, subId) },
-                                onSetAllSubs = { newVal -> makerViewModel.setAllSubFlagsInParent(flag.id, newVal) }
-                            )
+                        if (pagedDirectSubs.isNotEmpty() && activeSection != BackupMakerSection.SELECTED_FLAGS) {
+                            item(key = "maker_direct_sub_header") {
+                                Text(
+                                    text = "MATCHING SUB-FLAGS (${directSubFlagMatches.size})",
+                                    color = InfoBlue,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 2.dp)
+                                )
+                            }
+                            items(
+                                items = pagedDirectSubs,
+                                key = { m -> "dsub_${m.parentFlagId}_${m.subFlag.id}" }
+                            ) { match ->
+                                val parentFlag = remember(allFlags, match.parentFlagId) {
+                                    allFlags.firstOrNull { it.id == match.parentFlagId }
+                                }
+                                val isSubSelected = selectedSubFlagIdsByParent[match.parentFlagId]?.contains(match.subFlag.id) == true
+                                MakerDirectSubFlagCard(
+                                    match = match,
+                                    highlightQuery = searchQuery,
+                                    isSelected = isSubSelected,
+                                    onToggleSelect = { makerViewModel.toggleSelectSubFlag(match.parentFlagId, match.subFlag.id) },
+                                    onToggleBooleanOrIncluded = { makerViewModel.toggleSingleSubFlagBoolean(match.parentFlagId, match.subFlag.id) },
+                                    onEditParent = { if (parentFlag != null) editingFlag = parentFlag },
+                                    onCopySubCode = {
+                                        val codeTxt = match.subFlag.code.ifBlank { match.subFlag.name }
+                                        clipboard.setText(AnnotatedString(codeTxt))
+                                        Toast.makeText(context, "Copied subflag code: $codeTxt", Toast.LENGTH_SHORT).show()
+                                    },
+                                    onCopySubName = {
+                                        clipboard.setText(AnnotatedString(match.subFlag.name))
+                                        Toast.makeText(context, "Copied subflag name: ${match.subFlag.name}", Toast.LENGTH_SHORT).show()
+                                    }
+                                )
+                            }
                         }
 
-                        if (pagedFlags.size < displayedFlags.size) {
+                        if (pagedFlags.isNotEmpty()) {
+                            items(items = pagedFlags, key = { it.id }) { flag ->
+                                val isSelected = selectedFlagIds.contains(flag.id)
+                                val isExpanded = expandedFlagIds.contains(flag.id)
+                                MakerUniversalFlagCard(
+                                    flag = flag,
+                                    highlightQuery = searchQuery,
+                                    isSelected = isSelected,
+                                    isExpanded = isExpanded,
+                                    selectedSubIds = selectedSubFlagIdsByParent[flag.id] ?: emptySet(),
+                                    onToggleSelect = { makerViewModel.toggleSelectFlag(flag.id) },
+                                    onToggleExpand = { makerViewModel.toggleFlagExpanded(flag.id) },
+                                    onToggleUniversalSwitch = { makerViewModel.toggleUniversalSwitch(flag.id) },
+                                    onEdit = { editingFlag = flag },
+                                    onToggleFavorite = { makerViewModel.toggleFavoriteFlag(flag.id) },
+                                    onDuplicate = { makerViewModel.duplicateFlagEntry(flag) },
+                                    onRestoreOriginal = { makerViewModel.restoreSingleFlagOriginal(flag.id) },
+                                    onDelete = { makerViewModel.removeUniversalFlag(flag.id) },
+                                    onToggleSubSelect = { subId -> makerViewModel.toggleSelectSubFlag(flag.id, subId) },
+                                    onToggleSubBoolean = { subId -> makerViewModel.toggleSingleSubFlagBoolean(flag.id, subId) },
+                                    onSetAllSubs = { newVal -> makerViewModel.setAllSubFlagsInParent(flag.id, newVal) },
+                                    onCopyText = { label, text ->
+                                        clipboard.setText(AnnotatedString(text))
+                                        Toast.makeText(context, "Copied $label: $text", Toast.LENGTH_SHORT).show()
+                                    }
+                                )
+                            }
+                        }
+
+                        val remainingUniversal = (displayedFlags.size - pagedFlags.size).coerceAtLeast(0)
+                        val remainingDirectSubs = (directSubFlagMatches.size - pagedDirectSubs.size).coerceAtLeast(0)
+                        if (remainingUniversal > 0 || remainingDirectSubs > 0) {
                             item(key = "maker_load_more") {
+                                val rem = maxOf(remainingUniversal, remainingDirectSubs)
                                 Button(
                                     onClick = { makerViewModel.loadMore() },
                                     colors = ButtonDefaults.buttonColors(containerColor = AmoledCard, contentColor = AccentGreen),
@@ -1090,7 +1188,7 @@ fun BackupFileMakerScreen(
                                         .border(1.dp, AccentGreen, RoundedCornerShape(10.dp))
                                         .testTag("btn_maker_load_more")
                                 ) {
-                                    Text("Load More (${displayedFlags.size - pagedFlags.size} remaining)", fontWeight = FontWeight.Bold)
+                                    Text("Load More ($rem remaining)", fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -1294,9 +1392,10 @@ private fun MakerDashboardCountersCard(stats: MakerDashboardStats) {
                 StatChip("Modified", stats.modifiedFlags.toString(), UpdatedOrange, Modifier.weight(1f))
                 StatChip("Selected", stats.selectedFlags.toString(), InfoBlue, Modifier.weight(1f))
             }
-            if (stats.unknownFlags > 0 || stats.qeOverridesCount > 0 || stats.duplicateCount > 0) {
+            if (stats.unknownFlags > 0 || stats.qeOverridesCount > 0 || stats.duplicateCount > 0 || stats.estimatedExportBytes > 0L) {
+                val estText = MetaToolsSharedUtils.formatBytes(stats.estimatedExportBytes)
                 Text(
-                    text = "Unknown: ${stats.unknownFlags} • Duplicates: ${stats.duplicateCount} • _qe_overrides_: ${stats.qeOverridesCount}",
+                    text = "Unknown: ${stats.unknownFlags} • Dups: ${stats.duplicateCount} (${stats.duplicateSubFlagsCount} sub) • _qe_: ${stats.qeOverridesCount} • Est Size: $estText",
                     color = TextTertiary,
                     fontSize = 10.5.sp
                 )
@@ -1320,9 +1419,116 @@ private fun StatChip(label: String, value: String, color: Color, modifier: Modif
     }
 }
 
+private fun highlightMatchText(text: String, query: String, highlightColor: Color = AccentGreen): AnnotatedString {
+    val q = query.trim()
+    if (q.isEmpty()) return AnnotatedString(text)
+    val start = text.indexOf(q, ignoreCase = true)
+    if (start < 0) return AnnotatedString(text)
+    return buildAnnotatedString {
+        append(text.substring(0, start))
+        withStyle(SpanStyle(color = Color.Black, background = highlightColor, fontWeight = FontWeight.Bold)) {
+            append(text.substring(start, start + q.length))
+        }
+        append(text.substring(start + q.length))
+    }
+}
+
+@Composable
+private fun MakerDirectSubFlagCard(
+    match: MakerDirectSubFlagMatch,
+    highlightQuery: String,
+    isSelected: Boolean,
+    onToggleSelect: () -> Unit,
+    onToggleBooleanOrIncluded: () -> Unit,
+    onEditParent: () -> Unit,
+    onCopySubCode: () -> Unit,
+    onCopySubName: () -> Unit
+) {
+    val sub = match.subFlag
+    val borderColor = when {
+        isSelected -> InfoBlue
+        sub.isModified -> UpdatedOrange
+        sub.valueType == MakerValueType.BOOLEAN && sub.value.equals("true", true) -> AccentGreen.copy(alpha = 0.7f)
+        else -> AmoledBorder
+    }
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
+            .testTag("maker_direct_subflag_card_${match.parentSequenceNumber}_${sub.code}"),
+        colors = CardDefaults.cardColors(containerColor = AmoledCard),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Checkbox(
+                    checked = isSelected,
+                    onCheckedChange = { onToggleSelect() },
+                    colors = CheckboxDefaults.colors(checkedColor = InfoBlue, checkmarkColor = Color.Black)
+                )
+                Column(modifier = Modifier.weight(1f).clickable { onEditParent() }) {
+                    Text(
+                        text = remember(sub.name, highlightQuery) { highlightMatchText(sub.name, highlightQuery) },
+                        color = TextPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (sub.code.isNotBlank()) {
+                            Text(
+                                text = remember(sub.code, highlightQuery) { highlightMatchText("Sub ${sub.code}", highlightQuery, InfoBlue) },
+                                color = InfoBlue,
+                                fontSize = 10.5.sp,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                        Text("${sub.valueType.label}: ${sub.value.ifEmpty { "<empty>" }}", color = AccentGreen, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace)
+                        if (!sub.isIncluded) Text("Excluded", color = DangerRed, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Switch(
+                    checked = if (sub.valueType == MakerValueType.BOOLEAN) sub.value.equals("true", ignoreCase = true) else sub.isIncluded,
+                    onCheckedChange = { onToggleBooleanOrIncluded() },
+                    colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = AccentGreen),
+                    modifier = Modifier.testTag("switch_direct_subflag_${sub.code}")
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                OutlinedButton(onClick = onEditParent, modifier = Modifier.heightIn(min = 38.dp)) {
+                    Icon(Icons.Default.Edit, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Edit Value", color = AccentGreen, fontSize = 11.sp)
+                }
+                if (sub.code.isNotBlank()) {
+                    OutlinedButton(onClick = onCopySubCode, modifier = Modifier.heightIn(min = 38.dp)) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = null, tint = InfoBlue, modifier = Modifier.size(13.dp))
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text("Copy Code", color = InfoBlue, fontSize = 11.sp)
+                    }
+                }
+                OutlinedButton(onClick = onCopySubName, modifier = Modifier.heightIn(min = 38.dp)) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(13.dp))
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text("Copy Name", color = TextSecondary, fontSize = 11.sp)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun MakerUniversalFlagCard(
     flag: MakerUniversalFlag,
+    highlightQuery: String = "",
     isSelected: Boolean,
     isExpanded: Boolean,
     selectedSubIds: Set<String>,
@@ -1336,7 +1542,8 @@ private fun MakerUniversalFlagCard(
     onDelete: () -> Unit,
     onToggleSubSelect: (String) -> Unit,
     onToggleSubBoolean: (String) -> Unit,
-    onSetAllSubs: (String) -> Unit
+    onSetAllSubs: (String) -> Unit,
+    onCopyText: (label: String, text: String) -> Unit = { _, _ -> }
 ) {
     val borderColor = when {
         isSelected -> InfoBlue
@@ -1365,7 +1572,9 @@ private fun MakerUniversalFlagCard(
                 )
                 Column(modifier = Modifier.weight(1f).clickable { onToggleExpand() }) {
                     Text(
-                        text = "#${flag.sequenceNumber} • ${flag.name}",
+                        text = remember(flag.sequenceNumber, flag.name, highlightQuery) {
+                            highlightMatchText("#${flag.sequenceNumber} • ${flag.name}", highlightQuery)
+                        },
                         color = TextPrimary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
@@ -1374,7 +1583,14 @@ private fun MakerUniversalFlagCard(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (flag.code.isNotBlank()) {
-                            Text("Code ${flag.code}", color = InfoBlue, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace)
+                            Text(
+                                text = remember(flag.code, highlightQuery) {
+                                    highlightMatchText("Code ${flag.code}", highlightQuery, InfoBlue)
+                                },
+                                color = InfoBlue,
+                                fontSize = 10.5.sp,
+                                fontFamily = FontFamily.Monospace
+                            )
                         }
                         Text(flag.category, color = AccentGreen, fontSize = 10.5.sp)
                         Text("${flag.subFlags.size} subs", color = TextSecondary, fontSize = 10.5.sp)
@@ -1415,6 +1631,18 @@ private fun MakerUniversalFlagCard(
                     )
                     Spacer(modifier = Modifier.width(3.dp))
                     Text(if (isExpanded) "Hide Subs" else "Subflags (${flag.subFlags.size})", color = InfoBlue, fontSize = 11.sp)
+                }
+                if (flag.code.isNotBlank()) {
+                    OutlinedButton(onClick = { onCopyText("Universal Code", flag.code) }, modifier = Modifier.heightIn(min = 38.dp)) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = null, tint = InfoBlue, modifier = Modifier.size(13.dp))
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text("Copy Code", color = InfoBlue, fontSize = 11.sp)
+                    }
+                }
+                OutlinedButton(onClick = { onCopyText("Universal Name", flag.name) }, modifier = Modifier.heightIn(min = 38.dp)) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(13.dp))
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text("Copy Name", color = TextSecondary, fontSize = 11.sp)
                 }
                 OutlinedButton(onClick = onDuplicate, modifier = Modifier.heightIn(min = 38.dp)) {
                     Icon(Icons.Default.ContentCopy, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(13.dp))
@@ -1463,7 +1691,14 @@ private fun MakerUniversalFlagCard(
                             colors = CheckboxDefaults.colors(checkedColor = InfoBlue, checkmarkColor = Color.Black)
                         )
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("${sub.number}. ${sub.name}", color = TextPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+                            Text(
+                                text = remember(sub.number, sub.name, highlightQuery) {
+                                    highlightMatchText("${sub.number}. ${sub.name}", highlightQuery)
+                                },
+                                color = TextPrimary,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium
+                            )
                             Text(
                                 text = "Code ${sub.code} • ${sub.valueType.label}: ${sub.value.ifEmpty { "<empty>" }}",
                                 color = TextSecondary,
@@ -1471,22 +1706,17 @@ private fun MakerUniversalFlagCard(
                                 fontFamily = FontFamily.Monospace
                             )
                         }
-                        if (sub.valueType == MakerValueType.BOOLEAN) {
-                            Switch(
-                                checked = sub.value.equals("true", ignoreCase = true),
-                                onCheckedChange = { onToggleSubBoolean(sub.id) },
-                                colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = AccentGreen)
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(InfoBlue.copy(alpha = 0.16f))
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                            ) {
-                                Text(sub.value.ifEmpty { "\"\"" }, color = InfoBlue, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                            }
+                        IconButton(
+                            onClick = { onCopyText("Subflag", "${sub.code}:${sub.name}") },
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy subflag", tint = TextTertiary, modifier = Modifier.size(13.dp))
                         }
+                        Switch(
+                            checked = if (sub.valueType == MakerValueType.BOOLEAN) sub.value.equals("true", ignoreCase = true) else sub.isIncluded,
+                            onCheckedChange = { onToggleSubBoolean(sub.id) },
+                            colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = AccentGreen)
+                        )
                     }
                 }
                 if (flag.subFlags.size > visibleSubs.size) {

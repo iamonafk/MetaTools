@@ -25,6 +25,7 @@ import com.example.data.perf.OperationProgressState
 import com.example.data.perf.PerformanceDiagnosticsManager
 import com.example.data.perf.ProcessingStage
 import com.example.model.AnalysisDashboardStats
+import com.example.model.AnalysisExportOptions
 import com.example.model.AnalyzedUniversalFlag
 import com.example.model.BackupComparisonReport
 import com.example.model.BackupIntegrityReport
@@ -449,7 +450,12 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
                     return@collectLatest
                 }
                 val computed = withContext(Dispatchers.Default) {
-                    val stats = FlagAnalysisEngine.calculateDashboardStats(state.flags)
+                    val estBytes = FlagAnalysisEngine.estimateExportSizeBytes(state)
+                    val stats = FlagAnalysisEngine.calculateDashboardStats(
+                        flags = state.flags,
+                        originalByteSize = state.byteSize,
+                        estimatedExportBytes = estBytes
+                    )
                     val filtered = filterAnalysisFlagsInternal(
                         flags = state.flags,
                         query = query,
@@ -2069,12 +2075,20 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun exportAnalysisBackupToUri(uri: Uri, onComplete: (Result<Unit>) -> Unit = {}) {
+    fun exportAnalysisBackupToUri(
+        uri: Uri,
+        options: AnalysisExportOptions? = null,
+        finalFileName: String? = null,
+        onComplete: (Result<Unit>) -> Unit = {}
+    ) {
         val currentState = _flagAnalysisState.value ?: return
+        val usedOptions = options ?: FlagAnalysisEngine.defaultExportOptionsForState(currentState)
+        val savedName = finalFileName?.takeIf { it.isNotBlank() }
+            ?: FlagAnalysisEngine.getSuggestedExportFileName(currentState, usedOptions.format)
         analysisExportJob?.cancel(CancellationException("Replaced by newer export"))
         val jobId = PerformanceDiagnosticsManager.startJob(
             toolId = "flag_analysis",
-            title = "Export ${currentState.fileName}",
+            title = "Export $savedName",
             stage = ProcessingStage.GENERATING_OUTPUT
         )
         analysisExportJob = viewModelScope.launch {
@@ -2082,7 +2096,7 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
                 isActive = true,
                 stage = ProcessingStage.GENERATING_OUTPUT,
                 toolId = "flag_analysis",
-                detail = "Streaming backup export...",
+                detail = "Streaming ${usedOptions.format.displayName} export...",
                 jobId = jobId
             )
             try {
@@ -2093,7 +2107,12 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
                         uri = uri,
                         toolId = "flag_analysis"
                     ) { sink ->
-                        FlagAnalysisEngine.writeExportToSink(sink, currentState, pretty = true)
+                        FlagAnalysisEngine.writeExportToSink(
+                            sink = sink,
+                            state = currentState,
+                            pretty = true,
+                            options = usedOptions
+                        )
                     }
                 }
                 PerformanceDiagnosticsManager.finishJob(jobId, success = true)
@@ -2101,10 +2120,12 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
                     isActive = false,
                     stage = ProcessingStage.COMPLETED,
                     toolId = "flag_analysis",
-                    detail = "Saved modified backup",
+                    detail = "Saved $savedName (${usedOptions.format.displayName})",
                     progress = 1f
                 )
-                _uiEvents.emit(UiEvent.ShowToast("Exported backup saved successfully!"))
+                _uiEvents.emit(
+                    UiEvent.ShowToast("Exported $savedName (${usedOptions.format.displayName}) successfully!")
+                )
                 onComplete(Result.success(Unit))
             } catch (ce: CancellationException) {
                 PerformanceDiagnosticsManager.finishJob(jobId, success = false, cancelled = true)

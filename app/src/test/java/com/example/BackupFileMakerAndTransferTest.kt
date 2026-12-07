@@ -110,16 +110,17 @@ class BackupFileMakerAndTransferTest {
         vm.deselectCategoryFlags(TransferFileSide.FILE_A, storiesCat)
         assertEquals(2, vm.selectedFlagIds.value.size) // Reels remain selected!
 
-        // File B independent category + subflag selection
+        // File B independent category + subflag selection (selecting child subflags syncs File B parent)
         val directCat = MetaConfigParser.detectCategory("ig_direct_voice_speed")
         vm.selectCategorySubFlags(TransferFileSide.FILE_B, directCat)
         assertEquals(1, vm.selectedFileBSubFlagIdsByParent.value.size)
+        assertEquals(1, vm.selectedFileBIds.value.size)
 
-        // 4. Number Range independent selection with category filter
+        // 4. Number Range independent selection in File A preserves File B selections untouched
         vm.setCategoryFilter(storiesCat)
         vm.selectByNumberRange(TransferFileSide.FILE_A, 1, 4, applyCategoryFilter = true, replaceExisting = true)
         assertEquals(2, vm.selectedFlagIds.value.size) // Only #3 and #4 in Stories
-        assertEquals(0, vm.selectedFileBIds.value.size)
+        assertEquals(1, vm.selectedFileBIds.value.size) // File B remains unchanged
 
         // 5. Selection Collections (Save, Rename, Restore, Export, Copy to B)
         vm.saveSelectionCollection(TransferFileSide.FILE_A, "Stories Collection")
@@ -416,4 +417,81 @@ class BackupFileMakerAndTransferTest {
         assertEquals(1, decoded.size)
         assertEquals("Preset Pack", decoded.first().iBackupMeta?.name)
     }
+
+    @Test
+    fun backupMaker_subFlagSearchIsolatesMatchingSubFlagsAndCategoryToggleSyncs() = kotlinx.coroutines.runBlocking {
+        val f1 = MakerUniversalFlag(
+            sequenceNumber = 1,
+            code = "1001",
+            name = "ig_reels_main",
+            category = "Reels",
+            isEnabled = false,
+            subFlags = listOf(
+                MakerSubFlag(number = 1, code = "0", name = "target_unique_subflag", value = "true"),
+                MakerSubFlag(number = 2, code = "1", name = "unrelated_sibling", value = "false")
+            )
+        )
+        val f2 = MakerUniversalFlag(
+            sequenceNumber = 2,
+            code = "1002",
+            name = "ig_stories_other",
+            category = "Stories",
+            isEnabled = false,
+            subFlags = listOf(
+                MakerSubFlag(number = 1, code = "0", name = "another_flag_param", value = "true")
+            )
+        )
+        val searchRes = BackupFileMakerEngine.searchAndFilterWithSubMatches(
+            flags = listOf(f1, f2),
+            query = "target_unique_subflag",
+            searchTarget = com.example.model.MakerSearchTarget.ALL,
+            filterOption = com.example.model.MakerFilterOption.ALL,
+            categoryFilter = "See All Flags",
+            sortOrder = com.example.model.MakerSortOrder.FLAG_NUMBER,
+            selectedFlagIds = emptySet(),
+            searchIndex = BackupFileMakerEngine.buildSearchIndex(listOf(f1, f2))
+        )
+        assertTrue(searchRes.universalMatches.isEmpty())
+        assertEquals(1, searchRes.directSubFlagMatches.size)
+        assertEquals("target_unique_subflag", searchRes.directSubFlagMatches.first().subFlag.name)
+
+        // Category enable/disable synchronization
+        val vm = BackupFileMakerViewModel(app)
+        val looper = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        looper.idle()
+        vm.createEmptyBackupWorkspace("CatSyncTest")
+        repeat(60) {
+            looper.idle()
+            if (vm.mappingChoice.value == com.example.model.BackupMakerMappingChoice.EMPTY_BACKUP) return@repeat
+            kotlinx.coroutines.delay(25)
+        }
+        vm.addCustomUniversalFlag("1001", "ig_reels_main", "Reels", isEnabled = false, initialSubs = f1.subFlags)
+        vm.addCustomUniversalFlag("1002", "ig_stories_other", "Stories", isEnabled = true, initialSubs = f2.subFlags)
+        repeat(40) {
+            looper.idle()
+            if (vm.flags.value.any { it.code == "1001" } && vm.flags.value.any { it.code == "1002" }) return@repeat
+            kotlinx.coroutines.delay(25)
+        }
+
+        vm.setCategoryEnabled("Reels", true)
+        repeat(40) {
+            looper.idle()
+            if (vm.flags.value.firstOrNull { it.code == "1001" }?.isEnabled == true) return@repeat
+            kotlinx.coroutines.delay(25)
+        }
+        val reelsFlag = vm.flags.value.first { it.code == "1001" }
+        val storiesFlag = vm.flags.value.first { it.code == "1002" }
+        assertTrue(reelsFlag.isEnabled)
+        assertTrue(storiesFlag.isEnabled)
+
+        vm.setCategoryEnabled("Reels", false)
+        repeat(40) {
+            looper.idle()
+            if (vm.flags.value.firstOrNull { it.code == "1001" }?.isEnabled == false) return@repeat
+            kotlinx.coroutines.delay(25)
+        }
+        assertFalse(vm.flags.value.first { it.code == "1001" }.isEnabled)
+        assertTrue(vm.flags.value.first { it.code == "1002" }.isEnabled)
+    }
 }
+

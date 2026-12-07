@@ -338,7 +338,8 @@ fun FlagEditDetailDialog(
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             OutlinedTextField(
                                 value = sub.code,
@@ -350,7 +351,7 @@ fun FlagEditDetailDialog(
                                 label = { Text("Code") },
                                 singleLine = true,
                                 colors = darkFieldColors(),
-                                modifier = Modifier.weight(0.35f)
+                                modifier = Modifier.weight(0.32f)
                             )
                             OutlinedTextField(
                                 value = sub.name,
@@ -362,8 +363,35 @@ fun FlagEditDetailDialog(
                                 label = { Text("Subflag Name") },
                                 singleLine = true,
                                 colors = darkFieldColors(),
-                                modifier = Modifier.weight(0.65f)
+                                modifier = Modifier.weight(0.50f)
                             )
+                            if (sub.isBooleanValue) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.weight(0.18f)
+                                ) {
+                                    Text(
+                                        text = if (sub.isEnabled) "ON" else "OFF",
+                                        color = if (sub.isEnabled) AccentGreen else DangerRed,
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Switch(
+                                        checked = sub.isEnabled,
+                                        onCheckedChange = { enabledNow ->
+                                            editedSubs = editedSubs.mapIndexed { i, s ->
+                                                if (i == idx) FlagTransferParserEngine.applySubFlagEnabled(s, enabledNow) else s
+                                            }
+                                        },
+                                        colors = SwitchDefaults.colors(
+                                            checkedThumbColor = Color.Black,
+                                            checkedTrackColor = AccentGreen,
+                                            uncheckedThumbColor = TextSecondary,
+                                            uncheckedTrackColor = AmoledCard
+                                        )
+                                    )
+                                }
+                            }
                         }
                     }
                 }

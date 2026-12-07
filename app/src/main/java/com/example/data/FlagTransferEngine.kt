@@ -235,13 +235,87 @@ object FlagTransferEngine {
                     flagCode = after.code,
                     flagName = after.name,
                     fieldChanged = "Subflags (${before.subFlags.size} -> ${after.subFlags.size})",
-                    oldValue = before.subFlags.joinToString(", ") { "${it.code}:${it.name}" }.take(120),
-                    newValue = after.subFlags.joinToString(", ") { "${it.code}:${it.name}" }.take(120),
+                    oldValue = before.subFlags.joinToString(", ") { "${it.code}:${it.name}[${it.isEnabled}]" }.take(120),
+                    newValue = after.subFlags.joinToString(", ") { "${it.code}:${it.name}[${it.isEnabled}]" }.take(120),
                     timestamp = now
                 )
             )
         }
         return changes
+    }
+
+    fun setSingleSubFlagEnabled(
+        flags: List<TransferUniversalFlag>,
+        parentFlagId: String,
+        subFlagId: String,
+        enabled: Boolean
+    ): Pair<List<TransferUniversalFlag>, TransferUniversalFlag?> {
+        var updatedFlag: TransferUniversalFlag? = null
+        val now = System.currentTimeMillis()
+        val updated = flags.map { flag ->
+            if (flag.id != parentFlagId) return@map flag
+            var subChanged = false
+            val newSubs = flag.subFlags.map { sub ->
+                if (sub.id == subFlagId && sub.isBooleanValue) {
+                    subChanged = true
+                    FlagTransferParserEngine.applySubFlagEnabled(sub, enabled)
+                } else {
+                    sub
+                }
+            }
+            if (subChanged) {
+                flag.copy(subFlags = newSubs, isModified = true, lastEditedAt = now).also { updatedFlag = it }
+            } else flag
+        }
+        return updated to updatedFlag
+    }
+
+    fun setAllSubFlagsEnabledInParent(
+        flags: List<TransferUniversalFlag>,
+        parentFlagId: String,
+        enabled: Boolean
+    ): Pair<List<TransferUniversalFlag>, Int> {
+        var count = 0
+        val now = System.currentTimeMillis()
+        val updated = flags.map { flag ->
+            if (flag.id != parentFlagId) return@map flag
+            var changed = false
+            val newSubs = flag.subFlags.map { sub ->
+                if (sub.isBooleanValue) {
+                    changed = true
+                    count++
+                    FlagTransferParserEngine.applySubFlagEnabled(sub, enabled)
+                } else sub
+            }
+            if (changed) flag.copy(subFlags = newSubs, isModified = true, lastEditedAt = now) else flag
+        }
+        return updated to count
+    }
+
+    fun setSelectedSubFlagsEnabled(
+        flags: List<TransferUniversalFlag>,
+        selectedParentIds: Set<String>,
+        selectedSubFlagIdsByParent: Map<String, Set<String>>,
+        enabled: Boolean
+    ): Pair<List<TransferUniversalFlag>, Int> {
+        if (selectedParentIds.isEmpty() && selectedSubFlagIdsByParent.isEmpty()) return flags to 0
+        var toggledCount = 0
+        val now = System.currentTimeMillis()
+        val updated = flags.map { flag ->
+            val explicitSubs = selectedSubFlagIdsByParent[flag.id]
+            val targetAllInParent = selectedParentIds.contains(flag.id) && explicitSubs == null
+            if (explicitSubs.isNullOrEmpty() && !targetAllInParent) return@map flag
+            var flagChanged = false
+            val newSubs = flag.subFlags.map { sub ->
+                if (sub.isBooleanValue && (targetAllInParent || explicitSubs?.contains(sub.id) == true)) {
+                    flagChanged = true
+                    toggledCount++
+                    FlagTransferParserEngine.applySubFlagEnabled(sub, enabled)
+                } else sub
+            }
+            if (flagChanged) flag.copy(subFlags = newSubs, isModified = true, lastEditedAt = now) else flag
+        }
+        return updated to toggledCount
     }
 
     fun restoreOriginalFlag(flag: TransferUniversalFlag): TransferUniversalFlag {
@@ -681,8 +755,8 @@ object FlagTransferEngine {
             if (peer == null) {
                 missingFromB.add(a)
             } else {
-                val aSig = a.subFlags.joinToString("|") { "${it.code}:${it.name}" }
-                val bSig = peer.subFlags.joinToString("|") { "${it.code}:${it.name}" }
+                val aSig = a.subFlags.joinToString("|") { "${it.code}:${it.name}:${it.isEnabled}" }
+                val bSig = peer.subFlags.joinToString("|") { "${it.code}:${it.name}:${it.isEnabled}" }
                 if (a.code == peer.code && a.name == peer.name && aSig == bSig) {
                     identical.add(a)
                 } else {

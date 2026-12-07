@@ -367,7 +367,8 @@ fun BackupMakerExportSection(
                     "analysis" to "Backup Analysis Report",
                     "validation" to "Validation Report",
                     "unknown" to "Unknown Flags Report",
-                    "duplicates" to "Duplicates Report"
+                    "duplicates" to "Duplicates Report",
+                    "missing_mapping" to "Missing Mapping Report"
                 ).forEach { (kind, label) ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),

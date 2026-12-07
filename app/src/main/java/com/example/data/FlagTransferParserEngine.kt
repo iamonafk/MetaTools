@@ -549,6 +549,7 @@ object FlagTransferParserEngine {
                 else -> "Unknown Subflag"
             }
             val isSubUnknown = sLeftIsNum && mappedSub == null
+            val (subEnabled, subIsBoolean) = parseSubFlagValueState(rawSubEntry, suffix)
 
             subFlags.add(
                 TransferSubFlag(
@@ -559,7 +560,9 @@ object FlagTransferParserEngine {
                     originalName = if (!sLeftIsNum) sLeft else "",
                     isUnknown = isSubUnknown,
                     rawValueSuffix = suffix,
-                    rawEntryString = rawSubEntry
+                    rawEntryString = rawSubEntry,
+                    isEnabled = subEnabled,
+                    isBooleanValue = subIsBoolean
                 )
             )
         }
@@ -694,15 +697,16 @@ object FlagTransferParserEngine {
             writer.name(key)
             writer.beginArray()
             for (sub in flag.subFlags) {
+                val prefix = if (sub.code.isNotBlank()) sub.code else sub.name
                 val line = when {
                     !sub.isModified && !sub.rawEntryString.isNullOrBlank() -> sub.rawEntryString
-                    sub.rawValueSuffix != null -> {
-                        val prefix = if (sub.code.isNotBlank()) sub.code else sub.name
-                        "$prefix${sub.rawValueSuffix}"
+                    !sub.isBooleanValue && sub.rawValueSuffix != null -> "$prefix${sub.rawValueSuffix}"
+                    sub.isBooleanValue && sub.isModified -> {
+                        val updatedSuffix = formatSubFlagBooleanSuffix(sub.rawValueSuffix, sub.isEnabled)
+                        "$prefix$updatedSuffix"
                     }
-                    sub.code.isNotBlank() && sub.name.isNotBlank() && !sub.name.startsWith("Unknown") -> "${sub.code}:${sub.name}"
-                    sub.code.isNotBlank() -> "${sub.code}: : true"
-                    else -> "${sub.name}: : true"
+                    sub.rawValueSuffix != null -> "$prefix${sub.rawValueSuffix}"
+                    else -> "$prefix: : ${sub.isEnabled}"
                 }
                 writer.value(line)
             }
@@ -719,6 +723,48 @@ object FlagTransferParserEngine {
             }
         }
         writer.endObject()
+    }
+
+    private val BOOL_WORD_REGEX = Regex("""(?i)\b(true|false)\b""")
+    private val TRAILING_BIT_REGEX = Regex("""(:\s*)([01])\s*$""")
+
+    fun parseSubFlagValueState(rawSubEntry: String, suffix: String?): Pair<Boolean, Boolean> {
+        val tail = (suffix ?: rawSubEntry).trim().lowercase(Locale.ROOT)
+        if (suffix.isNullOrBlank()) return true to true
+        return when {
+            tail.endsWith("true") -> true to true
+            tail.endsWith("false") -> false to true
+            tail.endsWith(": 1") || tail.endsWith(":1") -> true to true
+            tail.endsWith(": 0") || tail.endsWith(":0") -> false to true
+            else -> true to false
+        }
+    }
+
+    fun formatSubFlagBooleanSuffix(existingSuffix: String?, newEnabled: Boolean): String {
+        if (existingSuffix.isNullOrBlank()) return ": : $newEnabled"
+        if (BOOL_WORD_REGEX.containsMatchIn(existingSuffix)) {
+            return existingSuffix.replace(BOOL_WORD_REGEX, newEnabled.toString())
+        }
+        if (TRAILING_BIT_REGEX.containsMatchIn(existingSuffix)) {
+            return existingSuffix.replace(TRAILING_BIT_REGEX) { mr ->
+                mr.groupValues[1] + if (newEnabled) "1" else "0"
+            }
+        }
+        return ": : $newEnabled"
+    }
+
+    fun applySubFlagEnabled(sub: TransferSubFlag, newEnabled: Boolean): TransferSubFlag {
+        if (!sub.isBooleanValue) return sub
+        val nextSuffix = formatSubFlagBooleanSuffix(sub.rawValueSuffix, newEnabled)
+        val prefix = if (sub.code.isNotBlank()) sub.code else sub.name
+        val nextRawEntry = "$prefix$nextSuffix"
+        return sub.copy(
+            isEnabled = newEnabled,
+            rawValueSuffix = nextSuffix,
+            rawEntryString = nextRawEntry,
+            isModified = true,
+            lastEditedAt = System.currentTimeMillis()
+        )
     }
 
     fun validateExportJson(jsonString: String): List<String> {

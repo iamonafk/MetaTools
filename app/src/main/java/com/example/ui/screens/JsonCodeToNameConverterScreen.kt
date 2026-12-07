@@ -80,23 +80,29 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.BatchControlSignal
+import com.example.data.ClipboardReadResult
+import com.example.data.ClipboardWriteResult
 import com.example.data.CodeToNameAdvancedEngine
 import com.example.data.JsonCodeToNameEngine
 import com.example.data.MappingIndex
 import com.example.data.MetaToolsSharedUtils
 import com.example.data.RecentFileEntry
 import com.example.data.RecentOperationEntry
+import com.example.data.SafeClipboardHelper
 import com.example.data.StreamingJsonIo
 import com.example.data.perf.OperationProgressState
 import com.example.data.perf.PerformanceDiagnosticsManager
@@ -108,10 +114,13 @@ import com.example.model.CodeToNameConversionOptions
 import com.example.model.CodeToNameMappingSource
 import com.example.model.CodeToNameRecoveryDraft
 import com.example.model.CodeToNameResult
+import com.example.model.ConversionDirection
 import com.example.model.ConversionHistoryItem
+import com.example.model.ConvertedEntryFilter
 import com.example.model.ConvertedUniversalFlag
 import com.example.model.JsonFormatDetectionReport
 import com.example.model.JsonFormatStyle
+import com.example.model.JsonIndentOption
 import com.example.model.ManualCodeCorrection
 import com.example.model.UniversalFlag
 import com.example.model.UnmappedCodeItem
@@ -171,7 +180,6 @@ fun JsonCodeToNameConverterScreen(
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val clipboardManager = LocalClipboardManager.current
     val prefs = remember { context.getSharedPreferences("code_to_name_prefs", Context.MODE_PRIVATE) }
 
     // State
@@ -179,7 +187,9 @@ fun JsonCodeToNameConverterScreen(
     var inputJsonText by remember { mutableStateOf("") }
     var importedFileName by remember { mutableStateOf("backup.json") }
     var selectedMappingSource by remember { mutableStateOf(CodeToNameMappingSource.BUILT_IN) }
+    var conversionDirection by remember { mutableStateOf(ConversionDirection.CODE_TO_NAME) }
     var formatStyle by remember { mutableStateOf(JsonFormatStyle.PRETTY) }
+    var indentOption by remember { mutableStateOf(JsonIndentOption.TWO_SPACES) }
     var viewTab by remember { mutableStateOf(ConverterViewTab.CONVERTED_JSON) }
     var isConverting by remember { mutableStateOf(false) }
     var entryProgressProcessed by remember { mutableIntStateOf(0) }
@@ -187,8 +197,11 @@ fun JsonCodeToNameConverterScreen(
     var conversionResult by remember { mutableStateOf<CodeToNameResult?>(null) }
     var advancedResult by remember { mutableStateOf<AdvancedCodeToNameResult?>(null) }
     var searchConvertedQuery by remember { mutableStateOf("") }
+    var previewSearchQuery by remember { mutableStateOf("") }
+    var entryFilter by remember { mutableStateOf(ConvertedEntryFilter.ALL) }
     var filteredConvertedFlags by remember { mutableStateOf<List<ConvertedUniversalFlag>>(emptyList()) }
     var convertedVisibleLimit by remember { mutableIntStateOf(60) }
+    var validationReport by remember { mutableStateOf<MetaToolsSharedUtils.JsonValidationReport?>(null) }
 
     // Shared Mapping Index State
     var builtInIndex by remember { mutableStateOf<MappingIndex?>(null) }
@@ -300,27 +313,90 @@ fun JsonCodeToNameConverterScreen(
         }
     }
 
-    // Debounced converted flag search off-Main with automatic pagination reset
-    LaunchedEffect(searchConvertedQuery, conversionResult) {
+    // Debounced converted flag search + entry filter off-Main with automatic pagination reset
+    LaunchedEffect(searchConvertedQuery, entryFilter, conversionResult) {
         val all = conversionResult?.convertedFlags.orEmpty()
-        if (searchConvertedQuery.isBlank()) {
+        if (searchConvertedQuery.isBlank() && entryFilter == ConvertedEntryFilter.ALL) {
             filteredConvertedFlags = all
             convertedVisibleLimit = 60
             return@LaunchedEffect
         }
-        delay(280L)
+        if (searchConvertedQuery.isNotBlank()) delay(220L)
         val q = searchConvertedQuery.trim().lowercase(Locale.ROOT)
         filteredConvertedFlags = withContext(Dispatchers.Default) {
             ensureActive()
             all.filter { uFlag ->
+                val matchesFilter = when (entryFilter) {
+                    ConvertedEntryFilter.ALL -> true
+                    ConvertedEntryFilter.CONVERTED -> uFlag.isChanged
+                    ConvertedEntryFilter.UNMAPPED -> !uFlag.isMapped || uFlag.unmappedSubFlags > 0
+                    ConvertedEntryFilter.UNCHANGED -> !uFlag.isChanged
+                }
+                if (!matchesFilter) return@filter false
+                if (q.isEmpty()) return@filter true
                 uFlag.formattedKey.lowercase(Locale.ROOT).contains(q) ||
+                    uFlag.originalKey.lowercase(Locale.ROOT).contains(q) ||
                     uFlag.numericCode.contains(q) ||
                     uFlag.subFlags.any {
-                        it.formattedOutputString.lowercase(Locale.ROOT).contains(q) || it.numericCode.contains(q)
+                        it.formattedOutputString.lowercase(Locale.ROOT).contains(q) ||
+                            it.originalEntryString.lowercase(Locale.ROOT).contains(q) ||
+                            it.numericCode.contains(q)
                     }
             }
         }
         convertedVisibleLimit = 60
+    }
+
+    fun copyTextSafely(label: String, text: String, successToast: String) {
+        coroutineScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                SafeClipboardHelper.copyToClipboard(context, label, text)
+            }
+            when (res) {
+                is ClipboardWriteResult.Success ->
+                    Toast.makeText(context, successToast, Toast.LENGTH_SHORT).show()
+                is ClipboardWriteResult.TooLarge -> {
+                    validationNotice = res.message
+                    Toast.makeText(context, res.message, Toast.LENGTH_LONG).show()
+                }
+                is ClipboardWriteResult.Error ->
+                    Toast.makeText(context, res.message, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun pasteFromClipboardSafely() {
+        coroutineScope.launch {
+            val readRes = withContext(Dispatchers.IO) {
+                SafeClipboardHelper.readClipboardText(context)
+            }
+            when (readRes) {
+                is ClipboardReadResult.Success -> {
+                    inputJsonText = readRes.text
+                    importedFileName = "clipboard_input.json"
+                    validationReport = null
+                    validationNotice = "Pasted ${MetaToolsSharedUtils.formatBytes(readRes.byteSize.toLong())} from clipboard" +
+                        if (readRes.text.length > 24_000) " (preview capped for speed; full payload retained)" else ""
+                }
+                is ClipboardReadResult.Empty -> {
+                    Toast.makeText(context, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+                }
+                is ClipboardReadResult.NonText -> {
+                    val mimeDesc = readRes.mimeTypes.take(2).joinToString(", ").ifEmpty { "binary" }
+                    val msg = "Clipboard holds non-text data ($mimeDesc). Copy JSON text first."
+                    validationNotice = "Invalid clipboard paste: $msg"
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                }
+                is ClipboardReadResult.TooLarge -> {
+                    validationNotice = "Warning: ${readRes.message}"
+                    Toast.makeText(context, readRes.message, Toast.LENGTH_LONG).show()
+                }
+                is ClipboardReadResult.Error -> {
+                    validationNotice = "Warning: ${readRes.message}"
+                    Toast.makeText(context, readRes.message, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
 
     fun cancelActiveJob() {
@@ -425,11 +501,11 @@ fun JsonCodeToNameConverterScreen(
                 try {
                     withContext(Dispatchers.IO) {
                         StreamingJsonIo.writeToUriStreaming(context, uri, "code_to_name") { sink ->
-                            JsonCodeToNameEngine.writeConvertedResultToSink(sink, res, formatStyle)
+                            JsonCodeToNameEngine.writeConvertedResultToSink(sink, res, formatStyle, indentOption)
                         }
                         MetaToolsSharedUtils.recordOperation(
                             context,
-                            RecentOperationEntry("code_to_name", "Exported $importedFileName", "${formatStyle.name} JSON (${res.stats.totalUniversalFlags} flags)")
+                            RecentOperationEntry("code_to_name", "Exported $importedFileName", "${formatStyle.name} JSON (${indentOption.label}, ${res.stats.totalUniversalFlags} flags)")
                         )
                     }
                     refreshRecentActivity()
@@ -453,7 +529,7 @@ fun JsonCodeToNameConverterScreen(
                 try {
                     withContext(Dispatchers.IO) {
                         StreamingJsonIo.writeToUriStreaming(context, uri, "code_to_name") { sink ->
-                            JsonCodeToNameEngine.writeConvertedResultToSink(sink, res, formatStyle)
+                            JsonCodeToNameEngine.writeConvertedResultToSink(sink, res, formatStyle, indentOption)
                         }
                     }
                     Toast.makeText(context, "Saved ${item.fileName}", Toast.LENGTH_SHORT).show()
@@ -484,16 +560,26 @@ fun JsonCodeToNameConverterScreen(
         }
     }
 
-    fun executeConversion(overrideOptions: CodeToNameConversionOptions = conversionOptions) {
+    fun executeConversion(
+        overrideOptions: CodeToNameConversionOptions = conversionOptions,
+        overrideDirection: ConversionDirection = conversionDirection,
+        overrideIndent: JsonIndentOption = indentOption
+    ) {
         if (inputJsonText.isBlank()) {
-            Toast.makeText(context, "Please import or paste code-based JSON first", Toast.LENGTH_SHORT).show()
+            validationNotice = "Invalid JSON: Please import or paste JSON first"
+            Toast.makeText(context, "Please import or paste JSON first", Toast.LENGTH_SHORT).show()
             return
         }
+
+        val effectiveOptions = overrideOptions.copy(
+            direction = overrideDirection,
+            indentOption = overrideIndent
+        )
 
         activeJob?.cancel(CancellationException("Restarted conversion"))
         val jobId = PerformanceDiagnosticsManager.startJob(
             toolId = "code_to_name",
-            title = "Convert $importedFileName",
+            title = "Convert $importedFileName (${overrideDirection.label})",
             stage = ProcessingStage.BUILDING_INDEX
         )
         val launched = coroutineScope.launch {
@@ -504,10 +590,32 @@ fun JsonCodeToNameConverterScreen(
                 isActive = true,
                 stage = ProcessingStage.BUILDING_INDEX,
                 toolId = "code_to_name",
-                detail = "Preparing shared mapping index...",
+                detail = "Validating JSON syntax...",
                 jobId = jobId
             )
             try {
+                // Pre-validate JSON syntax with exact line/column before modifying/clearing anything
+                val syntaxCheck = withContext(Dispatchers.Default) {
+                    ensureActive()
+                    MetaToolsSharedUtils.validateJsonWithLocation(inputJsonText)
+                }
+                if (!syntaxCheck.isValid) {
+                    validationReport = syntaxCheck
+                    val errMsg = syntaxCheck.formattedMessage()
+                    validationNotice = errMsg
+                    PerformanceDiagnosticsManager.finishJob(jobId, success = false)
+                    operationProgress = OperationProgressState(
+                        isActive = false,
+                        stage = ProcessingStage.FAILED,
+                        toolId = "code_to_name",
+                        errorMessage = errMsg,
+                        canRetry = false
+                    )
+                    Toast.makeText(context, errMsg, Toast.LENGTH_LONG).show()
+                    return@launch
+                }
+                validationReport = syntaxCheck
+
                 val useCustom = selectedMappingSource == CodeToNameMappingSource.CUSTOM && viewModel.hasCustomMapping.value
                 val biIdx = builtInIndex ?: viewModel.getMappingIndexByType(useCustom = false).also {
                     builtInIndex = it
@@ -524,7 +632,11 @@ fun JsonCodeToNameConverterScreen(
                 PerformanceDiagnosticsManager.updateJobStage(jobId, ProcessingStage.RESOLVING_NAMES)
                 operationProgress = operationProgress?.copy(
                     stage = ProcessingStage.RESOLVING_NAMES,
-                    detail = "Mapping numeric codes to names..."
+                    detail = if (overrideDirection == ConversionDirection.CODE_TO_NAME) {
+                        "Mapping numeric codes to names..."
+                    } else {
+                        "Reversing names back to numeric codes..."
+                    }
                 )
 
                 val result = withContext(Dispatchers.Default) {
@@ -533,7 +645,7 @@ fun JsonCodeToNameConverterScreen(
                         inputJson = inputJsonText,
                         mappingFlags = activeIdx.flags,
                         manualCorrections = manualCorrections,
-                        options = overrideOptions,
+                        options = effectiveOptions,
                         onEntryProgress = { proc, tot ->
                             entryProgressProcessed = proc
                             entryProgressTotal = tot
@@ -549,6 +661,7 @@ fun JsonCodeToNameConverterScreen(
                     advancedResult = adv
                     conversionResult = res
                     viewTab = ConverterViewTab.CONVERTED_JSON
+                    validationNotice = "Converted (${overrideDirection.label}) • ${res.stats.mappedUniversalFlags}/${res.stats.totalUniversalFlags} universal mapped"
 
                     withContext(Dispatchers.IO) {
                         saveConversionHistory(
@@ -561,7 +674,7 @@ fun JsonCodeToNameConverterScreen(
                             context,
                             RecentOperationEntry(
                                 toolId = "code_to_name",
-                                title = "Converted $importedFileName",
+                                title = "Converted (${overrideDirection.label}) $importedFileName",
                                 detail = "${res.stats.mappedUniversalFlags}/${res.stats.totalUniversalFlags} universal • ${String.format(Locale.US, "%.1f", res.stats.mappingCoveragePercentage)}%",
                                 success = true
                             )
@@ -578,6 +691,7 @@ fun JsonCodeToNameConverterScreen(
                     ).show()
                 } else {
                     val msg = result.exceptionOrNull()?.message ?: "Conversion failed"
+                    validationNotice = "Invalid: $msg"
                     PerformanceDiagnosticsManager.finishJob(jobId, success = false)
                     operationProgress = OperationProgressState(
                         isActive = false,
@@ -624,6 +738,10 @@ fun JsonCodeToNameConverterScreen(
             try {
                 val useCustom = selectedMappingSource == CodeToNameMappingSource.CUSTOM && viewModel.hasCustomMapping.value
                 val activeIdx = viewModel.getMappingIndexByType(useCustom = useCustom)
+                val effectiveOpts = conversionOptions.copy(
+                    direction = conversionDirection,
+                    indentOption = indentOption
+                )
                 val indices = batchQueue.indices.filter { idx ->
                     val st = batchQueue[idx].status
                     if (retryFailedOnly) (st == BatchItemStatus.FAILED || st == BatchItemStatus.CANCELLED) else true
@@ -649,7 +767,7 @@ fun JsonCodeToNameConverterScreen(
                             inputJson = current.rawContent,
                             mappingFlags = activeIdx.flags,
                             manualCorrections = manualCorrections,
-                            options = conversionOptions,
+                            options = effectiveOpts,
                             mappingIndex = activeIdx,
                             preferredStyle = formatStyle
                         )
@@ -908,12 +1026,55 @@ fun JsonCodeToNameConverterScreen(
                                     modifier = Modifier.weight(1f)
                                 )
                             }
+
+                            HorizontalDivider(color = Color(0xFF232323))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "DIRECTION",
+                                    color = TextTertiary,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                ConversionDirection.entries.forEach { dir ->
+                                    val selected = conversionDirection == dir
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = {
+                                            conversionDirection = dir
+                                            if (inputJsonText.isNotBlank() && conversionResult != null) {
+                                                executeConversion(overrideDirection = dir)
+                                            }
+                                        },
+                                        label = { Text(dir.label, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            containerColor = Color(0xFF1E1E1E),
+                                            labelColor = TextSecondary,
+                                            selectedContainerColor = InfoBlue.copy(alpha = 0.18f),
+                                            selectedLabelColor = InfoBlue
+                                        ),
+                                        border = FilterChipDefaults.filterChipBorder(
+                                            enabled = true,
+                                            selected = selected,
+                                            borderColor = AmoledBorder,
+                                            selectedBorderColor = InfoBlue
+                                        ),
+                                        shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier.weight(1f).testTag("c2n_dir_${dir.name.lowercase()}")
+                                    )
+                                }
+                            }
                         }
                     }
                 }
 
                 // Section 2: Input Controls Card
                 item {
+                    val isLargeInputMode = inputJsonText.length > 24_000
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -930,39 +1091,35 @@ fun JsonCodeToNameConverterScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = "CODE-BASED INPUT JSON",
+                                    text = if (conversionDirection == ConversionDirection.CODE_TO_NAME) {
+                                        "CODE-BASED INPUT JSON"
+                                    } else {
+                                        "NAME-BASED INPUT JSON"
+                                    },
                                     color = TextTertiary,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.5.sp
                                 )
 
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                     TextButton(
                                         onClick = {
                                             importLauncher.launch(arrayOf("application/json", "*/*"))
                                         },
-                                        modifier = Modifier.height(28.dp)
+                                        modifier = Modifier.height(30.dp)
                                     ) {
                                         Icon(Icons.Default.FileUpload, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(14.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Spacer(modifier = Modifier.width(3.dp))
                                         Text("Import", color = AccentGreen, fontSize = 11.sp)
                                     }
 
                                     TextButton(
-                                        onClick = {
-                                            val clip = clipboardManager.getText()
-                                            if (clip != null && clip.text.isNotBlank()) {
-                                                inputJsonText = clip.text
-                                                validationNotice = "Pasted from clipboard"
-                                            } else {
-                                                Toast.makeText(context, "Clipboard empty", Toast.LENGTH_SHORT).show()
-                                            }
-                                        },
-                                        modifier = Modifier.height(28.dp)
+                                        onClick = { pasteFromClipboardSafely() },
+                                        modifier = Modifier.height(30.dp).testTag("c2n_button_paste")
                                     ) {
                                         Icon(Icons.Default.ContentPaste, contentDescription = null, tint = Color(0xFF64B5F6), modifier = Modifier.size(14.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Spacer(modifier = Modifier.width(3.dp))
                                         Text("Paste", color = Color(0xFF64B5F6), fontSize = 11.sp)
                                     }
 
@@ -970,43 +1127,170 @@ fun JsonCodeToNameConverterScreen(
                                         onClick = {
                                             inputJsonText = JsonCodeToNameEngine.EXAMPLE_INPUT
                                             importedFileName = "example_backup.json"
+                                            validationReport = null
                                             validationNotice = "Loaded example JSON"
                                         },
-                                        modifier = Modifier.height(28.dp)
+                                        modifier = Modifier.height(30.dp)
                                     ) {
                                         Text("Example", color = TextTertiary, fontSize = 11.sp)
                                     }
                                 }
                             }
 
-                            OutlinedTextField(
-                                value = inputJsonText,
-                                onValueChange = {
-                                    inputJsonText = it
-                                    validationNotice = null
-                                },
-                                placeholder = {
-                                    Text(
-                                        text = "{\n  \"69718:\": [\"4: : true\", \"1: : true\"],\n  \"53982:\": [\"0: : true\"],\n  \"_qe_overrides_\": []\n}",
-                                        color = TextTertiary,
-                                        fontSize = 11.5.sp,
-                                        fontFamily = FontFamily.Monospace
-                                    )
-                                },
+                            if (isLargeInputMode) {
+                                val boundedInputPreview = remember(inputJsonText) {
+                                    highlightJsonTokens(inputJsonText.take(24_000))
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color(0xFF161616))
+                                        .border(1.dp, InfoBlue.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                                        .padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Large Input Mode (${MetaToolsSharedUtils.formatBytes(inputJsonText.length.toLong())}) — Full file active",
+                                            color = InfoBlue,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = "${inputJsonText.length} chars",
+                                            color = TextTertiary,
+                                            fontSize = 10.sp
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(120.dp)
+                                            .verticalScroll(rememberScrollState())
+                                    ) {
+                                        Text(
+                                            text = boundedInputPreview,
+                                            fontSize = 11.sp,
+                                            fontFamily = FontFamily.Monospace
+                                        )
+                                    }
+                                }
+                            } else {
+                                OutlinedTextField(
+                                    value = inputJsonText,
+                                    onValueChange = {
+                                        inputJsonText = it
+                                        validationReport = null
+                                        validationNotice = null
+                                    },
+                                    placeholder = {
+                                        Text(
+                                            text = if (conversionDirection == ConversionDirection.CODE_TO_NAME) {
+                                                "{\n  \"69718:\": [\"4: : true\", \"1: : true\"],\n  \"53982:\": [\"0: : true\"],\n  \"_qe_overrides_\": []\n}"
+                                            } else {
+                                                "{\n  \"130058:ig_loot_android\": [\"0: is_enabled: true\"],\n  \"_qe_overrides_\": []\n}"
+                                            },
+                                            color = TextTertiary,
+                                            fontSize = 11.5.sp,
+                                            fontFamily = FontFamily.Monospace
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(140.dp)
+                                        .testTag("input_code_json"),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = Color(0xFF161616),
+                                        unfocusedContainerColor = Color(0xFF161616),
+                                        focusedBorderColor = if (validationReport?.isValid == false) DangerRed else AccentGreen,
+                                        unfocusedBorderColor = if (validationReport?.isValid == false) DangerRed else AmoledBorder,
+                                        focusedTextColor = TextPrimary,
+                                        unfocusedTextColor = TextPrimary
+                                    ),
+                                    shape = RoundedCornerShape(8.dp)
+                                )
+                            }
+
+                            // Format / Minify + Indent (2sp / 4sp) toolbar
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(140.dp)
-                                    .testTag("input_code_json"),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedContainerColor = Color(0xFF161616),
-                                    unfocusedContainerColor = Color(0xFF161616),
-                                    focusedBorderColor = AccentGreen,
-                                    unfocusedBorderColor = AmoledBorder,
-                                    focusedTextColor = TextPrimary,
-                                    unfocusedTextColor = TextPrimary
-                                ),
-                                shape = RoundedCornerShape(8.dp)
-                            )
+                                    .horizontalScroll(rememberScrollState()),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        if (inputJsonText.isBlank()) return@OutlinedButton
+                                        coroutineScope.launch {
+                                            val formatted = withContext(Dispatchers.Default) {
+                                                JsonCodeToNameEngine.reformatJson(inputJsonText, pretty = true, indentOption = indentOption)
+                                            }
+                                            if (formatted.isSuccess) {
+                                                inputJsonText = formatted.getOrThrow()
+                                                validationReport = MetaToolsSharedUtils.JsonValidationReport(isValid = true)
+                                                validationNotice = "Formatted JSON (${indentOption.label})"
+                                            } else {
+                                                val err = formatted.exceptionOrNull()?.message ?: "Malformed JSON"
+                                                validationNotice = err
+                                                Toast.makeText(context, err, Toast.LENGTH_LONG).show()
+                                            }
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(8.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
+                                    modifier = Modifier.height(34.dp).testTag("c2n_button_format_json")
+                                ) {
+                                    Text("Format JSON", fontSize = 11.sp)
+                                }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        if (inputJsonText.isBlank()) return@OutlinedButton
+                                        coroutineScope.launch {
+                                            val minified = withContext(Dispatchers.Default) {
+                                                JsonCodeToNameEngine.reformatJson(inputJsonText, pretty = false, indentOption = indentOption)
+                                            }
+                                            if (minified.isSuccess) {
+                                                inputJsonText = minified.getOrThrow()
+                                                validationReport = MetaToolsSharedUtils.JsonValidationReport(isValid = true)
+                                                validationNotice = "Minified JSON"
+                                            } else {
+                                                val err = minified.exceptionOrNull()?.message ?: "Malformed JSON"
+                                                validationNotice = err
+                                                Toast.makeText(context, err, Toast.LENGTH_LONG).show()
+                                            }
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(8.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
+                                    modifier = Modifier.height(34.dp).testTag("c2n_button_minify_json")
+                                ) {
+                                    Text("Minify JSON", fontSize = 11.sp)
+                                }
+
+                                JsonIndentOption.entries.forEach { opt ->
+                                    val selected = indentOption == opt
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { indentOption = opt },
+                                        label = { Text("${opt.spaces}sp Indent", fontSize = 10.5.sp) },
+                                        shape = RoundedCornerShape(8.dp),
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            containerColor = Color(0xFF1E1E1E),
+                                            labelColor = TextSecondary,
+                                            selectedContainerColor = AccentGreenContainer,
+                                            selectedLabelColor = AccentGreen
+                                        ),
+                                        modifier = Modifier.height(30.dp)
+                                    )
+                                }
+                            }
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1015,22 +1299,23 @@ fun JsonCodeToNameConverterScreen(
                             ) {
                                 OutlinedButton(
                                     onClick = {
-                                        val issues = MetaToolsSharedUtils.validateJsonStructure(inputJsonText)
-                                        if (issues.isEmpty()) {
-                                            try {
-                                                val map = JsonCodeToNameEngine.parseOrderedJson(inputJsonText)
-                                                validationNotice = "Valid JSON with ${map.size} top-level keys"
-                                            } catch (e: Exception) {
-                                                validationNotice = "Invalid JSON: ${e.message}"
+                                        coroutineScope.launch {
+                                            val report = withContext(Dispatchers.Default) {
+                                                MetaToolsSharedUtils.validateJsonWithLocation(inputJsonText)
                                             }
-                                        } else {
-                                            validationNotice = "Invalid JSON: ${issues.first()}"
+                                            validationReport = report
+                                            val msg = if (report.isValid && report.duplicateKeys.isNotEmpty()) {
+                                                "${report.formattedMessage()} • ${report.duplicateKeys.size} duplicate key(s)"
+                                            } else {
+                                                report.formattedMessage()
+                                            }
+                                            validationNotice = msg
+                                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                                         }
-                                        Toast.makeText(context, validationNotice, Toast.LENGTH_SHORT).show()
                                     },
                                     shape = RoundedCornerShape(8.dp),
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = TextSecondary),
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f).testTag("c2n_button_validate")
                                 ) {
                                     Text("Validate", fontSize = 11.5.sp)
                                 }
@@ -1041,6 +1326,7 @@ fun JsonCodeToNameConverterScreen(
                                             inputJsonText = ""
                                             conversionResult = null
                                             advancedResult = null
+                                            validationReport = null
                                             validationNotice = null
                                         },
                                         shape = RoundedCornerShape(8.dp),
@@ -1086,11 +1372,25 @@ fun JsonCodeToNameConverterScreen(
                             }
 
                             if (validationNotice != null) {
-                                Text(
-                                    text = validationNotice!!,
-                                    color = if (validationNotice!!.startsWith("Invalid")) DangerRed else AccentGreen,
-                                    fontSize = 11.sp
-                                )
+                                val isErrorNotice = validationNotice!!.startsWith("Invalid") ||
+                                    validationNotice!!.startsWith("Warning") ||
+                                    validationReport?.isValid == false
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (isErrorNotice) DangerRed.copy(alpha = 0.14f) else AccentGreenContainer.copy(alpha = 0.45f))
+                                        .border(1.dp, if (isErrorNotice) DangerRed.copy(alpha = 0.45f) else AccentGreen.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                                        .testTag("c2n_validation_notice")
+                                ) {
+                                    Text(
+                                        text = validationNotice!!,
+                                        color = if (isErrorNotice) DangerRed else AccentGreen,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (isErrorNotice) FontWeight.SemiBold else FontWeight.Normal
+                                    )
+                                }
                             }
 
                             Row(
@@ -1292,8 +1592,7 @@ fun JsonCodeToNameConverterScreen(
                                 },
                                 onCopyChecksums = {
                                     val sha = "Input SHA-256: ${advancedResult!!.inputChecksum}\nOutput SHA-256: ${advancedResult!!.outputChecksum}"
-                                    clipboardManager.setText(AnnotatedString(sha))
-                                    Toast.makeText(context, "Copied SHA-256 checksums", Toast.LENGTH_SHORT).show()
+                                    copyTextSafely("Checksums", sha, "Copied SHA-256 checksums")
                                 }
                             )
                         }
@@ -1317,7 +1616,11 @@ fun JsonCodeToNameConverterScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
-                                        text = "NAME-BASED CONVERTED JSON",
+                                        text = if (conversionResult!!.direction == ConversionDirection.CODE_TO_NAME) {
+                                            "NAME-BASED CONVERTED JSON"
+                                        } else {
+                                            "CODE-BASED CONVERTED JSON"
+                                        },
                                         color = AccentGreen,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
@@ -1388,31 +1691,69 @@ fun JsonCodeToNameConverterScreen(
                                     )
                                 }
 
-                                val activeDisplayContent = remember(viewTab, formatStyle, conversionResult, advancedResult, inputJsonText) {
+                                OutlinedTextField(
+                                    value = previewSearchQuery,
+                                    onValueChange = { previewSearchQuery = it },
+                                    placeholder = { Text("Search inside preview output...", color = TextTertiary, fontSize = 11.sp) },
+                                    leadingIcon = {
+                                        Icon(Icons.Default.Search, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(15.dp))
+                                    },
+                                    trailingIcon = {
+                                        if (previewSearchQuery.isNotEmpty()) {
+                                            IconButton(onClick = { previewSearchQuery = "" }) {
+                                                Icon(Icons.Default.Clear, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(15.dp))
+                                            }
+                                        }
+                                    },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth().height(44.dp).testTag("c2n_preview_search"),
+                                    shape = RoundedCornerShape(8.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = Color(0xFF141414),
+                                        unfocusedContainerColor = Color(0xFF141414),
+                                        focusedBorderColor = AccentGreen,
+                                        unfocusedBorderColor = Color(0xFF262626),
+                                        focusedTextColor = TextPrimary,
+                                        unfocusedTextColor = TextPrimary
+                                    )
+                                )
+
+                                val highlightedDisplay = remember(viewTab, formatStyle, indentOption, conversionResult, advancedResult, inputJsonText, previewSearchQuery) {
                                     val fullText = when (viewTab) {
                                         ConverterViewTab.CONVERTED_JSON -> {
-                                            JsonCodeToNameEngine.getFormattedOutput(conversionResult!!, formatStyle)
+                                            JsonCodeToNameEngine.getFormattedOutput(conversionResult!!, formatStyle, indentOption)
                                         }
                                         ConverterViewTab.INPUT_JSON -> inputJsonText
                                         ConverterViewTab.SIDE_BY_SIDE -> {
-                                            val afterSnippet = JsonCodeToNameEngine.getFormattedOutput(conversionResult!!, formatStyle).take(12_000)
-                                            "// BEFORE (Code-Based JSON):\n" +
+                                            val afterSnippet = JsonCodeToNameEngine.getFormattedOutput(conversionResult!!, formatStyle, indentOption).take(12_000)
+                                            "// BEFORE:\n" +
                                                 inputJsonText.take(600) + (if (inputJsonText.length > 600) "\n... [truncated]" else "") +
-                                                "\n\n// AFTER (Name-Based JSON):\n" + afterSnippet
+                                                "\n\n// AFTER:\n" + afterSnippet
                                         }
                                         ConverterViewTab.DIFF_VIEW -> {
                                             val diffs = advancedResult?.diffItems.orEmpty()
-                                            if (diffs.isEmpty()) "No code-to-name replacements applied."
+                                            if (diffs.isEmpty()) "No replacements applied."
                                             else diffs.take(150).joinToString("\n") { d ->
                                                 "[${d.scope} | ${d.category}] ${d.originalKeyOrEntry}  ==>  ${d.convertedKeyOrEntry}"
                                             } + if (diffs.size > 150) "\n... (${diffs.size - 150} more changes)" else ""
                                         }
                                     }
-                                    if (fullText.length > 24_000) {
-                                        fullText.take(24_000) + "\n\n... [Preview capped at 24K chars for smooth UI — Export JSON saves full output]"
+                                    val trimmedQuery = previewSearchQuery.trim()
+                                    val filteredForPreview = if (trimmedQuery.isNotEmpty() && viewTab != ConverterViewTab.CONVERTED_JSON.takeIf { formatStyle == JsonFormatStyle.COMPACT }) {
+                                        val matchingLines = fullText.lineSequence()
+                                            .filter { it.contains(trimmedQuery, ignoreCase = true) }
+                                            .take(200)
+                                            .joinToString("\n")
+                                        matchingLines.ifEmpty { "No preview lines matched '$trimmedQuery'." }
                                     } else {
                                         fullText
                                     }
+                                    val capped = if (filteredForPreview.length > 24_000) {
+                                        filteredForPreview.take(24_000) + "\n\n... [Preview capped at 24K chars for smooth UI — Export JSON saves full output]"
+                                    } else {
+                                        filteredForPreview
+                                    }
+                                    highlightJsonTokens(capped, trimmedQuery)
                                 }
 
                                 Box(
@@ -1426,7 +1767,7 @@ fun JsonCodeToNameConverterScreen(
                                         .verticalScroll(rememberScrollState())
                                 ) {
                                     Text(
-                                        text = activeDisplayContent,
+                                        text = highlightedDisplay,
                                         color = TextPrimary,
                                         fontSize = 11.5.sp,
                                         fontFamily = FontFamily.Monospace
@@ -1439,7 +1780,11 @@ fun JsonCodeToNameConverterScreen(
                                 ) {
                                     Button(
                                         onClick = {
-                                            exportFileNameInput = "Askxtylishh_Named_Backup"
+                                            exportFileNameInput = if (conversionResult?.direction == ConversionDirection.CODE_TO_NAME) {
+                                                "Askxtylishh_Named_Backup"
+                                            } else {
+                                                "Askxtylishh_Coded_Backup"
+                                            }
                                             showExportDialog = true
                                         },
                                         modifier = Modifier
@@ -1457,10 +1802,9 @@ fun JsonCodeToNameConverterScreen(
                                         onClick = {
                                             coroutineScope.launch {
                                                 val content = withContext(Dispatchers.Default) {
-                                                    JsonCodeToNameEngine.getFormattedOutput(conversionResult!!, formatStyle)
+                                                    JsonCodeToNameEngine.getFormattedOutput(conversionResult!!, formatStyle, indentOption)
                                                 }
-                                                clipboardManager.setText(AnnotatedString(content))
-                                                Toast.makeText(context, "Copied converted JSON to clipboard", Toast.LENGTH_SHORT).show()
+                                                copyTextSafely("Converted JSON", content, "Copied converted JSON to clipboard")
                                             }
                                         },
                                         modifier = Modifier.weight(1f),
@@ -1477,7 +1821,7 @@ fun JsonCodeToNameConverterScreen(
                                         onClick = {
                                             coroutineScope.launch {
                                                 val content = withContext(Dispatchers.Default) {
-                                                    JsonCodeToNameEngine.getFormattedOutput(conversionResult!!, formatStyle)
+                                                    JsonCodeToNameEngine.getFormattedOutput(conversionResult!!, formatStyle, indentOption)
                                                 }
                                                 val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                                     type = "application/json"
@@ -1500,8 +1844,13 @@ fun JsonCodeToNameConverterScreen(
                         }
                     }
 
-                    // Section 5: Converted Flag Entries Cards with Search & Selective Toggle
+                    // Section 5: Converted Flag Entries Cards with Filter, Search & Selective Toggle
                     item {
+                        val allFlags = conversionResult!!.convertedFlags
+                        val convertedCnt = remember(allFlags) { allFlags.count { it.isChanged } }
+                        val unmappedCnt = remember(allFlags) { allFlags.count { !it.isMapped || it.unmappedSubFlags > 0 } }
+                        val unchangedCnt = remember(allFlags) { allFlags.count { !it.isChanged } }
+
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1509,12 +1858,42 @@ fun JsonCodeToNameConverterScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = "CONVERTED ENTRIES (${conversionResult!!.convertedFlags.size}) — Tap Exclude/Include",
+                                    text = "CONVERTED ENTRIES (${filteredConvertedFlags.size}/${allFlags.size}) — Tap Exclude/Include",
                                     color = TextTertiary,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.5.sp
                                 )
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                val filterCounts = listOf(
+                                    ConvertedEntryFilter.ALL to allFlags.size,
+                                    ConvertedEntryFilter.CONVERTED to convertedCnt,
+                                    ConvertedEntryFilter.UNMAPPED to unmappedCnt,
+                                    ConvertedEntryFilter.UNCHANGED to unchangedCnt
+                                )
+                                filterCounts.forEach { (f, cnt) ->
+                                    val selected = entryFilter == f
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { entryFilter = f },
+                                        label = { Text("${f.label} ($cnt)", fontSize = 11.sp) },
+                                        shape = RoundedCornerShape(8.dp),
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            containerColor = Color(0xFF1E1E1E),
+                                            labelColor = TextSecondary,
+                                            selectedContainerColor = AccentGreenContainer,
+                                            selectedLabelColor = AccentGreen
+                                        ),
+                                        modifier = Modifier.height(30.dp).testTag("c2n_filter_${f.name.lowercase()}")
+                                    )
+                                }
                             }
 
                             OutlinedTextField(
@@ -1564,12 +1943,10 @@ fun JsonCodeToNameConverterScreen(
                                 val flagBlock = "\"${flag.formattedKey}\": [\n  " +
                                     flag.subFlags.joinToString(",\n  ") { "\"${it.formattedOutputString}\"" } +
                                     "\n]"
-                                clipboardManager.setText(AnnotatedString(flagBlock))
-                                Toast.makeText(context, "Copied entry ${flag.formattedKey}", Toast.LENGTH_SHORT).show()
+                                copyTextSafely("Flag Entry", flagBlock, "Copied entry ${flag.formattedKey}")
                             },
                             onCopySubFlag = { sub ->
-                                clipboardManager.setText(AnnotatedString("\"${sub.formattedOutputString}\""))
-                                Toast.makeText(context, "Copied subflag ${sub.formattedOutputString}", Toast.LENGTH_SHORT).show()
+                                copyTextSafely("Subflag", "\"${sub.formattedOutputString}\"", "Copied subflag ${sub.formattedOutputString}")
                             },
                             onToggleExcludeSubFlag = { sub ->
                                 val key = "${flag.numericCode}::${sub.numericCode}"
@@ -1795,8 +2172,7 @@ fun JsonCodeToNameConverterScreen(
                                         IconButton(
                                             onClick = {
                                                 val toCopy = if (item.isUniversalUnmapped) item.universalCode else "${item.subFlagCode}"
-                                                clipboardManager.setText(AnnotatedString(toCopy))
-                                                Toast.makeText(context, "Copied $toCopy", Toast.LENGTH_SHORT).show()
+                                                copyTextSafely("Unmapped Code", toCopy, "Copied $toCopy")
                                             },
                                             modifier = Modifier.size(24.dp)
                                         ) {
@@ -1818,8 +2194,7 @@ fun JsonCodeToNameConverterScreen(
                                     if (it.isUniversalUnmapped) "Universal: ${it.universalCode} (${it.rawEntry})"
                                     else "Subflag: ${it.subFlagCode} in ${it.universalCode} (${it.rawEntry})"
                                 }
-                                clipboardManager.setText(AnnotatedString(report))
-                                Toast.makeText(context, "Copied unmapped report", Toast.LENGTH_SHORT).show()
+                                copyTextSafely("Unmapped Report", report, "Copied unmapped report")
                             },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(8.dp),
@@ -1935,8 +2310,7 @@ fun JsonCodeToNameConverterScreen(
                                         }
                                         IconButton(
                                             onClick = {
-                                                clipboardManager.setText(AnnotatedString(title.substringAfter(": ").trim()))
-                                                Toast.makeText(context, "Copied name", Toast.LENGTH_SHORT).show()
+                                                copyTextSafely("Lookup Name", title.substringAfter(": ").trim(), "Copied name")
                                             },
                                             modifier = Modifier.size(24.dp)
                                         ) {
@@ -2126,8 +2500,7 @@ fun JsonCodeToNameConverterScreen(
             title = quickExportTitle!!,
             content = quickExportContent,
             onCopy = {
-                clipboardManager.setText(AnnotatedString(quickExportContent))
-                Toast.makeText(context, "Copied report to clipboard", Toast.LENGTH_SHORT).show()
+                copyTextSafely("Report", quickExportContent, "Copied report to clipboard")
             },
             onShare = {
                 val intent = Intent(Intent.ACTION_SEND).apply {
@@ -2217,8 +2590,7 @@ private fun ConvertedFlagCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = flag.formattedKey,
-                        color = if (flag.isMapped) TextPrimary else WarningYellow,
+                        text = buildHighlightedMappingToken(flag.formattedKey, flag.isMapped, flag.isChanged),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace
@@ -2250,8 +2622,7 @@ private fun ConvertedFlagCard(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = sub.formattedOutputString,
-                            color = if (sub.isMapped) TextPrimary else WarningYellow,
+                            text = buildHighlightedMappingToken(sub.formattedOutputString, sub.isMapped, sub.isChanged),
                             fontSize = 11.5.sp,
                             fontFamily = FontFamily.Monospace,
                             modifier = Modifier.weight(1f)
@@ -2273,6 +2644,85 @@ private fun ConvertedFlagCard(
                 }
             }
         }
+    }
+}
+
+private fun buildHighlightedMappingToken(token: String, isMapped: Boolean, isChanged: Boolean): AnnotatedString {
+    val colonIdx = token.indexOf(':')
+    return buildAnnotatedString {
+        if (!isMapped) {
+            withStyle(SpanStyle(color = WarningYellow)) { append(token) }
+            return@buildAnnotatedString
+        }
+        if (colonIdx < 0) {
+            withStyle(SpanStyle(color = if (isChanged) AccentGreen else TextPrimary)) { append(token) }
+            return@buildAnnotatedString
+        }
+        val codePart = token.substring(0, colonIdx)
+        val rest = token.substring(colonIdx)
+        withStyle(SpanStyle(color = InfoBlue, fontWeight = FontWeight.Bold)) { append(codePart) }
+        withStyle(SpanStyle(color = if (isChanged) AccentGreen else TextPrimary)) { append(rest) }
+    }
+}
+
+private fun highlightJsonTokens(raw: String, searchHighlight: String = ""): AnnotatedString {
+    val capped = if (raw.length > 24_000) raw.take(24_000) else raw
+    val keyRegex = Regex("\"([^\"\\\\]|\\\\.)*\"(?=\\s*:)")
+    val searchLower = searchHighlight.trim()
+    return buildAnnotatedString {
+        var cursor = 0
+        for (m in keyRegex.findAll(capped)) {
+            if (m.range.first > cursor) {
+                appendStyledValueSlice(capped.substring(cursor, m.range.first))
+            }
+            val keyText = m.value
+            val hasNameSuffix = keyText.length > 3 && keyText.contains(':') && !keyText.endsWith(":\"")
+            withStyle(SpanStyle(color = if (hasNameSuffix) AccentGreen else InfoBlue, fontWeight = FontWeight.Medium)) {
+                append(keyText)
+            }
+            cursor = m.range.last + 1
+        }
+        if (cursor < capped.length) {
+            appendStyledValueSlice(capped.substring(cursor))
+        }
+        if (searchLower.isNotEmpty()) {
+            var idx = capped.indexOf(searchLower, ignoreCase = true)
+            var count = 0
+            while (idx >= 0 && count < 100) {
+                addStyle(
+                    style = SpanStyle(
+                        color = Color.Black,
+                        background = WarningYellow,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    start = idx,
+                    end = (idx + searchLower.length).coerceAtMost(capped.length)
+                )
+                idx = capped.indexOf(searchLower, startIndex = idx + searchLower.length, ignoreCase = true)
+                count++
+            }
+        }
+    }
+}
+
+private fun AnnotatedString.Builder.appendStyledValueSlice(slice: String) {
+    // Highlight true/false booleans gently without heavy regex overhead
+    if (slice.contains("true") || slice.contains("false")) {
+        val boolRegex = Regex("\\b(true|false)\\b")
+        var pos = 0
+        for (m in boolRegex.findAll(slice)) {
+            if (m.range.first > pos) {
+                withStyle(SpanStyle(color = TextPrimary)) { append(slice.substring(pos, m.range.first)) }
+            }
+            val c = if (m.value == "true") AccentGreen else WarningYellow
+            withStyle(SpanStyle(color = c, fontWeight = FontWeight.SemiBold)) { append(m.value) }
+            pos = m.range.last + 1
+        }
+        if (pos < slice.length) {
+            withStyle(SpanStyle(color = TextPrimary)) { append(slice.substring(pos)) }
+        }
+    } else {
+        withStyle(SpanStyle(color = TextPrimary)) { append(slice) }
     }
 }
 

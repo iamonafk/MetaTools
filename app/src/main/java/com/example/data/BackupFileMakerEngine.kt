@@ -4,6 +4,7 @@ import com.example.model.BackupExportScope
 import com.example.model.BackupMakerExportFormat
 import com.example.model.MakerCategoryStat
 import com.example.model.MakerDashboardStats
+import com.example.model.MakerDirectSubFlagMatch
 import com.example.model.MakerEntryChangeRecord
 import com.example.model.MakerFilterOption
 import com.example.model.MakerHushGramMetadata
@@ -622,15 +623,20 @@ object BackupFileMakerEngine {
         selectedFlagIds: Set<String>,
         selectedCategories: Set<String>,
         selectedSubFlagIdsByParent: Map<String, Set<String>>,
-        singleCategory: String
+        singleCategory: String,
+        currentSearchResults: List<MakerUniversalFlag> = emptyList()
     ): List<MakerUniversalFlag> {
         return when (scope) {
             BackupExportScope.COMPLETE -> allFlags.filter { it.isEnabled }
             BackupExportScope.SELECTED_FLAGS -> allFlags.filter { selectedFlagIds.contains(it.id) }
-            BackupExportScope.SELECTED_CATEGORIES -> allFlags.filter {
-                selectedCategories.contains(it.category) && it.isEnabled
-            }.ifEmpty {
-                allFlags.filter { selectedCategories.contains(it.category) }
+            BackupExportScope.SELECTED_CATEGORIES -> {
+                val inCats = allFlags.filter { selectedCategories.contains(it.category) }
+                val enabledInCats = inCats.filter { it.isEnabled }
+                when {
+                    enabledInCats.isNotEmpty() -> enabledInCats
+                    inCats.any { it.isModified } -> emptyList()
+                    else -> inCats
+                }
             }
             BackupExportScope.ENABLED_ONLY -> allFlags.filter { it.isEnabled }
             BackupExportScope.DISABLED_ONLY -> allFlags.filter { !it.isEnabled }
@@ -639,10 +645,13 @@ object BackupFileMakerEngine {
             }
             BackupExportScope.SINGLE_CATEGORY -> {
                 val target = if (singleCategory == "See All Flags") null else singleCategory
-                allFlags.filter { (target == null || it.category.equals(target, ignoreCase = true)) && it.isEnabled }
-                    .ifEmpty {
-                        allFlags.filter { target == null || it.category.equals(target, ignoreCase = true) }
-                    }
+                val inCat = allFlags.filter { target == null || it.category.equals(target, ignoreCase = true) }
+                val enabledInCat = inCat.filter { it.isEnabled }
+                when {
+                    enabledInCat.isNotEmpty() -> enabledInCat
+                    inCat.any { it.isModified } -> emptyList()
+                    else -> inCat
+                }
             }
             BackupExportScope.UNIVERSAL_ONLY -> {
                 allFlags.filter { it.isEnabled || selectedFlagIds.contains(it.id) }
@@ -657,6 +666,10 @@ object BackupFileMakerEngine {
                         subFlags = parent.subFlags.filter { chosen.contains(it.id) }.map { it.copy(isIncluded = true) }
                     )
                 }
+            }
+            BackupExportScope.CURRENT_SEARCH -> {
+                val enabledMatches = currentSearchResults.filter { it.isEnabled || selectedFlagIds.contains(it.id) }
+                enabledMatches.ifEmpty { currentSearchResults }
             }
         }
     }
@@ -1154,7 +1167,8 @@ object BackupFileMakerEngine {
         flags: List<MakerUniversalFlag>,
         selectedFlagIds: Set<String>,
         selectedSubFlagIdsByParent: Map<String, Set<String>>,
-        qeOverridesCount: Int
+        qeOverridesCount: Int,
+        qeOverridesRawJson: String = "[]"
     ): MakerDashboardStats {
         var totalSubs = 0
         var enabled = 0
@@ -1163,15 +1177,33 @@ object BackupFileMakerEngine {
         var unknown = 0
         val seen = HashSet<String>(flags.size + 16)
         var dups = 0
+        var dupSubs = 0
+        var estBytes = qeOverridesRawJson.length.toLong() + 48L
 
         for (i in flags.indices) {
             val f = flags[i]
-            totalSubs += f.subFlags.size
-            if (f.isEnabled) enabled++ else disabled++
-            if (f.isModified || f.subFlags.any { it.isModified }) modified++
+            val subs = f.subFlags
+            totalSubs += subs.size
+            val anySubMod = subs.any { it.isModified }
+            if (f.isEnabled) {
+                enabled++
+                estBytes += 20L + f.code.length + (subs.count { it.isIncluded } * 18L)
+            } else {
+                disabled++
+            }
+            if (f.isModified || anySubMod) modified++
             if (f.isUnknown) unknown++
             val c = f.code.trim()
             if (c.isNotEmpty() && !seen.add(c)) dups++
+            if (subs.size > 1) {
+                val seenSub = HashSet<String>(subs.size + 2)
+                for (j in subs.indices) {
+                    val sc = subs[j].code.trim()
+                    if (sc.isNotEmpty() && !seenSub.add(sc)) {
+                        dupSubs++
+                    }
+                }
+            }
         }
         val selectedSubs = selectedSubFlagIdsByParent.values.sumOf { it.size }
         return MakerDashboardStats(
@@ -1184,8 +1216,35 @@ object BackupFileMakerEngine {
             selectedSubFlags = selectedSubs,
             unknownFlags = unknown,
             duplicateCount = dups,
-            qeOverridesCount = qeOverridesCount
+            duplicateSubFlagsCount = dupSubs,
+            qeOverridesCount = qeOverridesCount,
+            estimatedExportBytes = estBytes
         )
+    }
+
+    fun estimateExportSizeBytes(
+        flagsToExport: List<MakerUniversalFlag>,
+        format: BackupMakerExportFormat,
+        qeOverridesRawJson: String = "[]"
+    ): Long {
+        val headerBytes = when (format) {
+            BackupMakerExportFormat.STANDARD_JSON -> 32L
+            BackupMakerExportFormat.IBACKUP -> 360L
+            BackupMakerExportFormat.INSTA_AIR, BackupMakerExportFormat.HUSH_GRAM -> 300L
+        }
+        var total = headerBytes + qeOverridesRawJson.length.toLong()
+        for (i in flagsToExport.indices) {
+            val f = flagsToExport[i]
+            total += 16L + exportKeyForFlag(f).length
+            val subs = f.subFlags
+            for (j in subs.indices) {
+                val s = subs[j]
+                if (s.isIncluded) {
+                    total += 8L + s.code.length + s.value.length
+                }
+            }
+        }
+        return total
     }
 
     fun computeCategoryStats(
@@ -1341,6 +1400,11 @@ object BackupFileMakerEngine {
         return nextStats to nextCats
     }
 
+    data class MakerSearchResult(
+        val universalMatches: List<MakerUniversalFlag>,
+        val directSubFlagMatches: List<MakerDirectSubFlagMatch>
+    )
+
     fun searchAndFilter(
         flags: List<MakerUniversalFlag>,
         query: String,
@@ -1352,6 +1416,48 @@ object BackupFileMakerEngine {
         searchIndex: MakerSearchIndex? = null,
         checkCancelled: (() -> Unit)? = null
     ): List<MakerUniversalFlag> {
+        val result = searchAndFilterWithSubMatches(
+            flags = flags,
+            query = query,
+            searchTarget = searchTarget,
+            filterOption = filterOption,
+            categoryFilter = categoryFilter,
+            sortOrder = sortOrder,
+            selectedFlagIds = selectedFlagIds,
+            searchIndex = searchIndex,
+            checkCancelled = checkCancelled
+        )
+        if (result.directSubFlagMatches.isEmpty()) return result.universalMatches
+        val parentIds = HashSet<String>(result.universalMatches.size + result.directSubFlagMatches.size)
+        val combined = ArrayList<MakerUniversalFlag>(result.universalMatches.size + result.directSubFlagMatches.size)
+        for (u in result.universalMatches) {
+            if (parentIds.add(u.id)) combined.add(u)
+        }
+        val missingParentIds = HashSet<String>(result.directSubFlagMatches.size)
+        for (m in result.directSubFlagMatches) {
+            if (!parentIds.contains(m.parentFlagId)) missingParentIds.add(m.parentFlagId)
+        }
+        if (missingParentIds.isNotEmpty()) {
+            for (u in flags) {
+                if (missingParentIds.contains(u.id) && parentIds.add(u.id)) {
+                    combined.add(u)
+                }
+            }
+        }
+        return combined
+    }
+
+    fun searchAndFilterWithSubMatches(
+        flags: List<MakerUniversalFlag>,
+        query: String,
+        searchTarget: MakerSearchTarget,
+        filterOption: MakerFilterOption,
+        categoryFilter: String,
+        sortOrder: MakerSortOrder,
+        selectedFlagIds: Set<String>,
+        searchIndex: MakerSearchIndex? = null,
+        checkCancelled: (() -> Unit)? = null
+    ): MakerSearchResult {
         val useIndex = searchIndex != null && searchIndex.flagsCount == flags.size
         val dupCodes = if (filterOption == MakerFilterOption.DUPLICATE) {
             searchIndex?.dupCodes ?: computeDuplicateSignatures(flags)
@@ -1365,7 +1471,8 @@ object BackupFileMakerEngine {
         } else null
 
         val iterCount = candidateIndices?.size ?: flags.size
-        val filtered = ArrayList<MakerUniversalFlag>(minOf(iterCount, 256))
+        val universalMatches = ArrayList<MakerUniversalFlag>(minOf(iterCount, 256))
+        val subMatches = ArrayList<MakerDirectSubFlagMatch>(if (q.isEmpty()) 0 else 64)
 
         for (pos in 0 until iterCount) {
             if ((pos and 511) == 0) checkCancelled?.invoke()
@@ -1380,6 +1487,7 @@ object BackupFileMakerEngine {
                 MakerFilterOption.ENABLED -> f.isEnabled
                 MakerFilterOption.DISABLED -> !f.isEnabled
                 MakerFilterOption.MODIFIED -> f.isModified || f.subFlags.any { it.isModified }
+                MakerFilterOption.UNMODIFIED -> !f.isModified && f.subFlags.none { it.isModified }
                 MakerFilterOption.NO_SUBFLAGS -> f.subFlags.isEmpty()
                 MakerFilterOption.HAS_SUBFLAGS -> f.subFlags.isNotEmpty()
                 MakerFilterOption.UNKNOWN -> f.isUnknown || f.subFlags.any { it.isUnknown }
@@ -1389,60 +1497,106 @@ object BackupFileMakerEngine {
             }
             if (!filterMatch) continue
 
-            if (q.isNotEmpty()) {
-                val queryMatch = if (useIndex) {
+            if (q.isEmpty()) {
+                universalMatches.add(f)
+                continue
+            }
+
+            val universalSelfMatch = if (useIndex) {
+                val si = searchIndex!!
+                when (searchTarget) {
+                    MakerSearchTarget.ALL -> (seqQueryNum != null && f.sequenceNumber == seqQueryNum) ||
+                        si.uNameLower[idx].contains(q) ||
+                        si.uCodeLower[idx].contains(q) ||
+                        si.uCatLower[idx].contains(q)
+                    MakerSearchTarget.UNIVERSAL_CODE -> si.uCodeLower[idx].contains(q)
+                    MakerSearchTarget.UNIVERSAL_NAME -> si.uNameLower[idx].contains(q)
+                    MakerSearchTarget.CATEGORY -> si.uCatLower[idx].contains(q)
+                    MakerSearchTarget.SUBFLAG_CODE,
+                    MakerSearchTarget.SUBFLAG_NAME,
+                    MakerSearchTarget.VALUE -> false
+                }
+            } else {
+                when (searchTarget) {
+                    MakerSearchTarget.ALL -> (seqQueryNum != null && f.sequenceNumber == seqQueryNum) ||
+                        f.name.contains(q, ignoreCase = true) ||
+                        f.code.contains(q, ignoreCase = true) ||
+                        f.category.contains(q, ignoreCase = true)
+                    MakerSearchTarget.UNIVERSAL_CODE -> f.code.contains(q, ignoreCase = true)
+                    MakerSearchTarget.UNIVERSAL_NAME -> f.name.contains(q, ignoreCase = true)
+                    MakerSearchTarget.CATEGORY -> f.category.contains(q, ignoreCase = true)
+                    MakerSearchTarget.SUBFLAG_CODE,
+                    MakerSearchTarget.SUBFLAG_NAME,
+                    MakerSearchTarget.VALUE -> false
+                }
+            }
+
+            if (universalSelfMatch) {
+                universalMatches.add(f)
+            } else if (searchTarget == MakerSearchTarget.ALL ||
+                searchTarget == MakerSearchTarget.SUBFLAG_NAME ||
+                searchTarget == MakerSearchTarget.SUBFLAG_CODE ||
+                searchTarget == MakerSearchTarget.VALUE
+            ) {
+                // Fast pre-check using search index when available
+                val mightMatchSub = if (useIndex) {
                     val si = searchIndex!!
                     when (searchTarget) {
-                        MakerSearchTarget.ALL -> {
-                            (seqQueryNum != null && f.sequenceNumber == seqQueryNum) ||
-                                si.uNameLower[idx].contains(q) ||
-                                si.uCodeLower[idx].contains(q) ||
-                                si.uCatLower[idx].contains(q) ||
-                                si.subNamesJoinedLower[idx].contains(q) ||
-                                si.subCodesJoinedLower[idx].contains(q) ||
-                                si.subValuesJoinedLower[idx].contains(q)
-                        }
-                        MakerSearchTarget.UNIVERSAL_CODE -> si.uCodeLower[idx].contains(q)
-                        MakerSearchTarget.SUBFLAG_CODE -> si.subCodesJoinedLower[idx].contains(q)
-                        MakerSearchTarget.UNIVERSAL_NAME -> si.uNameLower[idx].contains(q)
                         MakerSearchTarget.SUBFLAG_NAME -> si.subNamesJoinedLower[idx].contains(q)
-                        MakerSearchTarget.CATEGORY -> si.uCatLower[idx].contains(q)
+                        MakerSearchTarget.SUBFLAG_CODE -> si.subCodesJoinedLower[idx].contains(q)
                         MakerSearchTarget.VALUE -> si.subValuesJoinedLower[idx].contains(q)
+                        else -> si.subNamesJoinedLower[idx].contains(q) ||
+                            si.subCodesJoinedLower[idx].contains(q) ||
+                            si.subValuesJoinedLower[idx].contains(q)
                     }
                 } else {
-                    when (searchTarget) {
-                        MakerSearchTarget.ALL -> {
-                            (seqQueryNum != null && f.sequenceNumber == seqQueryNum) ||
-                                f.name.contains(q, ignoreCase = true) ||
-                                f.code.contains(q, ignoreCase = true) ||
-                                f.category.contains(q, ignoreCase = true) ||
-                                f.subFlags.any { s ->
-                                    s.name.contains(q, ignoreCase = true) ||
-                                        s.code.contains(q, ignoreCase = true) ||
-                                        s.value.contains(q, ignoreCase = true)
-                                }
+                    f.subFlags.isNotEmpty()
+                }
+                if (mightMatchSub) {
+                    val subs = f.subFlags
+                    for (j in subs.indices) {
+                        val s = subs[j]
+                        val sMatch = when (searchTarget) {
+                            MakerSearchTarget.SUBFLAG_NAME -> s.name.contains(q, ignoreCase = true)
+                            MakerSearchTarget.SUBFLAG_CODE -> s.code.contains(q, ignoreCase = true)
+                            MakerSearchTarget.VALUE -> s.value.contains(q, ignoreCase = true)
+                            else -> s.name.contains(q, ignoreCase = true) ||
+                                s.code.contains(q, ignoreCase = true) ||
+                                s.value.contains(q, ignoreCase = true)
                         }
-                        MakerSearchTarget.UNIVERSAL_CODE -> f.code.contains(q, ignoreCase = true)
-                        MakerSearchTarget.SUBFLAG_CODE -> f.subFlags.any { it.code.contains(q, ignoreCase = true) }
-                        MakerSearchTarget.UNIVERSAL_NAME -> f.name.contains(q, ignoreCase = true)
-                        MakerSearchTarget.SUBFLAG_NAME -> f.subFlags.any { it.name.contains(q, ignoreCase = true) }
-                        MakerSearchTarget.CATEGORY -> f.category.contains(q, ignoreCase = true)
-                        MakerSearchTarget.VALUE -> f.subFlags.any { it.value.contains(q, ignoreCase = true) }
+                        if (sMatch) {
+                            subMatches.add(
+                                MakerDirectSubFlagMatch(
+                                    parentFlagId = f.id,
+                                    parentSequenceNumber = f.sequenceNumber,
+                                    parentCode = f.code,
+                                    parentName = f.name,
+                                    parentCategory = f.category,
+                                    parentIsEnabled = f.isEnabled,
+                                    subFlag = s
+                                )
+                            )
+                        }
                     }
                 }
-                if (!queryMatch) continue
             }
-            filtered.add(f)
         }
 
         checkCancelled?.invoke()
-        return when (sortOrder) {
-            MakerSortOrder.FLAG_NUMBER -> filtered
-            MakerSortOrder.NAME_ASC -> filtered.sortedBy { it.name.lowercase(Locale.ROOT) }
-            MakerSortOrder.CODE_ASC -> filtered.sortedBy { it.code.toLongOrNull() ?: Long.MAX_VALUE }
-            MakerSortOrder.SUBFLAGS_DESC -> filtered.sortedByDescending { it.subFlags.size }
-            MakerSortOrder.MODIFIED_FIRST -> filtered.sortedByDescending { if (it.isModified || it.subFlags.any { s -> s.isModified }) 1 else 0 }
+        val sortedUniversal = when (sortOrder) {
+            MakerSortOrder.FLAG_NUMBER -> universalMatches
+            MakerSortOrder.NAME_ASC -> universalMatches.sortedBy { it.name.lowercase(Locale.ROOT) }
+            MakerSortOrder.CODE_ASC -> universalMatches.sortedBy { it.code.toLongOrNull() ?: Long.MAX_VALUE }
+            MakerSortOrder.SUBFLAGS_DESC -> universalMatches.sortedByDescending { it.subFlags.size }
+            MakerSortOrder.MODIFIED_FIRST -> universalMatches.sortedByDescending { if (it.isModified || it.subFlags.any { s -> s.isModified }) 1 else 0 }
         }
+        val sortedSubMatches = when (sortOrder) {
+            MakerSortOrder.NAME_ASC -> subMatches.sortedBy { it.subFlag.name.lowercase(Locale.ROOT) }
+            MakerSortOrder.CODE_ASC -> subMatches.sortedBy { it.subFlag.code.toLongOrNull() ?: Long.MAX_VALUE }
+            MakerSortOrder.MODIFIED_FIRST -> subMatches.sortedByDescending { if (it.subFlag.isModified) 1 else 0 }
+            else -> subMatches
+        }
+        return MakerSearchResult(universalMatches = sortedUniversal, directSubFlagMatches = sortedSubMatches)
     }
 
     fun applyFindAndReplace(
@@ -1671,6 +1825,55 @@ object BackupFileMakerEngine {
             )
         }
         root.put("details", details)
+        return root.toString(2)
+    }
+
+    fun buildMissingMappingReportJson(
+        flags: List<MakerUniversalFlag>,
+        mappingIndex: MappingIndex?
+    ): String {
+        val root = JSONObject()
+        val unmappedUniversals = JSONArray()
+        val unmappedSubs = JSONArray()
+        val missingFromCurrent = JSONArray()
+        val presentCodes = HashSet<String>(flags.size + 16)
+
+        for (f in flags) {
+            val c = f.code.trim()
+            if (c.isNotEmpty()) presentCodes.add(c)
+            if (f.isUnknown || (mappingIndex != null && c.isNotEmpty() && mappingIndex.resolveUniversal(c) == null)) {
+                unmappedUniversals.put("${f.code}:${f.name}")
+            }
+            for (s in f.subFlags) {
+                val sc = s.code.trim()
+                val mappedSub = if (mappingIndex != null && c.isNotEmpty() && sc.isNotEmpty()) {
+                    mappingIndex.resolveSubFlag(c, sc)
+                } else null
+                if (s.isUnknown || (mappingIndex != null && c.isNotEmpty() && sc.isNotEmpty() && mappedSub == null)) {
+                    unmappedSubs.put("${f.code}:${f.name} -> ${s.code}:${s.name}=${s.value}")
+                }
+            }
+        }
+        if (mappingIndex != null) {
+            var countMissing = 0
+            for (mf in mappingIndex.flags) {
+                val mc = mf.code.trim()
+                if (mc.isNotEmpty() && !presentCodes.contains(mc)) {
+                    countMissing++
+                    if (missingFromCurrent.length() < 150) {
+                        missingFromCurrent.put("${mf.code}:${mf.name} (${mf.category})")
+                    }
+                }
+            }
+            root.put("missingFromWorkspaceCount", countMissing)
+        } else {
+            root.put("missingFromWorkspaceCount", 0)
+        }
+        root.put("unmappedUniversalCount", unmappedUniversals.length())
+        root.put("unmappedUniversalFlags", unmappedUniversals)
+        root.put("unmappedSubFlagsCount", unmappedSubs.length())
+        root.put("unmappedSubFlags", unmappedSubs)
+        root.put("sampleMissingFromWorkspace", missingFromCurrent)
         return root.toString(2)
     }
 }

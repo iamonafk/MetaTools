@@ -580,6 +580,7 @@ class FlagTransferViewModel(application: Application) : AndroidViewModel(applica
         _selectedFlagIds.value = emptySet()
         _selectedFileBIds.value = emptySet()
         _selectedSubFlagIdsByParent.value = emptyMap()
+        _selectedFileBSubFlagIdsByParent.value = emptyMap()
         recomputeComparison()
         recomputeDashboardStats()
         persistSessionsAsync()
@@ -803,24 +804,62 @@ class FlagTransferViewModel(application: Application) : AndroidViewModel(applica
 
     // --- Individual & Advanced Selection (Section 3 + Features 1–10) ---
 
+    private fun buildFullSubSelectionMap(flags: List<TransferUniversalFlag>, parentIds: Set<String>): Map<String, Set<String>> {
+        if (parentIds.isEmpty()) return emptyMap()
+        val out = HashMap<String, Set<String>>(parentIds.size * 2)
+        for (f in flags) {
+            if (parentIds.contains(f.id) && f.subFlags.isNotEmpty()) {
+                out[f.id] = f.subFlags.map { it.id }.toSet()
+            }
+        }
+        return out
+    }
+
     fun toggleFlagSelection(flagId: String) {
-        val next = _selectedFlagIds.value.toMutableSet()
-        if (!next.add(flagId)) next.remove(flagId)
-        _selectedFlagIds.value = next
+        val flag = _fileAFlags.value.firstOrNull { it.id == flagId } ?: return
+        val nextParents = _selectedFlagIds.value.toMutableSet()
+        val nextSubs = _selectedSubFlagIdsByParent.value.toMutableMap()
+        if (flag.subFlags.isEmpty()) {
+            if (!nextParents.add(flagId)) nextParents.remove(flagId)
+        } else {
+            val allSubIds = flag.subFlags.map { it.id }.toSet()
+            val curSubs = nextSubs[flagId] ?: emptySet()
+            val allCurrentlySelected = nextParents.contains(flagId) && curSubs.size == allSubIds.size
+            if (allCurrentlySelected) {
+                nextParents.remove(flagId)
+                nextSubs.remove(flagId)
+            } else {
+                nextParents.add(flagId)
+                nextSubs[flagId] = allSubIds
+            }
+        }
+        _selectedFlagIds.value = nextParents
+        _selectedSubFlagIdsByParent.value = nextSubs
         recomputeDashboardStats()
     }
 
     fun toggleSubFlagSelection(parentId: String, subId: String) {
+        val nextParents = _selectedFlagIds.value.toMutableSet()
         val map = _selectedSubFlagIdsByParent.value.toMutableMap()
         val current = (map[parentId] ?: emptySet()).toMutableSet()
         if (!current.add(subId)) current.remove(subId)
-        if (current.isEmpty()) map.remove(parentId) else map[parentId] = current
+        if (current.isEmpty()) {
+            map.remove(parentId)
+            nextParents.remove(parentId)
+        } else {
+            map[parentId] = current
+            nextParents.add(parentId)
+        }
+        _selectedFlagIds.value = nextParents
         _selectedSubFlagIdsByParent.value = map
         recomputeDashboardStats()
     }
 
     fun selectAllFlagsInA() {
-        _selectedFlagIds.value = _fileAFlags.value.map { it.id }.toSet()
+        val all = _fileAFlags.value
+        val allIds = all.map { it.id }.toSet()
+        _selectedFlagIds.value = allIds
+        _selectedSubFlagIdsByParent.value = buildFullSubSelectionMap(all, allIds)
         recomputeDashboardStats()
     }
 
@@ -831,23 +870,26 @@ class FlagTransferViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun invertSelectionInA() {
-        val allIds = _fileAFlags.value.map { it.id }.toSet()
-        _selectedFlagIds.value = allIds - _selectedFlagIds.value
+        val all = _fileAFlags.value
+        val allIds = all.map { it.id }.toSet()
+        val nextIds = allIds - _selectedFlagIds.value
+        _selectedFlagIds.value = nextIds
+        _selectedSubFlagIdsByParent.value = buildFullSubSelectionMap(all, nextIds)
         recomputeDashboardStats()
     }
 
     fun selectByCategory(category: String) {
-        selectCategoryFlags(TransferFileSide.FILE_A, category, includeSubFlags = false)
+        selectCategoryFlags(TransferFileSide.FILE_A, category, includeSubFlags = true)
     }
 
     /**
-     * Category-wise universal + optional subflag selection for File A or File B independently.
-     * Preserves selections in all other categories.
+     * Category-wise universal + subflag selection for File A or File B independently.
+     * Preserves selections in all other categories and keeps parent-child synced.
      */
     fun selectCategoryFlags(
         side: TransferFileSide,
         category: String,
-        includeSubFlags: Boolean = false
+        includeSubFlags: Boolean = true
     ) {
         val source = if (side == TransferFileSide.FILE_A) _fileAFlags.value else _fileBFlags.value
         val matching = if (category == "All Categories") source else source.filter {
@@ -881,7 +923,7 @@ class FlagTransferViewModel(application: Application) : AndroidViewModel(applica
         viewModelScope.launch {
             _events.emit(
                 TransferUiEvent.Toast(
-                    "Selected ${ids.size} ${category} flags in ${side.label}"
+                    "Selected ${ids.size} $category flags in ${side.label}"
                 )
             )
         }
@@ -927,15 +969,22 @@ class FlagTransferViewModel(application: Application) : AndroidViewModel(applica
             it.category.equals(category, ignoreCase = true)
         }
         val subMap = (if (side == TransferFileSide.FILE_A) _selectedSubFlagIdsByParent.value else _selectedFileBSubFlagIdsByParent.value).toMutableMap()
+        val parentSet = (if (side == TransferFileSide.FILE_A) _selectedFlagIds.value else _selectedFileBIds.value).toMutableSet()
         var subCount = 0
         for (f in matching) {
             if (f.subFlags.isNotEmpty()) {
                 subMap[f.id] = f.subFlags.map { it.id }.toSet()
+                parentSet.add(f.id)
                 subCount += f.subFlags.size
             }
         }
-        if (side == TransferFileSide.FILE_A) _selectedSubFlagIdsByParent.value = subMap
-        else _selectedFileBSubFlagIdsByParent.value = subMap
+        if (side == TransferFileSide.FILE_A) {
+            _selectedSubFlagIdsByParent.value = subMap
+            _selectedFlagIds.value = parentSet
+        } else {
+            _selectedFileBSubFlagIdsByParent.value = subMap
+            _selectedFileBIds.value = parentSet
+        }
         recomputeDashboardStats()
         viewModelScope.launch {
             _events.emit(TransferUiEvent.Toast("Selected $subCount subflags in $category (${side.label})"))
@@ -944,29 +993,40 @@ class FlagTransferViewModel(application: Application) : AndroidViewModel(applica
 
     fun deselectCategorySubFlags(side: TransferFileSide, category: String) {
         val source = if (side == TransferFileSide.FILE_A) _fileAFlags.value else _fileBFlags.value
-        val matchingIds = (if (category == "All Categories") source else source.filter {
+        val matchingWithSubs = (if (category == "All Categories") source else source.filter {
             it.category.equals(category, ignoreCase = true)
-        }).map { it.id }.toSet()
+        }).filter { it.subFlags.isNotEmpty() }.map { it.id }.toSet()
         val subMap = (if (side == TransferFileSide.FILE_A) _selectedSubFlagIdsByParent.value else _selectedFileBSubFlagIdsByParent.value).toMutableMap()
-        matchingIds.forEach { subMap.remove(it) }
-        if (side == TransferFileSide.FILE_A) _selectedSubFlagIdsByParent.value = subMap
-        else _selectedFileBSubFlagIdsByParent.value = subMap
+        matchingWithSubs.forEach { subMap.remove(it) }
+        if (side == TransferFileSide.FILE_A) {
+            _selectedSubFlagIdsByParent.value = subMap
+            _selectedFlagIds.value = _selectedFlagIds.value - matchingWithSubs
+        } else {
+            _selectedFileBSubFlagIdsByParent.value = subMap
+            _selectedFileBIds.value = _selectedFileBIds.value - matchingWithSubs
+        }
         recomputeDashboardStats()
     }
 
     fun selectOnlyWithSubFlags() {
-        _selectedFlagIds.value = _fileAFlags.value.filter { it.subFlags.isNotEmpty() }.map { it.id }.toSet()
+        val matching = _fileAFlags.value.filter { it.subFlags.isNotEmpty() }
+        val ids = matching.map { it.id }.toSet()
+        _selectedFlagIds.value = ids
+        _selectedSubFlagIdsByParent.value = buildFullSubSelectionMap(matching, ids)
         recomputeDashboardStats()
     }
 
     fun selectOnlyWithoutSubFlags() {
         _selectedFlagIds.value = _fileAFlags.value.filter { it.subFlags.isEmpty() }.map { it.id }.toSet()
+        _selectedSubFlagIdsByParent.value = emptyMap()
         recomputeDashboardStats()
     }
 
     fun selectSearchResults() {
-        val ids = _filteredFileAFlags.value.map { it.id }.toSet()
+        val matching = _filteredFileAFlags.value
+        val ids = matching.map { it.id }.toSet()
         _selectedFlagIds.value = _selectedFlagIds.value + ids
+        _selectedSubFlagIdsByParent.value = _selectedSubFlagIdsByParent.value + buildFullSubSelectionMap(matching, ids)
         recomputeDashboardStats()
         viewModelScope.launch { _events.emit(TransferUiEvent.Toast("Selected ${ids.size} matching flags")) }
     }
@@ -994,10 +1054,13 @@ class FlagTransferViewModel(application: Application) : AndroidViewModel(applica
             allSideFlags
         }
         val ids = FlagTransferEngine.selectByNumberRange(scoped, startNum, endNum)
+        val subs = buildFullSubSelectionMap(allSideFlags, ids)
         if (side == TransferFileSide.FILE_A) {
             _selectedFlagIds.value = if (replaceExisting) ids else (_selectedFlagIds.value + ids)
+            _selectedSubFlagIdsByParent.value = if (replaceExisting) subs else (_selectedSubFlagIdsByParent.value + subs)
         } else {
             _selectedFileBIds.value = if (replaceExisting) ids else (_selectedFileBIds.value + ids)
+            _selectedFileBSubFlagIdsByParent.value = if (replaceExisting) subs else (_selectedFileBSubFlagIdsByParent.value + subs)
         }
         recomputeDashboardStats()
         val lo = minOf(startNum, endNum)
@@ -1009,22 +1072,28 @@ class FlagTransferViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun selectByCodeRange(minCode: Long, maxCode: Long) {
-        val ids = FlagTransferEngine.selectByCodeRange(_fileAFlags.value, minCode, maxCode)
+        val all = _fileAFlags.value
+        val ids = FlagTransferEngine.selectByCodeRange(all, minCode, maxCode)
         _selectedFlagIds.value = _selectedFlagIds.value + ids
+        _selectedSubFlagIdsByParent.value = _selectedSubFlagIdsByParent.value + buildFullSubSelectionMap(all, ids)
         recomputeDashboardStats()
         viewModelScope.launch { _events.emit(TransferUiEvent.Toast("Selected ${ids.size} flags by code range")) }
     }
 
     fun selectByUniversalName(query: String) {
-        val ids = FlagTransferEngine.selectByUniversalNameQuery(_fileAFlags.value, query)
+        val all = _fileAFlags.value
+        val ids = FlagTransferEngine.selectByUniversalNameQuery(all, query)
         _selectedFlagIds.value = _selectedFlagIds.value + ids
+        _selectedSubFlagIdsByParent.value = _selectedSubFlagIdsByParent.value + buildFullSubSelectionMap(all, ids)
         recomputeDashboardStats()
         viewModelScope.launch { _events.emit(TransferUiEvent.Toast("Selected ${ids.size} flags matching '$query'")) }
     }
 
     fun selectBySubFlagCount(minCount: Int, maxCount: Int?) {
-        val ids = FlagTransferEngine.selectBySubFlagCount(_fileAFlags.value, minCount, maxCount)
+        val all = _fileAFlags.value
+        val ids = FlagTransferEngine.selectBySubFlagCount(all, minCount, maxCount)
         _selectedFlagIds.value = _selectedFlagIds.value + ids
+        _selectedSubFlagIdsByParent.value = _selectedSubFlagIdsByParent.value + buildFullSubSelectionMap(all, ids)
         recomputeDashboardStats()
         viewModelScope.launch { _events.emit(TransferUiEvent.Toast("Selected ${ids.size} flags by subflag count")) }
     }
@@ -1210,26 +1279,126 @@ class FlagTransferViewModel(application: Application) : AndroidViewModel(applica
     // --- File B Selection, Delete & Restore ---
 
     fun toggleFileBSelection(flagId: String) {
-        val next = _selectedFileBIds.value.toMutableSet()
-        if (!next.add(flagId)) next.remove(flagId)
-        _selectedFileBIds.value = next
+        val flag = _fileBFlags.value.firstOrNull { it.id == flagId } ?: return
+        val nextParents = _selectedFileBIds.value.toMutableSet()
+        val nextSubs = _selectedFileBSubFlagIdsByParent.value.toMutableMap()
+        if (flag.subFlags.isEmpty()) {
+            if (!nextParents.add(flagId)) nextParents.remove(flagId)
+        } else {
+            val allSubIds = flag.subFlags.map { it.id }.toSet()
+            val curSubs = nextSubs[flagId] ?: emptySet()
+            val allCurrentlySelected = nextParents.contains(flagId) && curSubs.size == allSubIds.size
+            if (allCurrentlySelected) {
+                nextParents.remove(flagId)
+                nextSubs.remove(flagId)
+            } else {
+                nextParents.add(flagId)
+                nextSubs[flagId] = allSubIds
+            }
+        }
+        _selectedFileBIds.value = nextParents
+        _selectedFileBSubFlagIdsByParent.value = nextSubs
     }
 
     fun toggleFileBSubFlagSelection(parentId: String, subId: String) {
+        val nextParents = _selectedFileBIds.value.toMutableSet()
         val map = _selectedFileBSubFlagIdsByParent.value.toMutableMap()
         val current = (map[parentId] ?: emptySet()).toMutableSet()
         if (!current.add(subId)) current.remove(subId)
-        if (current.isEmpty()) map.remove(parentId) else map[parentId] = current
+        if (current.isEmpty()) {
+            map.remove(parentId)
+            nextParents.remove(parentId)
+        } else {
+            map[parentId] = current
+            nextParents.add(parentId)
+        }
+        _selectedFileBIds.value = nextParents
         _selectedFileBSubFlagIdsByParent.value = map
     }
 
     fun selectAllFileB() {
-        _selectedFileBIds.value = _fileBFlags.value.map { it.id }.toSet()
+        val all = _fileBFlags.value
+        val allIds = all.map { it.id }.toSet()
+        _selectedFileBIds.value = allIds
+        _selectedFileBSubFlagIdsByParent.value = buildFullSubSelectionMap(all, allIds)
     }
 
     fun deselectAllFileB() {
         _selectedFileBIds.value = emptySet()
         _selectedFileBSubFlagIdsByParent.value = emptyMap()
+    }
+
+    // --- Sub-Flag Enable / Disable Controls (Bug A.2) ---
+
+    fun setSubFlagEnabled(
+        side: TransferFileSide,
+        parentFlagId: String,
+        subFlagId: String,
+        enabled: Boolean
+    ) {
+        val list = if (side == TransferFileSide.FILE_A) _fileAFlags.value else _fileBFlags.value
+        val beforeFlag = list.firstOrNull { it.id == parentFlagId } ?: return
+        val targetSub = beforeFlag.subFlags.firstOrNull { it.id == subFlagId } ?: return
+        if (!targetSub.isBooleanValue) {
+            viewModelScope.launch {
+                _events.emit(TransferUiEvent.Toast("${targetSub.name} is non-boolean and kept unchanged"))
+            }
+            return
+        }
+        val (updatedList, updatedFlag) = FlagTransferEngine.setSingleSubFlagEnabled(
+            flags = list,
+            parentFlagId = parentFlagId,
+            subFlagId = subFlagId,
+            enabled = enabled
+        )
+        if (updatedFlag == null) return
+        setFlagsForSide(side, updatedList)
+        val diffs = FlagTransferEngine.computeEditChangeEntries(beforeFlag, updatedFlag)
+        if (diffs.isNotEmpty()) {
+            _changeHistory.value = (diffs + _changeHistory.value).take(200)
+        }
+        recomputeComparison()
+        recomputeDashboardStats()
+        persistSessionsAsync()
+        val stateLabel = if (enabled) "Enabled" else "Disabled"
+        recordOp("$stateLabel subflag", "${updatedFlag.name} → ${targetSub.name}", true)
+    }
+
+    fun setAllSubFlagsEnabledForParent(
+        side: TransferFileSide,
+        parentFlagId: String,
+        enabled: Boolean
+    ) {
+        val list = if (side == TransferFileSide.FILE_A) _fileAFlags.value else _fileBFlags.value
+        val (updatedList, count) = FlagTransferEngine.setAllSubFlagsEnabledInParent(list, parentFlagId, enabled)
+        if (count == 0) return
+        setFlagsForSide(side, updatedList)
+        recomputeComparison()
+        recomputeDashboardStats()
+        persistSessionsAsync()
+        val verb = if (enabled) "Enabled" else "Disabled"
+        viewModelScope.launch { _events.emit(TransferUiEvent.Toast("$verb $count boolean subflag(s)")) }
+    }
+
+    fun setSelectedSubFlagsEnabled(
+        side: TransferFileSide,
+        enabled: Boolean
+    ) {
+        val list = if (side == TransferFileSide.FILE_A) _fileAFlags.value else _fileBFlags.value
+        val selParents = if (side == TransferFileSide.FILE_A) _selectedFlagIds.value else _selectedFileBIds.value
+        val selSubs = if (side == TransferFileSide.FILE_A) _selectedSubFlagIdsByParent.value else _selectedFileBSubFlagIdsByParent.value
+        val (updatedList, count) = FlagTransferEngine.setSelectedSubFlagsEnabled(list, selParents, selSubs, enabled)
+        if (count == 0) {
+            viewModelScope.launch { _events.emit(TransferUiEvent.Toast("Select boolean subflags in ${side.label} first")) }
+            return
+        }
+        setFlagsForSide(side, updatedList)
+        recomputeComparison()
+        recomputeDashboardStats()
+        persistSessionsAsync()
+        val verb = if (enabled) "Enabled" else "Disabled"
+        recordOp("Bulk $verb subflags", "$count subflag(s) in ${side.label}", true)
+        viewModelScope.launch { _events.emit(TransferUiEvent.Toast("$verb $count selected subflag(s) in ${side.label}")) }
     }
 
     fun deleteFlagFromFileB(flagId: String) {
@@ -1239,6 +1408,7 @@ class FlagTransferViewModel(application: Application) : AndroidViewModel(applica
         _deletedFileBCount.value = deletedFileBStack.sumOf { it.size }
         setFlagsForSide(TransferFileSide.FILE_B, current.filterNot { it.id == flagId })
         _selectedFileBIds.value = _selectedFileBIds.value - flagId
+        _selectedFileBSubFlagIdsByParent.value = _selectedFileBSubFlagIdsByParent.value - flagId
         recomputeComparison()
         recomputeDashboardStats()
         persistSessionsAsync()
@@ -1255,6 +1425,7 @@ class FlagTransferViewModel(application: Application) : AndroidViewModel(applica
         _deletedFileBCount.value = deletedFileBStack.sumOf { it.size }
         setFlagsForSide(TransferFileSide.FILE_B, current.filterNot { sel.contains(it.id) })
         _selectedFileBIds.value = emptySet()
+        _selectedFileBSubFlagIdsByParent.value = emptyMap()
         recomputeComparison()
         recomputeDashboardStats()
         persistSessionsAsync()
@@ -1277,14 +1448,16 @@ class FlagTransferViewModel(application: Application) : AndroidViewModel(applica
 
     fun prepareTransferSelectedToB() {
         val selIds = _selectedFlagIds.value
-        val candidates = _fileAFlags.value.filter { selIds.contains(it.id) }
+        val subSelectionMap = _selectedSubFlagIdsByParent.value
+        val candidates = _fileAFlags.value.filter {
+            selIds.contains(it.id) || subSelectionMap.containsKey(it.id)
+        }
         if (candidates.isEmpty()) {
             viewModelScope.launch { _events.emit(TransferUiEvent.Toast("Select at least 1 flag in File A first")) }
             return
         }
         val destFlags = _fileBFlags.value
         val destFormat = _fileBMetadata.value?.format ?: _fileAMetadata.value?.format ?: TransferFileFormat.MAPPING_ARRAY
-        val subSelectionMap = _selectedSubFlagIdsByParent.value
         val req = FlagTransferEngine.analyzePendingTransfer(
             title = "${candidates.size} universal flag${if (candidates.size == 1) "" else "s"} selected. Transfer to File B?",
             candidates = candidates,
@@ -2135,28 +2308,26 @@ class FlagTransferViewModel(application: Application) : AndroidViewModel(applica
         val errors = errorTotalCount
 
         statsJob = viewModelScope.launch(Dispatchers.Default) {
-            var selectedParentSubs = 0
+            var exactSelectedSubs = 0
             var modCount = 0
             for (f in a) {
-                val isSel = selFlagIds.contains(f.id)
-                if (isSel) selectedParentSubs += f.subFlags.size
+                val explicitSubs = selSubMap[f.id]
+                if (explicitSubs != null) {
+                    exactSelectedSubs += f.subFlags.count { explicitSubs.contains(it.id) }
+                } else if (selFlagIds.contains(f.id)) {
+                    exactSelectedSubs += f.subFlags.size
+                }
                 if (f.isModified || f.subFlags.any { it.isModified }) modCount++
             }
             for (f in b) {
                 if (f.isModified || f.subFlags.any { it.isModified }) modCount++
-            }
-            val explicitlySelectedSubCount = selSubMap.values.sumOf { it.size }
-            val totalSelectedSubs = if (explicitlySelectedSubCount > 0 && selFlagIds.isEmpty()) {
-                explicitlySelectedSubCount
-            } else {
-                maxOf(selectedParentSubs, explicitlySelectedSubCount)
             }
 
             _dashboardStats.value = TransferDashboardStats(
                 fileATotalFlags = a.size,
                 fileBTotalFlags = b.size,
                 selectedFlagsCount = selFlagIds.size,
-                selectedSubFlagsCount = totalSelectedSubs,
+                selectedSubFlagsCount = exactSelectedSubs,
                 successfullyCopiedCount = copied,
                 skippedDuplicatesCount = skipped,
                 modifiedFlagsCount = modCount,
