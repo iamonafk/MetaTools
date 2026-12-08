@@ -14,11 +14,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -32,16 +33,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.ui.theme.AccentGreen
-import com.example.ui.theme.AccentGreenContainer
-import com.example.ui.theme.AmoledBackground
-import com.example.ui.theme.AmoledBorder
-import com.example.ui.theme.AmoledCard
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
+import com.example.ui.theme.LocalMetaTheme
 import com.example.viewmodel.MetaToolsViewModel
 
 @Composable
@@ -49,17 +42,24 @@ fun ProfileScreen(
     viewModel: MetaToolsViewModel,
     modifier: Modifier = Modifier
 ) {
+    val theme = LocalMetaTheme.current
+    val hasPhoto = !theme.activePhoto.internalFilePath.isNullOrBlank()
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(AmoledBackground)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(
+                horizontal = theme.screenHorizontalPadding,
+                vertical = theme.screenVerticalPadding
+            ),
+        verticalArrangement = Arrangement.spacedBy(theme.sectionSpacing)
     ) {
         Text(
             text = "Profile",
-            color = TextPrimary,
-            fontSize = 20.sp,
+            color = theme.textPrimary,
+            fontFamily = theme.fontHeading,
+            fontSize = theme.headingSize,
             fontWeight = FontWeight.Bold
         )
 
@@ -67,29 +67,36 @@ fun ProfileScreen(
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .border(1.dp, AmoledBorder, RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(theme.cardRadius))
+                .then(
+                    if (theme.config.cards.showBorder) {
+                        Modifier.border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
+                    } else Modifier
+                )
                 .testTag("profile_card"),
-            colors = CardDefaults.cardColors(containerColor = AmoledCard)
+            colors = CardDefaults.cardColors(
+                containerColor = if (hasPhoto) theme.cardContainerColor().copy(alpha = 0.88f) else theme.cardContainerColor()
+            ),
+            elevation = CardDefaults.cardElevation(defaultElevation = theme.cardElevation)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
+                    .padding(theme.cardPadding),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
                         .size(54.dp)
                         .clip(CircleShape)
-                        .background(AccentGreenContainer)
-                        .border(1.dp, AccentGreen.copy(alpha = 0.5f), CircleShape),
+                        .background(theme.accentContainer)
+                        .border(1.dp, theme.accent.copy(alpha = 0.5f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_profile),
                         contentDescription = "Profile Avatar",
-                        tint = AccentGreen,
+                        tint = theme.accent,
                         modifier = Modifier.size(28.dp)
                     )
                 }
@@ -99,15 +106,17 @@ fun ProfileScreen(
                 Column {
                     Text(
                         text = "MetaTools User",
-                        color = TextPrimary,
-                        fontSize = 16.sp,
+                        color = theme.textPrimary,
+                        fontFamily = theme.fontHeading,
+                        fontSize = theme.scaledSp(16f),
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Local Explorer Profile",
-                        color = TextSecondary,
-                        fontSize = 12.sp
+                        text = "Local Explorer Profile • Theme: ${theme.config.themeName}",
+                        color = theme.textSecondary,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(12f)
                     )
                 }
             }
@@ -117,25 +126,33 @@ fun ProfileScreen(
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .border(1.dp, AmoledBorder, RoundedCornerShape(14.dp)),
-            colors = CardDefaults.cardColors(containerColor = AmoledCard)
+                .clip(RoundedCornerShape(theme.cardRadius))
+                .then(
+                    if (theme.config.cards.showBorder) {
+                        Modifier.border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
+                    } else Modifier
+                ),
+            colors = CardDefaults.cardColors(
+                containerColor = if (hasPhoto) theme.cardContainerColor().copy(alpha = 0.88f) else theme.cardContainerColor()
+            ),
+            elevation = CardDefaults.cardElevation(defaultElevation = theme.cardElevation)
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(theme.cardPadding)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Default.Info,
                         contentDescription = null,
-                        tint = AccentGreen,
+                        tint = theme.accent,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "ABOUT METATOOLS",
-                        color = TextTertiary,
-                        fontSize = 11.sp,
+                        color = theme.textTertiary,
+                        fontFamily = theme.fontCategoryHeader,
+                        fontSize = theme.scaledSp(11f),
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.5.sp
+                        letterSpacing = theme.letterSpacing
                     )
                 }
 
@@ -152,18 +169,20 @@ fun ProfileScreen(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "MetaTools v2.11.83",
-                        color = TextPrimary,
-                        fontSize = 14.sp,
+                        text = "MetaTools v2.11.97",
+                        color = theme.textPrimary,
+                        fontFamily = theme.fontHeading,
+                        fontSize = theme.scaledSp(14f),
                         fontWeight = FontWeight.SemiBold
                     )
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "A modern AMOLED Android client for analyzing, categorizing, and searching Instagram MetaConfig flags, universal codes, and sub-flags.",
-                    color = TextSecondary,
-                    fontSize = 12.5.sp,
-                    lineHeight = 18.sp
+                    color = theme.textSecondary,
+                    fontFamily = theme.fontBody,
+                    fontSize = theme.scaledSp(12.5f),
+                    lineHeight = theme.scaledSp(18f)
                 )
             }
         }

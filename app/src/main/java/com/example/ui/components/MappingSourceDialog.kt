@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.example.model.AppScreenTarget
 import com.example.model.MappingSource
 import com.example.ui.theme.AccentGreen
 import com.example.ui.theme.AccentGreenContainer
@@ -48,6 +49,8 @@ import com.example.ui.theme.AmoledBorder
 import com.example.ui.theme.AmoledBorderHighlight
 import com.example.ui.theme.AmoledCard
 import com.example.ui.theme.AmoledCardHover
+import com.example.ui.theme.LocalMetaTheme
+import com.example.ui.theme.ScreenThemeScope
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
@@ -62,19 +65,31 @@ fun MappingSourceDialog(
     onRestoreBuiltIn: () -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .border(1.dp, AmoledBorderHighlight, RoundedCornerShape(16.dp))
-                .testTag("mapping_source_dialog"),
-            colors = CardDefaults.cardColors(containerColor = AmoledCard)
-        ) {
-            Column(
+        ScreenThemeScope(AppScreenTarget.DIALOGS) {
+            val theme = LocalMetaTheme.current
+            val dCfg = theme.config.dialogs
+            val borderCol = dCfg.borderColorOverride?.let { androidx.compose.ui.graphics.Color(it) } ?: theme.borderHighlight
+
+            Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(20.dp)
+                    .clip(RoundedCornerShape(theme.dialogRadius))
+                    .then(
+                        if (dCfg.showBorder) {
+                            Modifier.border(dCfg.borderWidthDp.coerceIn(0.5f, 3f).dp, borderCol, RoundedCornerShape(theme.dialogRadius))
+                        } else Modifier
+                    )
+                    .testTag("mapping_source_dialog"),
+                colors = CardDefaults.cardColors(
+                    containerColor = theme.dialog.copy(alpha = dCfg.transparency.coerceIn(0.4f, 1f))
+                ),
+                elevation = CardDefaults.cardElevation(defaultElevation = dCfg.elevationDp.dp)
             ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(theme.dialogPadding)
+                ) {
                 // Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -245,17 +260,18 @@ fun MappingSourceDialog(
                 OutlinedButton(
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(theme.buttonRadius),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = TextSecondary
+                        contentColor = theme.textSecondary
                     ),
                     border = ButtonDefaults.outlinedButtonBorder.copy(
-                        brush = androidx.compose.ui.graphics.SolidColor(AmoledBorder)
+                        brush = androidx.compose.ui.graphics.SolidColor(theme.border)
                     )
                 ) {
-                    Text("Close")
+                    Text("Close", fontFamily = theme.fontButton)
                 }
             }
+        }
         }
     }
 }

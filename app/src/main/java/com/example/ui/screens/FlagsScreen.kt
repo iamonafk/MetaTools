@@ -76,6 +76,7 @@ import com.example.ui.theme.AmoledCardHover
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
+import com.example.ui.theme.LocalMetaTheme
 import com.example.viewmodel.MetaToolsViewModel
 
 @Composable
@@ -97,11 +98,22 @@ fun FlagsScreen(
     val recentSearches by viewModel.recentSearches.collectAsStateWithLifecycle()
 
     val focusManager = LocalFocusManager.current
+    val theme = LocalMetaTheme.current
+    val searchCfg = theme.config.searchUi
+    val hasPhoto = !theme.activePhoto.internalFilePath.isNullOrBlank()
+    val searchBg = searchCfg.backgroundColorOverride?.let { androidx.compose.ui.graphics.Color(it) }
+        ?: (if (hasPhoto) theme.cardContainerColor().copy(alpha = 0.90f) else theme.cardContainerColor())
+    val searchBorder = searchCfg.borderColorOverride?.let { androidx.compose.ui.graphics.Color(it) } ?: theme.border
+    val searchRadius = when (searchCfg.shapeStyle) {
+        com.example.model.SearchFieldShape.SHARP -> 6.dp
+        com.example.model.SearchFieldShape.ROUNDED -> 12.dp
+        com.example.model.SearchFieldShape.PILL -> theme.searchRadius
+    }
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(AmoledBackground)
+            .padding(top = 2.dp)
     ) {
         // Top Search Field & Controls Header
         Column(
@@ -109,15 +121,23 @@ fun FlagsScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 8.dp)
         ) {
-            // Rounded Search Field (AMOLED Dark Gray with subtle border)
+            // Rounded Search Field (Themed)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
-                    .clip(RoundedCornerShape(25.dp))
-                    .background(AmoledCard)
-                    .border(1.dp, AmoledBorder, RoundedCornerShape(25.dp))
-                    .padding(horizontal = 16.dp),
+                    .height(theme.searchHeight)
+                    .clip(RoundedCornerShape(searchRadius))
+                    .background(searchBg)
+                    .then(
+                        if (searchCfg.showBorder) {
+                            Modifier.border(
+                                searchCfg.borderWidthDp.coerceIn(0.5f, 3f).dp,
+                                searchBorder,
+                                RoundedCornerShape(searchRadius)
+                            )
+                        } else Modifier
+                    )
+                    .padding(horizontal = searchCfg.horizontalPaddingDp.coerceIn(8, 24).dp),
                 contentAlignment = Alignment.CenterStart
             ) {
                 Row(
@@ -127,7 +147,8 @@ fun FlagsScreen(
                     Icon(
                         painter = painterResource(id = R.drawable.ic_search),
                         contentDescription = "Search",
-                        tint = if (searchQuery.isNotEmpty()) AccentGreen else TextSecondary,
+                        tint = searchCfg.iconColorOverride?.let { androidx.compose.ui.graphics.Color(it) }
+                            ?: (if (searchQuery.isNotEmpty()) theme.searchHighlight else theme.textSecondary),
                         modifier = Modifier.size(20.dp)
                     )
 
@@ -137,8 +158,10 @@ fun FlagsScreen(
                         if (searchQuery.isEmpty()) {
                             Text(
                                 text = "Search flags, universe, sub-flags...",
-                                color = TextTertiary,
-                                fontSize = 14.sp,
+                                color = searchCfg.placeholderColorOverride?.let { androidx.compose.ui.graphics.Color(it) }
+                                    ?: theme.textTertiary,
+                                fontFamily = theme.fontInput,
+                                fontSize = theme.scaledSp(searchCfg.textSizeSp),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -149,11 +172,16 @@ fun FlagsScreen(
                             onValueChange = { viewModel.onSearchQueryChanged(it) },
                             singleLine = true,
                             textStyle = TextStyle(
-                                color = TextPrimary,
-                                fontSize = 14.5.sp,
+                                color = searchCfg.textColorOverride?.let { androidx.compose.ui.graphics.Color(it) }
+                                    ?: theme.textPrimary,
+                                fontFamily = theme.fontInput,
+                                fontSize = theme.scaledSp(searchCfg.textSizeSp),
                                 fontWeight = FontWeight.Normal
                             ),
-                            cursorBrush = SolidColor(AccentGreen),
+                            cursorBrush = SolidColor(
+                                searchCfg.cursorColorOverride?.let { androidx.compose.ui.graphics.Color(it) }
+                                    ?: theme.searchHighlight
+                            ),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(
                                 onSearch = {
@@ -175,7 +203,8 @@ fun FlagsScreen(
                             Icon(
                                 imageVector = Icons.Default.Clear,
                                 contentDescription = "Clear search",
-                                tint = TextSecondary,
+                                tint = searchCfg.clearIconColorOverride?.let { androidx.compose.ui.graphics.Color(it) }
+                                    ?: theme.textSecondary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -190,8 +219,8 @@ fun FlagsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
-                    .background(AmoledCardHover)
-                    .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+                    .background(theme.cardHover.copy(alpha = if (hasPhoto) 0.9f else theme.cardAlpha))
+                    .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(8.dp))
                     .clickable { viewModel.openSourceDialog() }
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -204,20 +233,22 @@ fun FlagsScreen(
                     Icon(
                         imageVector = Icons.Default.Layers,
                         contentDescription = null,
-                        tint = AccentGreen,
+                        tint = theme.accent,
                         modifier = Modifier.size(14.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = if (mappingSource?.isCustom == true) "Custom: " else "Built-in: ",
-                        color = TextTertiary,
-                        fontSize = 12.sp,
+                        color = theme.textTertiary,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(12f),
                         fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = mappingSource?.name ?: "Loading...",
-                        color = TextPrimary,
-                        fontSize = 12.sp,
+                        color = theme.textPrimary,
+                        fontFamily = theme.fontHeading,
+                        fontSize = theme.scaledSp(12f),
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -228,13 +259,14 @@ fun FlagsScreen(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(4.dp))
-                            .background(AccentGreenContainer)
+                            .background(theme.accentContainer)
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Text(
                             text = "${mappingSource?.totalFlags ?: 0} flags",
-                            color = AccentGreen,
-                            fontSize = 11.sp,
+                            color = theme.accent,
+                            fontFamily = theme.fontButton,
+                            fontSize = theme.scaledSp(11f),
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -242,14 +274,14 @@ fun FlagsScreen(
                     Icon(
                         imageVector = Icons.Default.SwapHoriz,
                         contentDescription = "Switch mapping",
-                        tint = TextSecondary,
+                        tint = theme.textSecondary,
                         modifier = Modifier.size(16.dp)
                     )
                 }
             }
 
-            // Recent Searches Chips (when search is not empty or active)
-            if (recentSearches.isNotEmpty() && searchQuery.isEmpty()) {
+            // Recent Searches Chips
+            if (searchCfg.showRecentSearchChips && recentSearches.isNotEmpty() && searchQuery.isEmpty()) {
                 Spacer(modifier = Modifier.height(6.dp))
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -259,23 +291,32 @@ fun FlagsScreen(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(AmoledCard)
-                                .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(searchCfg.chipRadiusDp.coerceIn(4, 24).dp))
+                                .background(
+                                    searchCfg.chipBackgroundColorOverride?.let { androidx.compose.ui.graphics.Color(it) }
+                                        ?: theme.cardContainerColor()
+                                )
+                                .border(
+                                    theme.cardBorderWidth,
+                                    theme.border,
+                                    RoundedCornerShape(searchCfg.chipRadiusDp.coerceIn(4, 24).dp)
+                                )
                                 .clickable { viewModel.executeSearch(query) }
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.History,
                                 contentDescription = null,
-                                tint = TextTertiary,
+                                tint = theme.textTertiary,
                                 modifier = Modifier.size(12.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = query,
-                                color = TextSecondary,
-                                fontSize = 11.5.sp
+                                color = searchCfg.chipTextColorOverride?.let { androidx.compose.ui.graphics.Color(it) }
+                                    ?: theme.textSecondary,
+                                fontFamily = theme.fontBody,
+                                fontSize = theme.scaledSp(11.5f)
                             )
                         }
                     }

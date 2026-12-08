@@ -43,6 +43,7 @@ import com.example.ui.theme.AccentGreen
 import com.example.ui.theme.AmoledBackground
 import com.example.ui.theme.AmoledBorder
 import com.example.ui.theme.AmoledCard
+import com.example.ui.theme.LocalMetaTheme
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
@@ -63,6 +64,11 @@ fun CategoryCard(
     onShareSubFlag: (SubFlag) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val theme = LocalMetaTheme.current
+    val cardsCfg = theme.config.cards
+    val applyCardStyle = cardsCfg.applyToCategoryCards
+    val cardColor = if (applyCardStyle) theme.cardContainerColor() else theme.card
+    val cardRadius = if (applyCardStyle) theme.cardRadius else 12.dp
     val rotationState by animateFloatAsState(
         targetValue = if (isExpanded) 180f else 0f,
         label = "chevron_rotation"
@@ -71,9 +77,13 @@ fun CategoryCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(AmoledCard)
-            .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(cardRadius))
+            .background(cardColor)
+            .then(
+                if (!applyCardStyle || cardsCfg.showBorder) {
+                    Modifier.border(theme.cardBorderWidth, theme.border, RoundedCornerShape(cardRadius))
+                } else Modifier
+            )
             .testTag("category_card_${category.id}")
     ) {
         // Main row header
@@ -81,16 +91,17 @@ fun CategoryCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onToggleCategory)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = theme.cardPadding, vertical = if (cardsCfg.compactDensity) 10.dp else 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             // Category Name aligned to left
             Text(
                 text = category.name,
-                color = TextPrimary,
-                fontSize = 15.sp,
-                fontWeight = if (category.isAllFlagsSpecial) FontWeight.Bold else FontWeight.Medium,
+                color = theme.textPrimary,
+                fontFamily = theme.fontCategoryHeader,
+                fontSize = theme.scaledSp(15f),
+                fontWeight = if (category.isAllFlagsSpecial || theme.config.fonts.boldCategoryHeaders) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
@@ -100,24 +111,24 @@ fun CategoryCard(
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            // Right side: Compact black count badge with green count + chevron
+            // Right side: Compact count badge + chevron
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.End
             ) {
-                // Compact black badge with green number
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .background(AmoledBackground)
-                        .border(1.dp, AmoledBorder, RoundedCornerShape(6.dp))
+                        .background(theme.background.copy(alpha = 0.78f))
+                        .border(1.dp, theme.border, RoundedCornerShape(6.dp))
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = "${category.flagCount}",
-                        color = AccentGreen,
-                        fontSize = 12.sp,
+                        color = theme.accent,
+                        fontFamily = theme.fontFlagCode,
+                        fontSize = theme.scaledSp(12f),
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.3.sp,
                         modifier = Modifier.testTag("category_count_${category.id}")
@@ -126,11 +137,10 @@ fun CategoryCard(
 
                 Spacer(modifier = Modifier.width(10.dp))
 
-                // Chevron icon
                 Icon(
                     imageVector = Icons.Default.KeyboardArrowDown,
                     contentDescription = if (isExpanded) "Collapse category" else "Expand category",
-                    tint = TextSecondary,
+                    tint = theme.textSecondary,
                     modifier = Modifier
                         .size(20.dp)
                         .rotate(rotationState)
@@ -206,6 +216,11 @@ fun CategoryHeaderCard(
     onToggleCategory: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val theme = LocalMetaTheme.current
+    val cardsCfg = theme.config.cards
+    val applyCardStyle = cardsCfg.applyToCategoryCards
+    val cardColor = if (applyCardStyle) theme.cardContainerColor() else theme.card
+    val cardRadius = if (applyCardStyle) theme.cardRadius else 12.dp
     val rotationState by animateFloatAsState(
         targetValue = if (isExpanded) 180f else 0f,
         label = "chevron_rotation_header"
@@ -214,24 +229,29 @@ fun CategoryHeaderCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(AmoledCard)
-            .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(cardRadius))
+            .background(cardColor)
+            .then(
+                if (!applyCardStyle || cardsCfg.showBorder) {
+                    Modifier.border(theme.cardBorderWidth, theme.border, RoundedCornerShape(cardRadius))
+                } else Modifier
+            )
             .testTag("category_card_${category.id}")
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onToggleCategory)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = theme.cardPadding, vertical = if (cardsCfg.compactDensity) 10.dp else 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
                 text = category.name,
-                color = TextPrimary,
-                fontSize = 15.sp,
-                fontWeight = if (category.isAllFlagsSpecial) FontWeight.Bold else FontWeight.Medium,
+                color = theme.textPrimary,
+                fontFamily = theme.fontCategoryHeader,
+                fontSize = theme.scaledSp(15f),
+                fontWeight = if (category.isAllFlagsSpecial || theme.config.fonts.boldCategoryHeaders) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
@@ -248,15 +268,16 @@ fun CategoryHeaderCard(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .background(AmoledBackground)
-                        .border(1.dp, AmoledBorder, RoundedCornerShape(6.dp))
+                        .background(theme.background.copy(alpha = 0.78f))
+                        .border(1.dp, theme.border, RoundedCornerShape(6.dp))
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = "${category.flagCount}",
-                        color = AccentGreen,
-                        fontSize = 12.sp,
+                        color = theme.accent,
+                        fontFamily = theme.fontFlagCode,
+                        fontSize = theme.scaledSp(12f),
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.3.sp,
                         modifier = Modifier.testTag("category_count_${category.id}")
@@ -268,7 +289,7 @@ fun CategoryHeaderCard(
                 Icon(
                     imageVector = Icons.Default.KeyboardArrowDown,
                     contentDescription = if (isExpanded) "Collapse category" else "Expand category",
-                    tint = TextSecondary,
+                    tint = theme.textSecondary,
                     modifier = Modifier
                         .size(20.dp)
                         .rotate(rotationState)
@@ -285,15 +306,16 @@ fun CategoryHeaderCard(
             ) {
                 if (isLoadingFlags) {
                     CircularProgressIndicator(
-                        color = AccentGreen,
+                        color = theme.progressActive,
                         modifier = Modifier.size(24.dp),
                         strokeWidth = 2.5.dp
                     )
                 } else {
                     Text(
                         text = "No flags available in this category",
-                        color = TextTertiary,
-                        fontSize = 13.sp
+                        color = theme.textTertiary,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(13f)
                     )
                 }
             }

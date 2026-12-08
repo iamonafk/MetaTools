@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -22,51 +23,66 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.ui.theme.AccentGreen
-import com.example.ui.theme.AccentGreenContainer
-import com.example.ui.theme.AmoledBackground
-import com.example.ui.theme.AmoledBorder
-import com.example.ui.theme.AmoledCard
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.ui.theme.LocalMetaTheme
 import com.example.viewmodel.MetaToolsViewModel
+import com.example.viewmodel.ThemeViewModel
 
 @Composable
 fun SettingsScreen(
     viewModel: MetaToolsViewModel,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    themeViewModel: ThemeViewModel = viewModel()
 ) {
     val mappingSource by viewModel.mappingSource.collectAsStateWithLifecycle()
+    val activeTheme by themeViewModel.activeConfig.collectAsStateWithLifecycle()
+    var showThemesAndAppearance by remember { mutableStateOf(false) }
+
+    if (showThemesAndAppearance) {
+        ThemeAppearanceScreen(
+            themeViewModel = themeViewModel,
+            onBack = { showThemesAndAppearance = false },
+            modifier = modifier
+        )
+        return
+    }
+
+    val theme = LocalMetaTheme.current
     val scrollState = rememberScrollState()
+    val cardColor = theme.cardContainerColor()
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(AmoledBackground)
-            .padding(16.dp)
-            .verticalScroll(scrollState),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .verticalScroll(scrollState)
+            .padding(
+                horizontal = theme.screenHorizontalPadding,
+                vertical = theme.screenVerticalPadding
+            ),
+        verticalArrangement = Arrangement.spacedBy(theme.sectionSpacing)
     ) {
         // Top row with title and close button
         Row(
@@ -76,8 +92,9 @@ fun SettingsScreen(
         ) {
             Text(
                 text = "Settings",
-                color = TextPrimary,
-                fontSize = 20.sp,
+                color = theme.textPrimary,
+                fontFamily = theme.fontHeading,
+                fontSize = theme.headingSize,
                 fontWeight = FontWeight.Bold
             )
 
@@ -90,7 +107,81 @@ fun SettingsScreen(
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = "Close settings",
-                    tint = TextPrimary
+                    tint = theme.textPrimary
+                )
+            }
+        }
+
+        // Appearance & Personalization
+        Text(
+            text = "APPEARANCE & PERSONALIZATION",
+            color = theme.textTertiary,
+            fontFamily = theme.fontCategoryHeader,
+            fontSize = theme.scaledSp(11f),
+            fontWeight = FontWeight.Bold,
+            letterSpacing = theme.letterSpacing
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(theme.cardRadius))
+                .background(cardColor)
+                .then(
+                    if (theme.config.cards.showBorder) {
+                        Modifier.border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
+                    } else Modifier
+                )
+                .clickable { showThemesAndAppearance = true }
+                .padding(14.dp)
+                .testTag("settings_themes_appearance"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                Icon(
+                    imageVector = Icons.Default.Palette,
+                    contentDescription = null,
+                    tint = theme.accent,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    Text(
+                        text = "Themes & Appearance",
+                        color = theme.textPrimary,
+                        fontFamily = theme.fontHeading,
+                        fontSize = theme.scaledSp(14.5f),
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = "${activeTheme.themeName} • Custom photos, fonts & 500 UI controls",
+                        color = theme.textSecondary,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(11.5f)
+                    )
+                }
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(14.dp)
+                        .clip(CircleShape)
+                        .background(Color(activeTheme.colors.backgroundColor))
+                        .border(1.dp, theme.borderHighlight, CircleShape)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(14.dp)
+                        .clip(CircleShape)
+                        .background(Color(activeTheme.colors.accentColor))
+                )
+                Icon(
+                    imageVector = Icons.Default.ChevronRight,
+                    contentDescription = null,
+                    tint = theme.textTertiary,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
@@ -99,25 +190,32 @@ fun SettingsScreen(
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp)),
-            colors = CardDefaults.cardColors(containerColor = AmoledCard)
+                .clip(RoundedCornerShape(theme.cardRadius))
+                .then(
+                    if (theme.config.cards.showBorder) {
+                        Modifier.border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
+                    } else Modifier
+                ),
+            colors = CardDefaults.cardColors(containerColor = cardColor),
+            elevation = CardDefaults.cardElevation(defaultElevation = theme.cardElevation)
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(theme.cardPadding)) {
                 Text(
                     text = "ACTIVE MAPPING",
-                    color = TextTertiary,
-                    fontSize = 11.sp,
+                    color = theme.textTertiary,
+                    fontFamily = theme.fontCategoryHeader,
+                    fontSize = theme.scaledSp(11f),
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.5.sp
+                    letterSpacing = theme.letterSpacing
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
                     text = mappingSource?.name ?: "Askxtylishh.json",
-                    color = TextPrimary,
-                    fontSize = 15.sp,
+                    color = theme.textPrimary,
+                    fontFamily = theme.fontHeading,
+                    fontSize = theme.scaledSp(15f),
                     fontWeight = FontWeight.SemiBold
                 )
 
@@ -126,35 +224,36 @@ fun SettingsScreen(
                 Row {
                     Text(
                         text = "${mappingSource?.totalFlags ?: 0} universal flags",
-                        color = AccentGreen,
-                        fontSize = 12.sp,
+                        color = theme.accent,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(12f),
                         fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = " • ${mappingSource?.totalSubFlags ?: 0} sub-flags",
-                        color = TextSecondary,
-                        fontSize = 12.sp
+                        color = theme.textSecondary,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(12f)
                     )
                 }
             }
         }
 
-        // Settings actions
+        // Mapping options
         Text(
             text = "MAPPING FILE OPTIONS",
-            color = TextTertiary,
-            fontSize = 11.sp,
+            color = theme.textTertiary,
+            fontFamily = theme.fontCategoryHeader,
+            fontSize = theme.scaledSp(11f),
             fontWeight = FontWeight.Bold,
-            letterSpacing = 0.5.sp
+            letterSpacing = theme.letterSpacing
         )
 
         SettingsActionRow(
             title = "Manage Mapping Source",
             subtitle = "Switch or import custom mapping file",
             icon = Icons.Default.Layers,
-            onClick = {
-                viewModel.openSourceDialog()
-            },
+            onClick = { viewModel.openSourceDialog() },
             testTag = "settings_manage_source"
         )
 
@@ -162,49 +261,41 @@ fun SettingsScreen(
             title = "Restore Built-in Mapping",
             subtitle = "Revert to default Askxtylishh.json",
             icon = Icons.Default.Restore,
-            onClick = {
-                viewModel.restoreBuiltInMapping()
-            },
+            onClick = { viewModel.restoreBuiltInMapping() },
             testTag = "settings_restore_builtin"
         )
 
-        Spacer(modifier = Modifier.height(8.dp))
-
         Text(
             text = "SEARCH PREFERENCES",
-            color = TextTertiary,
-            fontSize = 11.sp,
+            color = theme.textTertiary,
+            fontFamily = theme.fontCategoryHeader,
+            fontSize = theme.scaledSp(11f),
             fontWeight = FontWeight.Bold,
-            letterSpacing = 0.5.sp
+            letterSpacing = theme.letterSpacing
         )
 
         SettingsActionRow(
             title = "Clear Search History",
             subtitle = "Remove saved recent search queries",
             icon = Icons.Default.DeleteSweep,
-            onClick = {
-                viewModel.clearRecentSearches()
-            },
+            onClick = { viewModel.clearRecentSearches() },
             testTag = "settings_clear_search_history"
         )
 
-        Spacer(modifier = Modifier.height(8.dp))
-
         Text(
             text = "DEVELOPER TOOLS",
-            color = TextTertiary,
-            fontSize = 11.sp,
+            color = theme.textTertiary,
+            fontFamily = theme.fontCategoryHeader,
+            fontSize = theme.scaledSp(11f),
             fontWeight = FontWeight.Bold,
-            letterSpacing = 0.5.sp
+            letterSpacing = theme.letterSpacing
         )
 
         SettingsActionRow(
             title = "Performance Diagnostics",
             subtitle = "Heap usage, cache metrics, stage timings & background jobs",
             icon = Icons.Default.Speed,
-            onClick = {
-                viewModel.openDiagnostics()
-            },
+            onClick = { viewModel.openDiagnostics() },
             testTag = "settings_performance_diagnostics"
         )
     }
@@ -218,12 +309,17 @@ private fun SettingsActionRow(
     onClick: () -> Unit,
     testTag: String
 ) {
+    val theme = LocalMetaTheme.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(AmoledCard)
-            .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(theme.cardRadius))
+            .background(theme.cardContainerColor())
+            .then(
+                if (theme.config.cards.showBorder) {
+                    Modifier.border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
+                } else Modifier
+            )
             .clickable(onClick = onClick)
             .padding(14.dp)
             .testTag(testTag),
@@ -237,21 +333,23 @@ private fun SettingsActionRow(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = AccentGreen,
+                tint = theme.accent,
                 modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.width(12.dp))
             Column {
                 Text(
                     text = title,
-                    color = TextPrimary,
-                    fontSize = 14.5.sp,
+                    color = theme.textPrimary,
+                    fontFamily = theme.fontHeading,
+                    fontSize = theme.scaledSp(14.5f),
                     fontWeight = FontWeight.Medium
                 )
                 Text(
                     text = subtitle,
-                    color = TextSecondary,
-                    fontSize = 11.5.sp
+                    color = theme.textSecondary,
+                    fontFamily = theme.fontBody,
+                    fontSize = theme.scaledSp(11.5f)
                 )
             }
         }
@@ -259,7 +357,7 @@ private fun SettingsActionRow(
         Icon(
             imageVector = Icons.Default.ChevronRight,
             contentDescription = null,
-            tint = TextTertiary,
+            tint = theme.textTertiary,
             modifier = Modifier.size(18.dp)
         )
     }

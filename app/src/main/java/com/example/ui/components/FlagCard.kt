@@ -50,6 +50,7 @@ import com.example.ui.theme.AmoledBorder
 import com.example.ui.theme.AmoledBorderHighlight
 import com.example.ui.theme.AmoledCard
 import com.example.ui.theme.AmoledCardHover
+import com.example.ui.theme.LocalMetaTheme
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
@@ -68,6 +69,11 @@ fun FlagCard(
     modifier: Modifier = Modifier,
     highlightedSubFlag: SubFlag? = null
 ) {
+    val theme = LocalMetaTheme.current
+    val cardsCfg = theme.config.cards
+    val applyFlagCard = cardsCfg.applyToFlagCards
+    val cardRadius = if (applyFlagCard) theme.cardRadius else 10.dp
+    val actionIconSize = theme.config.icons.flagActionIconSizeDp.coerceIn(14, 24).dp
     val rotationState by animateFloatAsState(
         targetValue = if (isExpanded) 180f else 0f,
         label = "flag_chevron_rotation"
@@ -76,9 +82,13 @@ fun FlagCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(AmoledBackground)
-            .border(1.dp, AmoledBorder, RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(cardRadius))
+            .background(theme.background.copy(alpha = 0.88f))
+            .then(
+                if (!applyFlagCard || cardsCfg.showBorder) {
+                    Modifier.border(theme.cardBorderWidth, theme.border, RoundedCornerShape(cardRadius))
+                } else Modifier
+            )
             .testTag("flag_card_${flag.code}")
     ) {
         // Flag Header
@@ -98,30 +108,30 @@ fun FlagCard(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .background(AccentGreenContainer)
-                        .border(1.dp, AccentGreen.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
+                        .background(theme.accentContainer)
+                        .border(1.dp, theme.accent.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
                         .clickable(onClick = onCopyUniversalCode)
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                         .testTag("copy_code_badge_${flag.code}")
                 ) {
                     Text(
                         text = "CODE ",
-                        color = TextTertiary,
-                        fontSize = 10.sp,
+                        color = theme.textTertiary,
+                        fontSize = theme.scaledSp(10f),
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = flag.code,
-                        color = AccentGreen,
-                        fontSize = 12.sp,
+                        color = theme.accent,
+                        fontSize = theme.scaledSp(12f),
                         fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = theme.fontFlagCode
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Icon(
                         imageVector = Icons.Default.ContentCopy,
                         contentDescription = "Copy universal code",
-                        tint = AccentGreen,
+                        tint = theme.accent,
                         modifier = Modifier.size(12.dp)
                     )
                 }
@@ -153,8 +163,8 @@ fun FlagCard(
                         Icon(
                             imageVector = Icons.Default.Share,
                             contentDescription = "Share Flag",
-                            tint = TextSecondary,
-                            modifier = Modifier.size(18.dp)
+                            tint = theme.textSecondary,
+                            modifier = Modifier.size(actionIconSize)
                         )
                     }
 
@@ -166,7 +176,7 @@ fun FlagCard(
                             Icon(
                                 imageVector = Icons.Default.KeyboardArrowDown,
                                 contentDescription = if (isExpanded) "Collapse sub-flags" else "Expand sub-flags",
-                                tint = TextPrimary,
+                                tint = theme.textPrimary,
                                 modifier = Modifier
                                     .size(20.dp)
                                     .rotate(rotationState)
@@ -183,8 +193,8 @@ fun FlagCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(6.dp))
-                    .background(AmoledCardHover)
-                    .border(1.dp, AmoledBorder, RoundedCornerShape(6.dp))
+                    .background(theme.cardHover)
+                    .border(1.dp, theme.border, RoundedCornerShape(6.dp))
                     .clickable(onClick = onCopyUniversalName)
                     .padding(horizontal = 10.dp, vertical = 8.dp)
                     .testTag("copy_name_box_${flag.code}"),
@@ -193,9 +203,9 @@ fun FlagCard(
             ) {
                 Text(
                     text = flag.name,
-                    color = TextPrimary,
-                    fontSize = 13.5.sp,
-                    fontFamily = FontFamily.Monospace,
+                    color = theme.textPrimary,
+                    fontSize = theme.scaledSp(13.5f),
+                    fontFamily = theme.fontFlagName,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f)
                 )
@@ -209,14 +219,14 @@ fun FlagCard(
                     Icon(
                         imageVector = Icons.Default.ContentCopy,
                         contentDescription = "Copy universal name",
-                        tint = TextTertiary,
+                        tint = theme.textTertiary,
                         modifier = Modifier.size(14.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = "Copy",
-                        color = TextTertiary,
-                        fontSize = 11.sp
+                        color = theme.textTertiary,
+                        fontSize = theme.scaledSp(11f)
                     )
                 }
             }
@@ -272,8 +282,9 @@ fun SubFlagRow(
     onShare: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val borderColor = if (isHighlighted) AccentGreen else AmoledBorder
-    val backgroundColor = if (isHighlighted) AccentGreenContainer.copy(alpha = 0.5f) else AmoledBackground
+    val theme = LocalMetaTheme.current
+    val borderColor = if (isHighlighted) theme.accent else theme.border
+    val backgroundColor = if (isHighlighted) theme.accentContainer.copy(alpha = 0.5f) else theme.background.copy(alpha = 0.85f)
 
     Row(
         modifier = modifier
@@ -290,8 +301,8 @@ fun SubFlagRow(
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(4.dp))
-                .background(AmoledCard)
-                .border(1.dp, if (isHighlighted) AccentGreen else AmoledBorderHighlight, RoundedCornerShape(4.dp))
+                .background(theme.card)
+                .border(1.dp, if (isHighlighted) theme.accent else theme.borderHighlight, RoundedCornerShape(4.dp))
                 .clickable(onClick = onCopyCode)
                 .padding(horizontal = 6.dp, vertical = 3.dp)
                 .testTag("copy_sub_code_${subFlag.code}"),
@@ -300,16 +311,16 @@ fun SubFlagRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = subFlag.code,
-                    color = AccentGreen,
-                    fontSize = 11.sp,
+                    color = theme.accent,
+                    fontSize = theme.scaledSp(11f),
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
+                    fontFamily = theme.fontFlagCode
                 )
                 Spacer(modifier = Modifier.width(3.dp))
                 Icon(
                     imageVector = Icons.Default.ContentCopy,
                     contentDescription = "Copy code",
-                    tint = TextTertiary,
+                    tint = theme.textTertiary,
                     modifier = Modifier.size(10.dp)
                 )
             }
@@ -328,9 +339,9 @@ fun SubFlagRow(
         ) {
             Text(
                 text = subFlag.name,
-                color = if (isHighlighted) AccentGreen else TextPrimary,
-                fontSize = 12.sp,
-                fontFamily = FontFamily.Monospace,
+                color = if (isHighlighted) theme.accent else theme.textPrimary,
+                fontSize = theme.scaledSp(12f),
+                fontFamily = theme.fontFlagName,
                 fontWeight = if (isHighlighted) FontWeight.Bold else FontWeight.Normal,
                 modifier = Modifier.weight(1f)
             )
@@ -338,7 +349,7 @@ fun SubFlagRow(
             Icon(
                 imageVector = Icons.Default.ContentCopy,
                 contentDescription = "Copy sub-flag name",
-                tint = TextTertiary,
+                tint = theme.textTertiary,
                 modifier = Modifier.size(12.dp)
             )
         }
@@ -351,7 +362,7 @@ fun SubFlagRow(
             Icon(
                 imageVector = Icons.Default.Share,
                 contentDescription = "Share sub-flag",
-                tint = TextSecondary,
+                tint = theme.textSecondary,
                 modifier = Modifier.size(14.dp)
             )
         }

@@ -88,6 +88,7 @@ import com.example.ui.theme.AmoledCardHover
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
+import com.example.ui.theme.LocalMetaTheme
 import com.example.viewmodel.ActiveToolTab
 import com.example.viewmodel.AppTab
 import com.example.viewmodel.MetaToolsViewModel
@@ -282,13 +283,15 @@ fun ToolsScreen(
         viewModel.refreshAvailableCompareSources()
     }
 
+    val theme = LocalMetaTheme.current
+    val hasPhoto = !theme.activePhoto.internalFilePath.isNullOrBlank()
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(AmoledBackground)
             .verticalScroll(scrollState)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(horizontal = theme.screenHorizontalPadding, vertical = theme.screenVerticalPadding),
+        verticalArrangement = Arrangement.spacedBy(theme.sectionSpacing)
     ) {
         // Screen Title
         Row(
@@ -299,14 +302,16 @@ fun ToolsScreen(
             Column {
                 Text(
                     text = "Tools",
-                    color = TextPrimary,
-                    fontSize = 22.sp,
+                    color = theme.textPrimary,
+                    fontFamily = theme.fontHeading,
+                    fontSize = theme.headingSize,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = "Mapping comparisons and MetaConfig inspection tools",
-                    color = TextSecondary,
-                    fontSize = 13.sp
+                    color = theme.textSecondary,
+                    fontFamily = theme.fontBody,
+                    fontSize = theme.scaledSp(13f)
                 )
             }
 
@@ -318,7 +323,7 @@ fun ToolsScreen(
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Clear comparison",
-                        tint = TextSecondary
+                        tint = theme.textSecondary
                     )
                 }
             }
@@ -328,9 +333,9 @@ fun ToolsScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(AmoledCard)
-                .border(1.dp, AmoledBorder, RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(theme.cardRadius))
+                .background(if (hasPhoto) theme.cardContainerColor().copy(alpha = 0.88f) else theme.cardContainerColor())
+                .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
                 .horizontalScroll(shortcutScrollState)
                 .padding(4.dp)
                 .testTag("tools_shortcut_bar"),

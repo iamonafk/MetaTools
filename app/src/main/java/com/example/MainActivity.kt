@@ -28,43 +28,60 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.model.AppScreenTarget
 import com.example.ui.components.MappingSourceDialog
 import com.example.ui.components.StickyBottomNavBar
 import com.example.ui.components.StickyTopHeader
+import com.example.ui.components.theme.ThemedScreenBackground
 import com.example.ui.screens.FlagsScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.PerformanceDiagnosticsScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.ToolsScreen
-import com.example.ui.theme.AmoledBackground
+import com.example.ui.theme.LocalMetaTheme
 import com.example.ui.theme.MetaToolsTheme
 import com.example.viewmodel.AppTab
 import com.example.viewmodel.MetaToolsViewModel
+import com.example.viewmodel.ThemeViewModel
 import com.example.viewmodel.UiEvent
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
     private val viewModel: MetaToolsViewModel by viewModels()
+    private val themeViewModel: ThemeViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
         setContent {
-            MetaToolsTheme {
-                MainScreen(viewModel = viewModel)
+            val activeTheme by themeViewModel.activeConfig.collectAsStateWithLifecycle()
+            val deviceFonts by themeViewModel.deviceFonts.collectAsStateWithLifecycle()
+
+            MetaToolsTheme(
+                themeConfig = activeTheme,
+                deviceFonts = deviceFonts
+            ) {
+                MainScreen(
+                    viewModel = viewModel,
+                    themeViewModel = themeViewModel
+                )
             }
         }
     }
 }
 
 @Composable
-fun MainScreen(viewModel: MetaToolsViewModel) {
+fun MainScreen(
+    viewModel: MetaToolsViewModel,
+    themeViewModel: ThemeViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val resolvedTheme = LocalMetaTheme.current
 
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
     val showSettingsSheet by viewModel.showSettingsSheet.collectAsStateWithLifecycle()
@@ -137,11 +154,20 @@ fun MainScreen(viewModel: MetaToolsViewModel) {
         }
     }
 
+    val activeScreenTarget = when {
+        showDiagnosticsScreen || showSettingsSheet -> AppScreenTarget.SETTINGS
+        currentTab == AppTab.HOME -> AppScreenTarget.HOME
+        currentTab == AppTab.FLAGS -> AppScreenTarget.FLAGS
+        currentTab == AppTab.TOOLS -> AppScreenTarget.TOOLS
+        currentTab == AppTab.PROFILE -> AppScreenTarget.PROFILE
+        else -> AppScreenTarget.GLOBAL
+    }
+
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
-            .background(AmoledBackground),
-        containerColor = AmoledBackground,
+            .background(resolvedTheme.background),
+        containerColor = resolvedTheme.background,
         topBar = {
             StickyTopHeader(
                 onSearchClick = {
@@ -172,11 +198,11 @@ fun MainScreen(viewModel: MetaToolsViewModel) {
         },
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { innerPadding ->
-        Box(
+        ThemedScreenBackground(
+            target = activeScreenTarget,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .background(AmoledBackground)
         ) {
             if (showDiagnosticsScreen) {
                 PerformanceDiagnosticsScreen(
@@ -186,6 +212,7 @@ fun MainScreen(viewModel: MetaToolsViewModel) {
             } else if (showSettingsSheet) {
                 SettingsScreen(
                     viewModel = viewModel,
+                    themeViewModel = themeViewModel,
                     onClose = { viewModel.closeSettings() }
                 )
             } else {
