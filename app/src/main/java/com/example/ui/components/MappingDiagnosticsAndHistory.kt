@@ -42,17 +42,7 @@ import com.example.model.CompareHistoryRecord
 import com.example.model.ComparisonReport
 import com.example.model.DiagnosticIssue
 import com.example.model.MappingParseDiagnostics
-import com.example.ui.theme.AccentGreen
-import com.example.ui.theme.AmoledBackground
-import com.example.ui.theme.AmoledBorder
-import com.example.ui.theme.AmoledCard
-import com.example.ui.theme.DangerRed
-import com.example.ui.theme.InfoBlue
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
-import com.example.ui.theme.UpdatedOrange
-import com.example.ui.theme.WarningYellow
+import com.example.ui.theme.LocalMetaTheme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -64,6 +54,7 @@ fun MappingHealthDiagnosticsSection(
     onCopy: (String, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val theme = LocalMetaTheme.current
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -94,27 +85,27 @@ fun MappingHealthDiagnosticsSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(AmoledCard)
-                .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(theme.cardRadius))
+                .background(theme.cardContainerColor())
+                .border(1.dp, theme.border, RoundedCornerShape(theme.cardRadius))
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
                 text = "POTENTIAL RENAME CANDIDATES (${report.potentialRenames.size})",
-                color = WarningYellow,
+                color = theme.warningColor,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold
             )
             Text(
                 text = "Uncertain candidates matched by identical code between removed & new entries (not auto-confirmed).",
-                color = TextSecondary,
+                color = theme.textSecondary,
                 fontSize = 11.sp
             )
             if (report.potentialRenames.isEmpty()) {
                 Text(
                     text = "No same-code rename candidates detected.",
-                    color = TextTertiary,
+                    color = theme.textTertiary,
                     fontSize = 12.sp
                 )
             } else {
@@ -139,24 +130,25 @@ fun DuplicateCleanupSuggestionsCard(
     report: ComparisonReport,
     onCopy: (String, String) -> Unit
 ) {
+    val theme = LocalMetaTheme.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(AmoledCard)
-            .border(1.dp, WarningYellow.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(theme.cardRadius))
+            .background(theme.cardContainerColor())
+            .border(1.dp, theme.warningColor.copy(alpha = 0.45f), RoundedCornerShape(theme.cardRadius))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
             text = "DUPLICATE CLEANUP SUGGESTIONS (${report.cleanupSuggestions.size})",
-            color = WarningYellow,
+            color = theme.warningColor,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold
         )
         Text(
             text = "Review before editing mapping JSON. Original files are never altered automatically.",
-            color = TextSecondary,
+            color = theme.textSecondary,
             fontSize = 11.sp
         )
         report.cleanupSuggestions.take(40).forEach { sug ->
@@ -164,8 +156,8 @@ fun DuplicateCleanupSuggestionsCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
-                    .background(AmoledBackground)
-                    .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+                    .background(theme.background)
+                    .border(1.dp, theme.border, RoundedCornerShape(8.dp))
                     .clickable { onCopy(sug.rawEntry, "Duplicate Raw Entry") }
                     .padding(8.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -176,27 +168,27 @@ fun DuplicateCleanupSuggestionsCard(
                 ) {
                     Text(
                         text = "[${sug.sourceSide}] ${sug.suggestionType}",
-                        color = WarningYellow,
+                        color = theme.warningColor,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "Code: ${sug.flagCode}",
-                        color = TextTertiary,
+                        color = theme.textTertiary,
                         fontSize = 10.sp,
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = theme.fontFlagCode
                     )
                 }
                 Text(
                     text = sug.recommendation,
-                    color = TextPrimary,
+                    color = theme.textPrimary,
                     fontSize = 11.5.sp
                 )
                 Text(
                     text = sug.rawEntry,
-                    color = TextTertiary,
+                    color = theme.textTertiary,
                     fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = theme.fontFlagCode,
                     maxLines = 2
                 )
             }
@@ -210,6 +202,7 @@ fun DuplicatesDiagnosticsView(
     onInspectFlagByName: (String) -> Unit,
     onCopy: (String, String) -> Unit
 ) {
+    val theme = LocalMetaTheme.current
     val dupFlags = remember(report.catalogFlags) {
         report.catalogFlags.filter { it.isDuplicateInOld || it.isDuplicateInNew }
     }
@@ -225,7 +218,7 @@ fun DuplicatesDiagnosticsView(
         IssueGroupBlock(
             label = "New Mapping Duplicate Entries",
             issues = newDups,
-            accentColor = WarningYellow,
+            accentColor = theme.warningColor,
             onInspectFlagByName = onInspectFlagByName,
             onCopy = onCopy,
             initiallyExpanded = true
@@ -233,14 +226,14 @@ fun DuplicatesDiagnosticsView(
         IssueGroupBlock(
             label = "Old Mapping Duplicate Entries",
             issues = oldDups,
-            accentColor = WarningYellow,
+            accentColor = theme.warningColor,
             onInspectFlagByName = onInspectFlagByName,
             onCopy = onCopy,
             initiallyExpanded = true
         )
         Text(
             text = "DUPLICATE CATALOG FLAGS (${dupFlags.size})",
-            color = TextTertiary,
+            color = theme.textTertiary,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold
         )
@@ -261,6 +254,7 @@ fun InvalidEntriesDiagnosticsView(
     onInspectFlagByName: (String) -> Unit,
     onCopy: (String, String) -> Unit
 ) {
+    val theme = LocalMetaTheme.current
     val newInvalid = report.newDiagnostics?.let {
         it.malformedEntries + it.missingNameEntries + it.emptySubFlagEntries + it.subFlagConsistencyIssues
     }.orEmpty()
@@ -275,7 +269,7 @@ fun InvalidEntriesDiagnosticsView(
         IssueGroupBlock(
             label = "New Mapping Invalid / Empty Subflag / Conflict Entries",
             issues = newInvalid,
-            accentColor = DangerRed,
+            accentColor = theme.errorColor,
             onInspectFlagByName = onInspectFlagByName,
             onCopy = onCopy,
             initiallyExpanded = true
@@ -283,7 +277,7 @@ fun InvalidEntriesDiagnosticsView(
         IssueGroupBlock(
             label = "Old Mapping Invalid / Empty Subflag / Conflict Entries",
             issues = oldInvalid,
-            accentColor = DangerRed,
+            accentColor = theme.errorColor,
             onInspectFlagByName = onInspectFlagByName,
             onCopy = onCopy,
             initiallyExpanded = true
@@ -297,6 +291,7 @@ fun UnknownCategoriesDiagnosticsView(
     onInspectFlagByName: (String) -> Unit,
     onCopy: (String, String) -> Unit
 ) {
+    val theme = LocalMetaTheme.current
     val unknownFlags = remember(report.catalogFlags) {
         report.catalogFlags.filter { it.isUnknownCategory }
     }
@@ -306,14 +301,14 @@ fun UnknownCategoriesDiagnosticsView(
     ) {
         Text(
             text = "FLAGS MAPPED TO 'OTHER' CATEGORY (${unknownFlags.size})",
-            color = InfoBlue,
+            color = theme.infoColor,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold
         )
         if (unknownFlags.isEmpty()) {
             Text(
                 text = "Every detected universal flag matched a known feature category.",
-                color = AccentGreen,
+                color = theme.successColor,
                 fontSize = 12.sp
             )
         } else {
@@ -336,12 +331,13 @@ private fun DiagnosticsSourceCard(
     onInspectFlagByName: (String) -> Unit,
     onCopy: (String, String) -> Unit
 ) {
+    val theme = LocalMetaTheme.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(AmoledCard)
-            .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(theme.cardRadius))
+            .background(theme.cardContainerColor())
+            .border(1.dp, theme.border, RoundedCornerShape(theme.cardRadius))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -352,17 +348,17 @@ private fun DiagnosticsSourceCard(
         ) {
             Text(
                 text = title,
-                color = TextTertiary,
+                color = theme.textTertiary,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold
             )
             if (diagnostics != null) {
                 Text(
                     text = "Health ${diagnostics.healthScore}% • Comp ${diagnostics.completenessPercent}%",
-                    color = if (diagnostics.healthScore >= 85) AccentGreen else WarningYellow,
+                    color = if (diagnostics.healthScore >= 85) theme.successColor else theme.warningColor,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
+                    fontFamily = theme.fontFlagCode
                 )
             }
         }
@@ -370,21 +366,21 @@ private fun DiagnosticsSourceCard(
         if (diagnostics == null) {
             Text(
                 text = "Diagnostics unavailable for restored session.",
-                color = TextTertiary,
+                color = theme.textTertiary,
                 fontSize = 12.sp
             )
         } else {
             Text(
                 text = "${diagnostics.sourceName} • ${diagnostics.validEntryCount}/${diagnostics.rawEntryCount} valid • ${diagnostics.totalSubFlagsCount} subflags",
-                color = TextPrimary,
+                color = theme.textPrimary,
                 fontSize = 12.sp,
-                fontFamily = FontFamily.Monospace
+                fontFamily = theme.fontFlagCode
             )
 
             IssueGroupBlock(
                 label = "Invalid / Malformed / Missing Name",
                 issues = diagnostics.malformedEntries + diagnostics.missingNameEntries,
-                accentColor = DangerRed,
+                accentColor = theme.errorColor,
                 onInspectFlagByName = onInspectFlagByName,
                 onCopy = onCopy
             )
@@ -392,7 +388,7 @@ private fun DiagnosticsSourceCard(
             IssueGroupBlock(
                 label = "Empty Subflag Entries",
                 issues = diagnostics.emptySubFlagEntries,
-                accentColor = UpdatedOrange,
+                accentColor = theme.updatedColor,
                 onInspectFlagByName = onInspectFlagByName,
                 onCopy = onCopy
             )
@@ -400,7 +396,7 @@ private fun DiagnosticsSourceCard(
             IssueGroupBlock(
                 label = "Subflag Code Consistency Conflicts",
                 issues = diagnostics.subFlagConsistencyIssues,
-                accentColor = WarningYellow,
+                accentColor = theme.warningColor,
                 onInspectFlagByName = onInspectFlagByName,
                 onCopy = onCopy
             )
@@ -408,7 +404,7 @@ private fun DiagnosticsSourceCard(
             IssueGroupBlock(
                 label = "Duplicate Universal & Subflag Entries",
                 issues = diagnostics.duplicateUniversalEntries + diagnostics.duplicateSubFlagEntries,
-                accentColor = WarningYellow,
+                accentColor = theme.warningColor,
                 onInspectFlagByName = onInspectFlagByName,
                 onCopy = onCopy
             )
@@ -416,7 +412,7 @@ private fun DiagnosticsSourceCard(
             IssueGroupBlock(
                 label = "Unknown / 'Other' Category Entries",
                 issues = diagnostics.unknownCategoryEntries,
-                accentColor = InfoBlue,
+                accentColor = theme.infoColor,
                 onInspectFlagByName = onInspectFlagByName,
                 onCopy = onCopy
             )
@@ -433,14 +429,15 @@ private fun IssueGroupBlock(
     onCopy: (String, String) -> Unit,
     initiallyExpanded: Boolean = false
 ) {
+    val theme = LocalMetaTheme.current
     var expanded by remember { mutableStateOf(initiallyExpanded) }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .background(AmoledBackground)
-            .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+            .background(theme.background)
+            .border(1.dp, theme.border, RoundedCornerShape(8.dp))
             .clickable(enabled = issues.isNotEmpty()) { expanded = !expanded }
             .padding(8.dp)
     ) {
@@ -451,17 +448,17 @@ private fun IssueGroupBlock(
         ) {
             Text(
                 text = label,
-                color = TextSecondary,
+                color = theme.textSecondary,
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f)
             )
             Text(
                 text = "${issues.size}",
-                color = if (issues.isNotEmpty()) accentColor else AccentGreen,
+                color = if (issues.isNotEmpty()) accentColor else theme.successColor,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace
+                fontFamily = theme.fontFlagCode
             )
         }
 
@@ -473,7 +470,7 @@ private fun IssueGroupBlock(
                         .fillMaxWidth()
                         .padding(vertical = 3.dp)
                         .clip(RoundedCornerShape(6.dp))
-                        .background(AmoledCard)
+                        .background(theme.cardContainerColor())
                         .clickable {
                             if (issue.flagName.isNotEmpty()) {
                                 onInspectFlagByName(issue.flagName)
@@ -490,9 +487,9 @@ private fun IssueGroupBlock(
                     )
                     Text(
                         text = issue.rawEntry,
-                        color = TextTertiary,
+                        color = theme.textTertiary,
                         fontSize = 10.sp,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = theme.fontFlagCode,
                         maxLines = 2
                     )
                 }
@@ -500,7 +497,7 @@ private fun IssueGroupBlock(
             if (issues.size > 50) {
                 Text(
                     text = "+ ${issues.size - 50} more (Export report for full list)",
-                    color = TextTertiary,
+                    color = theme.textTertiary,
                     fontSize = 10.sp,
                     modifier = Modifier.padding(top = 4.dp)
                 )
@@ -517,6 +514,7 @@ fun MappingHistorySection(
     onClearAll: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val theme = LocalMetaTheme.current
     var historyQuery by remember { mutableStateOf("") }
     val dateFormat = remember { SimpleDateFormat("MMM dd, yyyy HH:mm", Locale.getDefault()) }
 
@@ -539,13 +537,13 @@ fun MappingHistorySection(
         ) {
             Text(
                 text = "COMPARISON HISTORY (${history.size})",
-                color = TextTertiary,
+                color = theme.textTertiary,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold
             )
             if (history.isNotEmpty()) {
                 TextButton(onClick = onClearAll) {
-                    Text("Clear All", color = DangerRed, fontSize = 11.sp)
+                    Text("Clear All", color = theme.errorColor, fontSize = 11.sp)
                 }
             }
         }
@@ -554,19 +552,12 @@ fun MappingHistorySection(
             OutlinedTextField(
                 value = historyQuery,
                 onValueChange = { historyQuery = it },
-                placeholder = { Text("Search previous comparisons...", color = TextTertiary, fontSize = 12.sp) },
+                placeholder = { Text("Search previous comparisons...", color = theme.textTertiary, fontSize = 12.sp) },
                 leadingIcon = {
-                    Icon(Icons.Default.Search, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.Search, contentDescription = null, tint = theme.textSecondary, modifier = Modifier.size(16.dp))
                 },
                 singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = AmoledCard,
-                    unfocusedContainerColor = AmoledCard,
-                    focusedBorderColor = AccentGreen,
-                    unfocusedBorderColor = AmoledBorder,
-                    focusedTextColor = TextPrimary,
-                    unfocusedTextColor = TextPrimary
-                ),
+                colors = theme.outlinedFieldColors(theme.cardContainerColor()),
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -576,9 +567,9 @@ fun MappingHistorySection(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(AmoledCard)
-                    .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(theme.cardRadius))
+                    .background(theme.cardContainerColor())
+                    .border(1.dp, theme.border, RoundedCornerShape(theme.cardRadius))
                     .padding(24.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -586,13 +577,13 @@ fun MappingHistorySection(
                     Icon(
                         imageVector = Icons.Default.History,
                         contentDescription = null,
-                        tint = TextTertiary,
+                        tint = theme.textTertiary,
                         modifier = Modifier.size(28.dp)
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = if (history.isEmpty()) "No saved comparisons yet" else "No matching comparison sessions",
-                        color = TextSecondary,
+                        color = theme.textSecondary,
                         fontSize = 12.5.sp
                     )
                 }
@@ -602,9 +593,9 @@ fun MappingHistorySection(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(AmoledCard)
-                        .border(1.dp, AmoledBorder, RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(theme.cardRadius))
+                        .background(theme.cardContainerColor())
+                        .border(1.dp, theme.border, RoundedCornerShape(theme.cardRadius))
                         .clickable { onLoadRecord(rec) }
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -616,7 +607,7 @@ fun MappingHistorySection(
                     ) {
                         Text(
                             text = dateFormat.format(Date(rec.timestamp)),
-                            color = TextTertiary,
+                            color = theme.textTertiary,
                             fontSize = 10.5.sp
                         )
                         IconButton(
@@ -626,7 +617,7 @@ fun MappingHistorySection(
                             Icon(
                                 imageVector = Icons.Default.Delete,
                                 contentDescription = "Delete history entry",
-                                tint = TextTertiary,
+                                tint = theme.textTertiary,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -634,10 +625,10 @@ fun MappingHistorySection(
 
                     Text(
                         text = "${rec.oldSourceName}  →  ${rec.newSourceName}",
-                        color = TextPrimary,
+                        color = theme.textPrimary,
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = theme.fontFlagName
                     )
 
                     Row(
@@ -647,13 +638,13 @@ fun MappingHistorySection(
                     ) {
                         Text(
                             text = "+${rec.newCount} new  •  -${rec.removedCount} rem  •  ~${rec.updatedCount} upd",
-                            color = UpdatedOrange,
+                            color = theme.updatedColor,
                             fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace
+                            fontFamily = theme.fontFlagCode
                         )
                         Text(
                             text = "Health ${rec.healthScore}%",
-                            color = AccentGreen,
+                            color = theme.accent,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -664,11 +655,11 @@ fun MappingHistorySection(
                         shape = RoundedCornerShape(6.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, AmoledBorder, RoundedCornerShape(6.dp))
+                            .border(1.dp, theme.border, RoundedCornerShape(6.dp))
                     ) {
                         Text(
                             text = "Reopen Comparison",
-                            color = AccentGreen,
+                            color = theme.accent,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold
                         )

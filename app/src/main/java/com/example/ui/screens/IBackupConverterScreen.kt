@@ -110,20 +110,7 @@ import com.example.ui.components.ToolEmptyStateCard
 import com.example.ui.components.ToolSubTabItem
 import com.example.ui.components.ToolSubTabStrip
 import com.example.ui.components.ValidationNoticeBanner
-import com.example.ui.theme.AccentGreen
-import com.example.ui.theme.AccentGreenBorder
-import com.example.ui.theme.AccentGreenBright
-import com.example.ui.theme.AccentGreenContainer
-import com.example.ui.theme.AmoledBackground
-import com.example.ui.theme.AmoledBorder
-import com.example.ui.theme.AmoledCard
-import com.example.ui.theme.AmoledCardHover
-import com.example.ui.theme.DangerRed
-import com.example.ui.theme.InfoBlue
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
-import com.example.ui.theme.WarningYellow
+import com.example.ui.theme.LocalMetaTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -145,6 +132,8 @@ fun IBackupConverterScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val theme = LocalMetaTheme.current
+    val hasPhoto = !theme.activePhoto.internalFilePath.isNullOrBlank()
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
@@ -681,10 +670,10 @@ fun IBackupConverterScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(AmoledBackground)
+            .background(if (hasPhoto) Color.Transparent else theme.background)
             .verticalScroll(scrollState)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(horizontal = theme.screenHorizontalPadding, vertical = theme.screenVerticalPadding),
+        verticalArrangement = Arrangement.spacedBy(theme.sectionSpacing)
     ) {
         // Top Header with Back button
         Row(
@@ -694,16 +683,16 @@ fun IBackupConverterScreen(
             IconButton(
                 onClick = onBack,
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(AmoledCard)
-                    .border(1.dp, AmoledBorder, RoundedCornerShape(20.dp))
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(theme.cardContainerColor())
+                    .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(24.dp))
                     .testTag("button_back_to_tools")
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Back to Tools",
-                    tint = TextPrimary
+                    tint = theme.textPrimary
                 )
             }
 
@@ -712,14 +701,16 @@ fun IBackupConverterScreen(
             Column {
                 Text(
                     text = "iBackup ↔ JSON Converter",
-                    color = TextPrimary,
-                    fontSize = 20.sp,
+                    color = theme.textPrimary,
+                    fontFamily = theme.fontHeading,
+                    fontSize = theme.scaledSp(20f),
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = "Convert, validate, batch & verify Instagram MetaConfig backups",
-                    color = TextSecondary,
-                    fontSize = 12.sp
+                    color = theme.textSecondary,
+                    fontFamily = theme.fontBody,
+                    fontSize = theme.scaledSp(12f)
                 )
             }
         }
@@ -736,14 +727,14 @@ fun IBackupConverterScreen(
                     key = IBackupSubTab.BATCH,
                     label = "Batch Queue",
                     badge = if (batchQueue.isNotEmpty()) "${batchQueue.size}" else null,
-                    accent = InfoBlue,
+                    accent = theme.infoColor,
                     testTag = "subtab_ibackup_batch"
                 ),
                 ToolSubTabItem(
                     key = IBackupSubTab.VALIDATE_DIFF,
                     label = "Validate & Diff",
                     badge = validationReport?.let { if (it.isValidForConversion) "OK" else "!" },
-                    accent = WarningYellow,
+                    accent = theme.warningColor,
                     testTag = "subtab_ibackup_diff"
                 ),
                 ToolSubTabItem(
@@ -803,8 +794,9 @@ fun IBackupConverterScreen(
                 // Section Title: Conversion Mode
                 Text(
                     text = "SELECT CONVERSION DIRECTION",
-                    color = AccentGreen,
-                    fontSize = 11.sp,
+                    color = theme.accent,
+                    fontFamily = theme.fontHeading,
+                    fontSize = theme.scaledSp(11f),
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.5.sp
                 )
@@ -861,22 +853,23 @@ fun IBackupConverterScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF261010))
-                            .border(1.dp, DangerRed.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                            .background(theme.errorContainer)
+                            .border(1.dp, theme.errorColor.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
                             .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Default.ErrorOutline,
                             contentDescription = null,
-                            tint = DangerRed,
+                            tint = theme.errorColor,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = state.errorMessage ?: "",
-                            color = Color(0xFFFFB4B4),
-                            fontSize = 13.sp
+                            color = theme.errorContent,
+                            fontFamily = theme.fontBody,
+                            fontSize = theme.scaledSp(13f)
                         )
                     }
                 }
@@ -885,10 +878,10 @@ fun IBackupConverterScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(AmoledCard)
-                        .border(1.dp, AmoledBorder, RoundedCornerShape(14.dp))
-                        .padding(14.dp),
+                        .clip(RoundedCornerShape(theme.cardRadius))
+                        .background(theme.cardContainerColor())
+                        .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
+                        .padding(theme.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
@@ -899,8 +892,9 @@ fun IBackupConverterScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = if (state.mode == ConversionMode.IBACKUP_TO_JSON) "Source iBackup File" else "Source JSON File",
-                                color = TextPrimary,
-                                fontSize = 14.sp,
+                                color = theme.textPrimary,
+                                fontFamily = theme.fontHeading,
+                                fontSize = theme.scaledSp(14f),
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
@@ -909,8 +903,9 @@ fun IBackupConverterScreen(
                                 } else {
                                     "Select standalone JSON backup file"
                                 },
-                                color = TextSecondary,
-                                fontSize = 12.sp
+                                color = theme.textSecondary,
+                                fontFamily = theme.fontBody,
+                                fontSize = theme.scaledSp(12f)
                             )
                         }
 
@@ -921,12 +916,12 @@ fun IBackupConverterScreen(
                                 importLauncher.launch(arrayOf("*/*", "application/json", "text/*"))
                             },
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = AccentGreenContainer,
-                                contentColor = AccentGreen
+                                containerColor = theme.accentContainer,
+                                contentColor = theme.accent
                             ),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(theme.buttonRadius),
                             modifier = Modifier
-                                .heightIn(min = 42.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag(if (state.mode == ConversionMode.IBACKUP_TO_JSON) "button_import_ibackup" else "button_import_json")
                         ) {
                             Icon(
@@ -937,7 +932,8 @@ fun IBackupConverterScreen(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = if (state.sourceFileName != null) "Change File" else "Import File",
-                                fontSize = 12.sp,
+                                fontFamily = theme.fontButton,
+                                fontSize = theme.scaledSp(12f),
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -949,22 +945,22 @@ fun IBackupConverterScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(AmoledCardHover)
-                                .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+                                .background(theme.cardHover)
+                                .border(1.dp, theme.border, RoundedCornerShape(8.dp))
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Description,
                                 contentDescription = null,
-                                tint = AccentGreen,
+                                tint = theme.accent,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = state.sourceFileName ?: "",
-                                color = TextPrimary,
-                                fontSize = 12.sp,
+                                color = theme.textPrimary,
+                                fontSize = theme.scaledSp(12f),
                                 fontFamily = FontFamily.Monospace,
                                 maxLines = 1
                             )
@@ -973,8 +969,9 @@ fun IBackupConverterScreen(
                                 text = MetaToolsSharedUtils.formatBytes(
                                     if (loadedInputByteSize > 0L) loadedInputByteSize else state.rawInputContent.length.toLong()
                                 ),
-                                color = TextTertiary,
-                                fontSize = 11.sp
+                                color = theme.textTertiary,
+                                fontFamily = theme.fontBody,
+                                fontSize = theme.scaledSp(11f)
                             )
                         }
                     }
@@ -984,8 +981,9 @@ fun IBackupConverterScreen(
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = "METADATA CONFIGURATION",
-                            color = AccentGreen,
-                            fontSize = 11.sp,
+                            color = theme.accent,
+                            fontFamily = theme.fontHeading,
+                            fontSize = theme.scaledSp(11f),
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.5.sp
                         )
@@ -993,10 +991,11 @@ fun IBackupConverterScreen(
                         OutlinedTextField(
                             value = state.inputBackupName,
                             onValueChange = { state = state.copy(inputBackupName = it) },
-                            label = { Text("Backup Name *", fontSize = 12.sp) },
-                            placeholder = { Text("e.g. MetaConfig Snapshot", color = TextTertiary) },
+                            label = { Text("Backup Name *", fontSize = theme.scaledSp(12f)) },
+                            placeholder = { Text("e.g. MetaConfig Snapshot", color = theme.textTertiary) },
                             singleLine = true,
-                            colors = outlinedFieldColors(),
+                            shape = RoundedCornerShape(theme.searchRadius),
+                            colors = theme.outlinedFieldColors(),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("input_backup_name")
@@ -1009,10 +1008,11 @@ fun IBackupConverterScreen(
                             OutlinedTextField(
                                 value = state.inputAuthor,
                                 onValueChange = { state = state.copy(inputAuthor = it) },
-                                label = { Text("Author Name *", fontSize = 12.sp) },
-                                placeholder = { Text("e.g. MetaTools", color = TextTertiary) },
+                                label = { Text("Author Name *", fontSize = theme.scaledSp(12f)) },
+                                placeholder = { Text("e.g. MetaTools", color = theme.textTertiary) },
                                 singleLine = true,
-                                colors = outlinedFieldColors(),
+                                shape = RoundedCornerShape(theme.searchRadius),
+                                colors = theme.outlinedFieldColors(),
                                 modifier = Modifier
                                     .weight(1.2f)
                                     .testTag("input_author_name")
@@ -1021,10 +1021,11 @@ fun IBackupConverterScreen(
                             OutlinedTextField(
                                 value = state.inputVersion,
                                 onValueChange = { state = state.copy(inputVersion = it) },
-                                label = { Text("Version", fontSize = 12.sp) },
-                                placeholder = { Text("1", color = TextTertiary) },
+                                label = { Text("Version", fontSize = theme.scaledSp(12f)) },
+                                placeholder = { Text("1", color = theme.textTertiary) },
                                 singleLine = true,
-                                colors = outlinedFieldColors(),
+                                shape = RoundedCornerShape(theme.searchRadius),
+                                colors = theme.outlinedFieldColors(),
                                 modifier = Modifier
                                     .weight(0.8f)
                                     .testTag("input_backup_version")
@@ -1034,10 +1035,11 @@ fun IBackupConverterScreen(
                         OutlinedTextField(
                             value = state.inputChangelog,
                             onValueChange = { state = state.copy(inputChangelog = it) },
-                            label = { Text("Changelog (Optional)", fontSize = 12.sp) },
-                            placeholder = { Text("Describe updates in this backup...", color = TextTertiary) },
+                            label = { Text("Changelog (Optional)", fontSize = theme.scaledSp(12f)) },
+                            placeholder = { Text("Describe updates in this backup...", color = theme.textTertiary) },
                             maxLines = 3,
-                            colors = outlinedFieldColors(),
+                            shape = RoundedCornerShape(theme.searchRadius),
+                            colors = theme.outlinedFieldColors(),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("input_changelog")
@@ -1053,14 +1055,15 @@ fun IBackupConverterScreen(
                         ) {
                             Text(
                                 text = "Advanced Identifiers (Auto-generated if empty)",
-                                color = TextSecondary,
-                                fontSize = 12.sp
+                                color = theme.textSecondary,
+                                fontFamily = theme.fontBody,
+                                fontSize = theme.scaledSp(12f)
                             )
                             Spacer(modifier = Modifier.weight(1f))
                             Icon(
                                 imageVector = if (showAdvancedMetadata) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                                 contentDescription = "Toggle advanced fields",
-                                tint = TextTertiary,
+                                tint = theme.textTertiary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -1073,11 +1076,12 @@ fun IBackupConverterScreen(
                                 OutlinedTextField(
                                     value = state.inputBackupId,
                                     onValueChange = { state = state.copy(inputBackupId = it.filter { ch -> ch.isDigit() }) },
-                                    label = { Text("Backup ID", fontSize = 12.sp) },
-                                    placeholder = { Text("Auto ID", color = TextTertiary) },
+                                    label = { Text("Backup ID", fontSize = theme.scaledSp(12f)) },
+                                    placeholder = { Text("Auto ID", color = theme.textTertiary) },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     singleLine = true,
-                                    colors = outlinedFieldColors(),
+                                    shape = RoundedCornerShape(theme.searchRadius),
+                                    colors = theme.outlinedFieldColors(),
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("input_backup_id")
@@ -1086,11 +1090,12 @@ fun IBackupConverterScreen(
                                 OutlinedTextField(
                                     value = state.inputAuthorId,
                                     onValueChange = { state = state.copy(inputAuthorId = it.filter { ch -> ch.isDigit() }) },
-                                    label = { Text("Author ID", fontSize = 12.sp) },
-                                    placeholder = { Text("0", color = TextTertiary) },
+                                    label = { Text("Author ID", fontSize = theme.scaledSp(12f)) },
+                                    placeholder = { Text("0", color = theme.textTertiary) },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     singleLine = true,
-                                    colors = outlinedFieldColors(),
+                                    shape = RoundedCornerShape(theme.searchRadius),
+                                    colors = theme.outlinedFieldColors(),
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("input_author_id")
@@ -1103,26 +1108,21 @@ fun IBackupConverterScreen(
                     Button(
                         onClick = { triggerConversion() },
                         enabled = !state.isProcessing && state.rawInputContent.isNotBlank(),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = AccentGreen,
-                            contentColor = AmoledBackground,
-                            disabledContainerColor = AmoledBorder,
-                            disabledContentColor = TextTertiary
-                        ),
-                        shape = RoundedCornerShape(12.dp),
+                        colors = theme.primaryButtonColors(),
+                        shape = RoundedCornerShape(theme.buttonRadius),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .testTag(if (state.mode == ConversionMode.IBACKUP_TO_JSON) "button_convert_to_json" else "button_convert_to_ibackup")
                     ) {
                         if (state.isProcessing) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(20.dp),
-                                color = AmoledBackground,
+                                color = theme.onAccent,
                                 strokeWidth = 2.dp
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Converting...", fontWeight = FontWeight.Bold)
+                            Text("Converting...", fontFamily = theme.fontButton, fontWeight = FontWeight.Bold)
                         } else {
                             Icon(
                                 imageVector = Icons.Default.Transform,
@@ -1132,8 +1132,9 @@ fun IBackupConverterScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = if (state.mode == ConversionMode.IBACKUP_TO_JSON) "Extract & Convert to JSON" else "Package into .ibackup",
+                                fontFamily = theme.fontButton,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
+                                fontSize = theme.scaledSp(14f)
                             )
                         }
                     }
@@ -1160,10 +1161,10 @@ fun IBackupConverterScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(AmoledCard)
-                                .border(1.dp, AccentGreenBorder, RoundedCornerShape(14.dp))
-                                .padding(14.dp),
+                                .clip(RoundedCornerShape(theme.cardRadius))
+                                .background(theme.cardContainerColor())
+                                .border(theme.cardBorderWidth, theme.accentBorder, RoundedCornerShape(theme.cardRadius))
+                                .padding(theme.cardPadding),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             // Header with badge
@@ -1176,14 +1177,15 @@ fun IBackupConverterScreen(
                                     Icon(
                                         imageVector = Icons.Default.CheckCircle,
                                         contentDescription = null,
-                                        tint = AccentGreen,
+                                        tint = theme.accent,
                                         modifier = Modifier.size(20.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
                                         text = "Conversion Preview",
-                                        color = TextPrimary,
-                                        fontSize = 16.sp,
+                                        color = theme.textPrimary,
+                                        fontFamily = theme.fontHeading,
+                                        fontSize = theme.scaledSp(16f),
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -1191,14 +1193,15 @@ fun IBackupConverterScreen(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
-                                        .background(AccentGreenContainer)
-                                        .border(1.dp, AccentGreenBorder, RoundedCornerShape(6.dp))
+                                        .background(theme.accentContainer)
+                                        .border(1.dp, theme.accentBorder, RoundedCornerShape(6.dp))
                                         .padding(horizontal = 8.dp, vertical = 4.dp)
                                 ) {
                                     Text(
                                         text = if (preview.mode == ConversionMode.IBACKUP_TO_JSON) "iBackup → JSON" else "JSON → iBackup",
-                                        color = AccentGreenBright,
-                                        fontSize = 11.sp,
+                                        color = theme.accent,
+                                        fontFamily = theme.fontBody,
+                                        fontSize = theme.scaledSp(11f),
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -1209,12 +1212,12 @@ fun IBackupConverterScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(AmoledCardHover)
+                                    .background(theme.cardHover)
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Backup Name: ", color = TextSecondary, fontSize = 13.sp)
-                                Text(preview.backupName, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Text("Backup Name: ", color = theme.textSecondary, fontFamily = theme.fontBody, fontSize = theme.scaledSp(13f))
+                                Text(preview.backupName, color = theme.textPrimary, fontFamily = theme.fontHeading, fontSize = theme.scaledSp(13f), fontWeight = FontWeight.Bold)
                             }
 
                             // 3 Metric Dashboard Cards
@@ -1225,19 +1228,19 @@ fun IBackupConverterScreen(
                                 StatCard(
                                     label = "Universal Flags",
                                     value = preview.totalUniversalFlags.toString(),
-                                    accentColor = AccentGreen,
+                                    accentColor = theme.accent,
                                     modifier = Modifier.weight(1f)
                                 )
                                 StatCard(
                                     label = "Sub-Flag Entries",
                                     value = preview.totalSubFlagEntries.toString(),
-                                    accentColor = InfoBlue,
+                                    accentColor = theme.infoColor,
                                     modifier = Modifier.weight(1f)
                                 )
                                 StatCard(
                                     label = "Total Entries",
                                     value = preview.totalBackupEntries.toString(),
-                                    accentColor = TextPrimary,
+                                    accentColor = theme.textPrimary,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -1248,10 +1251,10 @@ fun IBackupConverterScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     if (preview.author.isNotBlank()) {
-                                        Text("Author: ${preview.author}", color = TextSecondary, fontSize = 11.sp)
+                                        Text("Author: ${preview.author}", color = theme.textSecondary, fontFamily = theme.fontBody, fontSize = theme.scaledSp(11f))
                                     }
                                     if (preview.releaseVersion.isNotBlank()) {
-                                        Text("Version: ${preview.releaseVersion}", color = TextSecondary, fontSize = 11.sp)
+                                        Text("Version: ${preview.releaseVersion}", color = theme.textSecondary, fontFamily = theme.fontBody, fontSize = theme.scaledSp(11f))
                                     }
                                 }
                             }
@@ -1259,8 +1262,9 @@ fun IBackupConverterScreen(
                             if (preview.changelog.isNotBlank()) {
                                 Text(
                                     text = "Changelog: ${preview.changelog}",
-                                    color = TextTertiary,
-                                    fontSize = 11.sp,
+                                    color = theme.textTertiary,
+                                    fontFamily = theme.fontBody,
+                                    fontSize = theme.scaledSp(11f),
                                     maxLines = 2
                                 )
                             }
@@ -1287,14 +1291,11 @@ fun IBackupConverterScreen(
                             ) {
                                 Button(
                                     onClick = { exportLauncher.launch(state.suggestedFileName) },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = AccentGreen,
-                                        contentColor = AmoledBackground
-                                    ),
-                                    shape = RoundedCornerShape(10.dp),
+                                    colors = theme.primaryButtonColors(),
+                                    shape = RoundedCornerShape(theme.buttonRadius),
                                     modifier = Modifier
                                         .weight(1.3f)
-                                        .height(48.dp)
+                                        .heightIn(min = 48.dp)
                                         .testTag("button_export_file")
                                 ) {
                                     Icon(
@@ -1305,8 +1306,9 @@ fun IBackupConverterScreen(
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = "Export ${if (state.mode == ConversionMode.IBACKUP_TO_JSON) ".json" else ".ibackup"}",
+                                        fontFamily = theme.fontButton,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp
+                                        fontSize = theme.scaledSp(13f)
                                     )
                                 }
 
@@ -1314,11 +1316,11 @@ fun IBackupConverterScreen(
                                     onClick = {
                                         copyToClipboard(state.convertedOutput ?: "", "Copied converted output to clipboard")
                                     },
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
+                                    shape = RoundedCornerShape(theme.buttonRadius),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.textPrimary),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(48.dp)
+                                        .heightIn(min = 48.dp)
                                         .testTag("button_copy_output")
                                 ) {
                                     Icon(
@@ -1327,18 +1329,18 @@ fun IBackupConverterScreen(
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Copy", fontSize = 12.sp)
+                                    Text("Copy", fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f))
                                 }
 
                                 OutlinedButton(
                                     onClick = {
                                         shareText(state.convertedOutput ?: "", "Share Converted File")
                                     },
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
+                                    shape = RoundedCornerShape(theme.buttonRadius),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.textPrimary),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(48.dp)
+                                        .heightIn(min = 48.dp)
                                         .testTag("button_share_output")
                                 ) {
                                     Icon(
@@ -1347,7 +1349,7 @@ fun IBackupConverterScreen(
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Share", fontSize = 12.sp)
+                                    Text("Share", fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f))
                                 }
                             }
 
@@ -1361,14 +1363,15 @@ fun IBackupConverterScreen(
                             ) {
                                 Text(
                                     text = if (showRawOutputPreview) "Hide JSON payload" else "Inspect formatted payload snippet",
-                                    color = InfoBlue,
-                                    fontSize = 12.sp
+                                    color = theme.infoColor,
+                                    fontFamily = theme.fontBody,
+                                    fontSize = theme.scaledSp(12f)
                                 )
                                 Spacer(modifier = Modifier.weight(1f))
                                 Icon(
                                     imageVector = if (showRawOutputPreview) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                                     contentDescription = if (showRawOutputPreview) "Collapse payload" else "Expand payload",
-                                    tint = InfoBlue,
+                                    tint = theme.infoColor,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -1380,14 +1383,14 @@ fun IBackupConverterScreen(
                                         .fillMaxWidth()
                                         .heightIn(max = 240.dp)
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(AmoledBackground)
-                                        .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+                                        .background(theme.inputBackground)
+                                        .border(1.dp, theme.border, RoundedCornerShape(8.dp))
                                         .padding(10.dp)
                                 ) {
                                     Text(
                                         text = if (snippet.length < (state.convertedOutput?.length ?: 0)) "$snippet\n\n... (truncated preview)" else snippet,
-                                        color = TextSecondary,
-                                        fontSize = 11.sp,
+                                        color = theme.textSecondary,
+                                        fontSize = theme.scaledSp(11f),
                                         fontFamily = FontFamily.Monospace,
                                         lineHeight = 15.sp
                                     )
@@ -1638,18 +1641,19 @@ private fun ModeSelectionCard(
     modifier: Modifier = Modifier,
     testTag: String = ""
 ) {
+    val theme = LocalMetaTheme.current
     Card(
         onClick = onClick,
         modifier = modifier
             .testTag(testTag)
             .border(
-                width = 1.dp,
-                color = if (isSelected) AccentGreen else AmoledBorder,
-                shape = RoundedCornerShape(12.dp)
+                width = theme.cardBorderWidth,
+                color = if (isSelected) theme.accentBorder else theme.border,
+                shape = RoundedCornerShape(theme.cardRadius)
             ),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(theme.cardRadius),
         colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) AccentGreenContainer.copy(alpha = 0.5f) else AmoledCard
+            containerColor = if (isSelected) theme.accentContainer else theme.cardContainerColor()
         )
     ) {
         Column(
@@ -1666,7 +1670,7 @@ private fun ModeSelectionCard(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (isSelected) AccentGreen else TextSecondary,
+                    tint = if (isSelected) theme.accent else theme.textSecondary,
                     modifier = Modifier.size(22.dp)
                 )
 
@@ -1675,22 +1679,24 @@ private fun ModeSelectionCard(
                         modifier = Modifier
                             .size(8.dp)
                             .clip(RoundedCornerShape(4.dp))
-                            .background(AccentGreen)
+                            .background(theme.accent)
                     )
                 }
             }
 
             Text(
                 text = title,
-                color = if (isSelected) TextPrimary else TextSecondary,
-                fontSize = 13.sp,
+                color = if (isSelected) theme.textPrimary else theme.textSecondary,
+                fontFamily = theme.fontHeading,
+                fontSize = theme.scaledSp(13f),
                 fontWeight = FontWeight.Bold
             )
 
             Text(
                 text = description,
-                color = TextTertiary,
-                fontSize = 11.sp,
+                color = theme.textTertiary,
+                fontFamily = theme.fontBody,
+                fontSize = theme.scaledSp(11f),
                 lineHeight = 14.sp,
                 maxLines = 2
             )
@@ -1705,11 +1711,12 @@ private fun StatCard(
     accentColor: Color,
     modifier: Modifier = Modifier
 ) {
+    val theme = LocalMetaTheme.current
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(AmoledCardHover)
-            .border(1.dp, AmoledBorder, RoundedCornerShape(10.dp))
+            .background(theme.cardHover)
+            .border(1.dp, theme.border, RoundedCornerShape(10.dp))
             .padding(vertical = 10.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -1717,26 +1724,17 @@ private fun StatCard(
         Text(
             text = value,
             color = accentColor,
-            fontSize = 16.sp,
+            fontFamily = theme.fontHeading,
+            fontSize = theme.scaledSp(16f),
             fontWeight = FontWeight.Bold
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = label,
-            color = TextSecondary,
-            fontSize = 10.sp,
+            color = theme.textSecondary,
+            fontFamily = theme.fontBody,
+            fontSize = theme.scaledSp(10f),
             maxLines = 1
         )
     }
 }
-
-@Composable
-private fun outlinedFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = AccentGreen,
-    unfocusedBorderColor = AmoledBorder,
-    focusedTextColor = TextPrimary,
-    unfocusedTextColor = TextPrimary,
-    focusedLabelColor = AccentGreen,
-    unfocusedLabelColor = TextSecondary,
-    cursorColor = AccentGreen
-)

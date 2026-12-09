@@ -37,6 +37,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -51,13 +52,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.data.IBackupAdvancedEngine
 import com.example.data.MetaToolsSharedUtils
 import com.example.model.BatchItemStatus
@@ -71,18 +70,10 @@ import com.example.model.IBackupMetadataPreset
 import com.example.model.IBackupStructureAnalysis
 import com.example.model.IBackupValidationReport
 import com.example.model.JsonFormatStyle
+import com.example.model.AppScreenTarget
 import com.example.model.ValidationSeverity
-import com.example.ui.theme.AccentGreen
-import com.example.ui.theme.AccentGreenContainer
-import com.example.ui.theme.AmoledBackground
-import com.example.ui.theme.AmoledBorder
-import com.example.ui.theme.AmoledCard
-import com.example.ui.theme.DangerRed
-import com.example.ui.theme.InfoBlue
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
-import com.example.ui.theme.WarningYellow
+import com.example.ui.theme.LocalMetaTheme
+import com.example.ui.theme.ScreenThemeScope
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -96,41 +87,55 @@ fun IBackupValidationAndStructureCard(
     onIncrementVersion: () -> Unit
 ) {
     if (analysis == null || validation == null) return
+    val theme = LocalMetaTheme.current
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, AmoledBorder, RoundedCornerShape(14.dp))
+            .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
             .testTag("ibackup_structure_validation_card"),
-        colors = CardDefaults.cardColors(containerColor = AmoledCard),
-        shape = RoundedCornerShape(14.dp)
+        colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+        shape = RoundedCornerShape(theme.cardRadius)
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.padding(theme.cardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("STRUCTURE & MANIFEST VALIDATION", color = TextTertiary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    text = "STRUCTURE & MANIFEST VALIDATION",
+                    color = theme.textTertiary,
+                    fontFamily = theme.fontHeading,
+                    fontSize = theme.scaledSp(11f),
+                    fontWeight = FontWeight.Bold
+                )
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .background(InfoBlue.copy(alpha = 0.16f))
+                        .background(theme.infoContainer)
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
-                    Text(analysis.detectedStructure.label, color = InfoBlue, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = analysis.detectedStructure.label,
+                        color = theme.infoColor,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(10.5f),
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
 
             Text(
                 text = "Size: ${MetaToolsSharedUtils.formatBytes(analysis.byteSize)} • Universals: ${analysis.totalUniversalKeys} • SubFlags: ${analysis.totalSubFlagEntries} • Empty Arrays: ${analysis.emptyArrayKeys.size} • QE: ${analysis.qeOverridesCount} • Unknown Props: ${analysis.unknownBackupPropertyCount}",
-                color = TextSecondary,
-                fontSize = 11.5.sp
+                color = theme.textSecondary,
+                fontFamily = theme.fontBody,
+                fontSize = theme.scaledSp(11.5f)
             )
             Text(
                 text = "Input SHA-256: ${analysis.inputSha256.take(20)}… • Dup Keys: ${analysis.duplicateRawJsonKeys.size}",
-                color = TextTertiary,
-                fontSize = 10.5.sp,
+                color = theme.textTertiary,
+                fontSize = theme.scaledSp(10.5f),
                 fontFamily = FontFamily.Monospace
             )
 
@@ -139,15 +144,33 @@ fun IBackupValidationAndStructureCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(AmoledBackground)
-                        .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+                        .background(theme.inputBackground)
+                        .border(1.dp, theme.border, RoundedCornerShape(8.dp))
                         .padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Text("Manifest Inspector • Release ID: ${extractedInfo.releaseId.take(18)}…", color = AccentGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Text("Backup ID: ${extractedInfo.id} | Author: ${extractedInfo.author} (ID ${extractedInfo.authorId}) | v${extractedInfo.version}", color = TextPrimary, fontSize = 11.sp)
+                    Text(
+                        text = "Manifest Inspector • Release ID: ${extractedInfo.releaseId.take(18)}…",
+                        color = theme.accent,
+                        fontFamily = theme.fontHeading,
+                        fontSize = theme.scaledSp(11f),
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Backup ID: ${extractedInfo.id} | Author: ${extractedInfo.author} (ID ${extractedInfo.authorId}) | v${extractedInfo.version}",
+                        color = theme.textPrimary,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(11f)
+                    )
                     if (extractedInfo.changelog.isNotBlank()) {
-                        Text("Changelog: ${extractedInfo.changelog}", color = TextSecondary, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            text = "Changelog: ${extractedInfo.changelog}",
+                            color = theme.textSecondary,
+                            fontFamily = theme.fontBody,
+                            fontSize = theme.scaledSp(11f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -155,35 +178,42 @@ fun IBackupValidationAndStructureCard(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = "Use ${analysis.recommendedMode.displayName}",
-                    color = AccentGreen,
-                    fontSize = 11.5.sp,
+                    color = theme.accent,
+                    fontFamily = theme.fontButton,
+                    fontSize = theme.scaledSp(11.5f),
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .background(AccentGreenContainer)
+                        .background(theme.accentContainer)
                         .clickable { onSwitchToRecommendedMode(analysis.recommendedMode) }
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .padding(horizontal = 8.dp, vertical = 5.dp)
                 )
                 Text(
                     text = "+1 Version Bump",
-                    color = InfoBlue,
-                    fontSize = 11.5.sp,
+                    color = theme.infoColor,
+                    fontFamily = theme.fontButton,
+                    fontSize = theme.scaledSp(11.5f),
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .background(InfoBlue.copy(alpha = 0.14f))
+                        .background(theme.infoContainer)
                         .clickable(onClick = onIncrementVersion)
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .padding(horizontal = 8.dp, vertical = 5.dp)
                 )
             }
 
             validation.issues.take(5).forEach { issue ->
                 val toneColor = when (issue.severity) {
-                    ValidationSeverity.ERROR -> DangerRed
-                    ValidationSeverity.WARNING -> WarningYellow
-                    ValidationSeverity.INFO -> InfoBlue
+                    ValidationSeverity.ERROR -> theme.errorColor
+                    ValidationSeverity.WARNING -> theme.warningColor
+                    ValidationSeverity.INFO -> theme.infoColor
                 }
-                Text("• [${issue.field}] ${issue.message}", color = toneColor, fontSize = 11.sp)
+                Text(
+                    text = "• [${issue.field}] ${issue.message}",
+                    color = toneColor,
+                    fontFamily = theme.fontBody,
+                    fontSize = theme.scaledSp(11f)
+                )
             }
         }
     }
@@ -201,40 +231,94 @@ fun IBackupMetadataPresetsAndTemplatesCard(
     onImportPresets: () -> Unit,
     onApplyChangelogTemplate: (String) -> Unit
 ) {
+    val theme = LocalMetaTheme.current
     var showSaveDialog by remember { mutableStateOf(false) }
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, AmoledBorder, RoundedCornerShape(14.dp))
+            .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
             .testTag("ibackup_presets_card"),
-        colors = CardDefaults.cardColors(containerColor = AmoledCard),
-        shape = RoundedCornerShape(14.dp)
+        colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+        shape = RoundedCornerShape(theme.cardRadius)
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(modifier = Modifier.padding(theme.cardPadding), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("METADATA PRESETS & FORMAT", color = TextTertiary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    text = "METADATA PRESETS & FORMAT",
+                    color = theme.textTertiary,
+                    fontFamily = theme.fontHeading,
+                    fontSize = theme.scaledSp(11f),
+                    fontWeight = FontWeight.Bold
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Import", color = InfoBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = onImportPresets))
-                    Text("Export", color = AccentGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = onExportPresetsJson))
-                    Text("+ Save", color = AccentGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { showSaveDialog = true })
+                    Text(
+                        text = "Import",
+                        color = theme.infoColor,
+                        fontFamily = theme.fontButton,
+                        fontSize = theme.scaledSp(11f),
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable(onClick = onImportPresets).padding(4.dp)
+                    )
+                    Text(
+                        text = "Export",
+                        color = theme.accent,
+                        fontFamily = theme.fontButton,
+                        fontSize = theme.scaledSp(11f),
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable(onClick = onExportPresetsJson).padding(4.dp)
+                    )
+                    Text(
+                        text = "+ Save",
+                        color = theme.accent,
+                        fontFamily = theme.fontButton,
+                        fontSize = theme.scaledSp(11f),
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable { showSaveDialog = true }.padding(4.dp)
+                    )
                 }
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val isPretty = formatStyle == JsonFormatStyle.PRETTY
                 FilterChip(
-                    selected = formatStyle == JsonFormatStyle.PRETTY,
+                    selected = isPretty,
                     onClick = { onSelectFormatStyle(JsonFormatStyle.PRETTY) },
-                    label = { Text("Pretty JSON", fontSize = 11.sp) }
+                    label = { Text("Pretty JSON", fontFamily = theme.fontBody, fontSize = theme.scaledSp(11f)) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = theme.inputBackground,
+                        labelColor = theme.textSecondary,
+                        selectedContainerColor = theme.accentContainer,
+                        selectedLabelColor = theme.accent
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = isPretty,
+                        borderColor = theme.border,
+                        selectedBorderColor = theme.accentBorder
+                    )
                 )
+                val isCompact = formatStyle == JsonFormatStyle.COMPACT
                 FilterChip(
-                    selected = formatStyle == JsonFormatStyle.COMPACT,
+                    selected = isCompact,
                     onClick = { onSelectFormatStyle(JsonFormatStyle.COMPACT) },
-                    label = { Text("Compact JSON", fontSize = 11.sp) }
+                    label = { Text("Compact JSON", fontFamily = theme.fontBody, fontSize = theme.scaledSp(11f)) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = theme.inputBackground,
+                        labelColor = theme.textSecondary,
+                        selectedContainerColor = theme.accentContainer,
+                        selectedLabelColor = theme.accent
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = isCompact,
+                        borderColor = theme.border,
+                        selectedBorderColor = theme.accentBorder
+                    )
                 )
             }
 
@@ -248,30 +332,47 @@ fun IBackupMetadataPresetsAndTemplatesCard(
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(AmoledBackground)
-                            .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+                            .background(theme.inputBackground)
+                            .border(1.dp, theme.border, RoundedCornerShape(8.dp))
                             .clickable { onApplyPreset(preset) }
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Column {
-                            Text(preset.presetName, color = TextPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                            Text("${preset.author} • v${preset.version}", color = TextTertiary, fontSize = 10.sp)
+                            Text(
+                                text = preset.presetName,
+                                color = theme.textPrimary,
+                                fontFamily = theme.fontHeading,
+                                fontSize = theme.scaledSp(11.5f),
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "${preset.author} • v${preset.version}",
+                                color = theme.textTertiary,
+                                fontFamily = theme.fontBody,
+                                fontSize = theme.scaledSp(10f)
+                            )
                         }
                         Icon(
                             Icons.Default.Delete,
                             contentDescription = "Delete preset",
-                            tint = DangerRed,
+                            tint = theme.errorColor,
                             modifier = Modifier
-                                .size(14.dp)
+                                .size(16.dp)
                                 .clickable { onDeletePreset(preset.id) }
                         )
                     }
                 }
             }
 
-            Text("CHANGELOG TEMPLATES", color = TextTertiary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+            Text(
+                text = "CHANGELOG TEMPLATES",
+                color = theme.textTertiary,
+                fontFamily = theme.fontHeading,
+                fontSize = theme.scaledSp(10.5f),
+                fontWeight = FontWeight.Bold
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -282,7 +383,16 @@ fun IBackupMetadataPresetsAndTemplatesCard(
                     FilterChip(
                         selected = false,
                         onClick = { onApplyChangelogTemplate(tpl.content) },
-                        label = { Text(tpl.title, fontSize = 11.sp) }
+                        label = { Text(tpl.title, fontFamily = theme.fontBody, fontSize = theme.scaledSp(11f)) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = theme.inputBackground,
+                            labelColor = theme.textSecondary
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = false,
+                            borderColor = theme.border
+                        )
                     )
                 }
             }
@@ -293,23 +403,56 @@ fun IBackupMetadataPresetsAndTemplatesCard(
         var presetName by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showSaveDialog = false },
-            containerColor = AmoledCard,
-            title = { Text("Save Metadata Preset", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+            containerColor = theme.dialog,
+            shape = RoundedCornerShape(theme.dialogRadius),
+            title = {
+                ScreenThemeScope(AppScreenTarget.DIALOGS) {
+                    val dlgTheme = LocalMetaTheme.current
+                    Text(
+                        text = "Save Metadata Preset",
+                        color = dlgTheme.textPrimary,
+                        fontFamily = dlgTheme.fontDialog,
+                        fontSize = dlgTheme.scaledSp(16f),
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
             text = {
-                OutlinedTextField(value = presetName, onValueChange = { presetName = it }, label = { Text("Preset Title") }, singleLine = true)
+                ScreenThemeScope(AppScreenTarget.DIALOGS) {
+                    val dlgTheme = LocalMetaTheme.current
+                    OutlinedTextField(
+                        value = presetName,
+                        onValueChange = { presetName = it },
+                        label = { Text("Preset Title") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(dlgTheme.searchRadius),
+                        colors = dlgTheme.outlinedFieldColors()
+                    )
+                }
             },
             confirmButton = {
-                Button(
-                    onClick = {
-                        if (presetName.isNotBlank()) {
-                            onSaveCurrentAsPreset(presetName.trim())
-                            showSaveDialog = false
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black)
-                ) { Text("Save", fontWeight = FontWeight.Bold) }
+                ScreenThemeScope(AppScreenTarget.DIALOGS) {
+                    val dlgTheme = LocalMetaTheme.current
+                    Button(
+                        onClick = {
+                            if (presetName.isNotBlank()) {
+                                onSaveCurrentAsPreset(presetName.trim())
+                                showSaveDialog = false
+                            }
+                        },
+                        colors = dlgTheme.primaryButtonColors(),
+                        shape = RoundedCornerShape(dlgTheme.buttonRadius)
+                    ) { Text("Save", fontFamily = dlgTheme.fontButton, fontWeight = FontWeight.Bold) }
+                }
             },
-            dismissButton = { TextButton(onClick = { showSaveDialog = false }) { Text("Cancel", color = TextSecondary) } }
+            dismissButton = {
+                ScreenThemeScope(AppScreenTarget.DIALOGS) {
+                    val dlgTheme = LocalMetaTheme.current
+                    TextButton(onClick = { showSaveDialog = false }) {
+                        Text("Cancel", color = dlgTheme.textSecondary, fontFamily = dlgTheme.fontButton)
+                    }
+                }
+            }
         )
     }
 }
@@ -323,16 +466,17 @@ fun IBackupVerificationAndDiffCard(
     onCopyChecksums: () -> Unit
 ) {
     if (verification == null && comparison == null) return
+    val theme = LocalMetaTheme.current
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, AmoledBorder, RoundedCornerShape(14.dp))
+            .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
             .testTag("ibackup_verification_diff_card"),
-        colors = CardDefaults.cardColors(containerColor = AmoledCard),
-        shape = RoundedCornerShape(14.dp)
+        colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+        shape = RoundedCornerShape(theme.cardRadius)
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(modifier = Modifier.padding(theme.cardPadding), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (verification != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -343,39 +487,56 @@ fun IBackupVerificationAndDiffCard(
                         Icon(
                             Icons.Default.Verified,
                             contentDescription = null,
-                            tint = if (verification.countsMatchExactly) AccentGreen else WarningYellow,
+                            tint = if (verification.countsMatchExactly) theme.successColor else theme.warningColor,
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
                             text = if (verification.countsMatchExactly) "PRE-SAVE VERIFICATION PASSED" else "COUNT DELTA WARNING",
-                            color = if (verification.countsMatchExactly) AccentGreen else WarningYellow,
-                            fontSize = 11.5.sp,
+                            color = if (verification.countsMatchExactly) theme.successColor else theme.warningColor,
+                            fontFamily = theme.fontHeading,
+                            fontSize = theme.scaledSp(11.5f),
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    Text("Copy SHA", color = InfoBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = onCopyChecksums))
+                    Text(
+                        text = "Copy SHA",
+                        color = theme.infoColor,
+                        fontFamily = theme.fontButton,
+                        fontSize = theme.scaledSp(11f),
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable(onClick = onCopyChecksums).padding(4.dp)
+                    )
                 }
                 Text(
                     text = "Backup Keys: ${verification.inputBackupKeyCount}→${verification.outputBackupKeyCount} • SubFlags: ${verification.inputSubFlagEntries}→${verification.outputSubFlagEntries} • Empty Arrays Preserved=${verification.emptyArraysPreserved} • QE=${verification.qeOverridesPreserved}",
-                    color = TextSecondary,
-                    fontSize = 11.5.sp
+                    color = theme.textSecondary,
+                    fontFamily = theme.fontBody,
+                    fontSize = theme.scaledSp(11.5f)
                 )
                 Text(
                     text = "In: ${verification.inputSha256.take(14)}… (${MetaToolsSharedUtils.formatBytes(verification.inputBytes)}) | Out: ${verification.outputSha256.take(14)}… (${MetaToolsSharedUtils.formatBytes(verification.outputBytes)})",
-                    color = TextTertiary,
-                    fontSize = 10.5.sp,
+                    color = theme.textTertiary,
+                    fontSize = theme.scaledSp(10.5f),
                     fontFamily = FontFamily.Monospace
                 )
             }
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onCompareBeforeAfter, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Default.CompareArrows, contentDescription = null, modifier = Modifier.size(16.dp), tint = AccentGreen)
+                OutlinedButton(
+                    onClick = onCompareBeforeAfter,
+                    shape = RoundedCornerShape(theme.buttonRadius),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.CompareArrows, contentDescription = null, modifier = Modifier.size(16.dp), tint = theme.accent)
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Before vs After", color = AccentGreen, fontSize = 11.sp)
+                    Text("Before vs After", color = theme.accent, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                 }
-                OutlinedButton(onClick = onPickCompareFile, modifier = Modifier.weight(1f)) {
-                    Text("Compare 2nd File", color = InfoBlue, fontSize = 11.sp)
+                OutlinedButton(
+                    onClick = onPickCompareFile,
+                    shape = RoundedCornerShape(theme.buttonRadius),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Compare 2nd File", color = theme.infoColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                 }
             }
 
@@ -384,22 +545,33 @@ fun IBackupVerificationAndDiffCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(AmoledBackground)
-                        .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+                        .background(theme.inputBackground)
+                        .border(1.dp, theme.border, RoundedCornerShape(8.dp))
                         .padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
                         text = "Metadata Changes: ${comparison.metadataDiffs.count { it.changed }} | Backup Diffs: +${comparison.addedBackupKeys} -${comparison.removedBackupKeys} ~${comparison.modifiedBackupKeys}",
-                        color = InfoBlue,
-                        fontSize = 11.5.sp,
+                        color = theme.infoColor,
+                        fontFamily = theme.fontHeading,
+                        fontSize = theme.scaledSp(11.5f),
                         fontWeight = FontWeight.Bold
                     )
                     comparison.metadataDiffs.filter { it.changed }.forEach { md ->
-                        Text("• [Meta:${md.field}] ${md.leftValue} → ${md.rightValue}", color = WarningYellow, fontSize = 10.5.sp)
+                        Text(
+                            text = "• [Meta:${md.field}] ${md.leftValue} → ${md.rightValue}",
+                            color = theme.warningColor,
+                            fontFamily = theme.fontBody,
+                            fontSize = theme.scaledSp(10.5f)
+                        )
                     }
                     comparison.backupDiffs.take(6).forEach { bd ->
-                        Text("• [${bd.status}] ${bd.key}", color = TextSecondary, fontSize = 10.5.sp)
+                        Text(
+                            text = "• [${bd.status}] ${bd.key}",
+                            color = theme.textSecondary,
+                            fontFamily = theme.fontBody,
+                            fontSize = theme.scaledSp(10.5f)
+                        )
                     }
                 }
             }
@@ -422,26 +594,50 @@ fun IBackupBatchQueueCard(
     onSaveOutputItem: (IBackupBatchQueueItem) -> Unit,
     onExportBatchSummary: () -> Unit
 ) {
+    val theme = LocalMetaTheme.current
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, AmoledBorder, RoundedCornerShape(14.dp))
+            .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
             .testTag("ibackup_batch_queue_card"),
-        colors = CardDefaults.cardColors(containerColor = AmoledCard),
-        shape = RoundedCornerShape(14.dp)
+        colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+        shape = RoundedCornerShape(theme.cardRadius)
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(modifier = Modifier.padding(theme.cardPadding), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("BATCH iBACKUP ↔ JSON QUEUE (${queue.size})", color = TextTertiary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    text = "BATCH iBACKUP ↔ JSON QUEUE (${queue.size})",
+                    color = theme.textTertiary,
+                    fontFamily = theme.fontHeading,
+                    fontSize = theme.scaledSp(11f),
+                    fontWeight = FontWeight.Bold
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (queue.any { it.status == BatchItemStatus.COMPLETED || it.status == BatchItemStatus.FAILED }) {
-                        Text("Report", color = InfoBlue, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = onExportBatchSummary))
+                        Text(
+                            text = "Report",
+                            color = theme.infoColor,
+                            fontFamily = theme.fontButton,
+                            fontSize = theme.scaledSp(11.5f),
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable(onClick = onExportBatchSummary).padding(4.dp)
+                        )
                     }
-                    Text("+ Add Files", color = AccentGreen, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = onAddFiles).testTag("ibackup_batch_add"))
+                    Text(
+                        text = "+ Add Files",
+                        color = theme.accent,
+                        fontFamily = theme.fontButton,
+                        fontSize = theme.scaledSp(11.5f),
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clickable(onClick = onAddFiles)
+                            .padding(4.dp)
+                            .testTag("ibackup_batch_add")
+                    )
                 }
             }
 
@@ -465,35 +661,44 @@ fun IBackupBatchQueueCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(AmoledBackground)
-                        .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+                        .background(theme.inputBackground)
+                        .border(1.dp, theme.border, RoundedCornerShape(8.dp))
                         .padding(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("${idx + 1}. ${item.fileName}", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            text = "${idx + 1}. ${item.fileName}",
+                            color = theme.textPrimary,
+                            fontFamily = theme.fontHeading,
+                            fontSize = theme.scaledSp(12f),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                         Text(
                             text = "${item.direction.displayName} • ${item.status.label}",
-                            color = if (item.status == BatchItemStatus.FAILED) DangerRed else AccentGreen,
-                            fontSize = 10.5.sp,
+                            color = if (item.status == BatchItemStatus.FAILED) theme.errorColor else theme.accent,
+                            fontFamily = theme.fontBody,
+                            fontSize = theme.scaledSp(10.5f),
                             modifier = Modifier.clickable(enabled = !isBatchRunning) { onToggleItemDirection(item.id) }
                         )
                     }
                     if (!isBatchRunning) {
-                        IconButton(onClick = { onMoveItem(idx, -1) }, enabled = idx > 0, modifier = Modifier.size(30.dp)) {
-                            Icon(Icons.Default.ArrowUpward, contentDescription = "Move up", tint = TextSecondary, modifier = Modifier.size(15.dp))
+                        IconButton(onClick = { onMoveItem(idx, -1) }, enabled = idx > 0, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Default.ArrowUpward, contentDescription = "Move up", tint = theme.textSecondary, modifier = Modifier.size(16.dp))
                         }
-                        IconButton(onClick = { onMoveItem(idx, 1) }, enabled = idx < queue.lastIndex, modifier = Modifier.size(30.dp)) {
-                            Icon(Icons.Default.ArrowDownward, contentDescription = "Move down", tint = TextSecondary, modifier = Modifier.size(15.dp))
+                        IconButton(onClick = { onMoveItem(idx, 1) }, enabled = idx < queue.lastIndex, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Default.ArrowDownward, contentDescription = "Move down", tint = theme.textSecondary, modifier = Modifier.size(16.dp))
                         }
                     }
                     if (item.outputContent != null) {
-                        IconButton(onClick = { onSaveOutputItem(item) }, modifier = Modifier.size(30.dp)) {
-                            Icon(Icons.Default.Download, contentDescription = "Save converted", tint = AccentGreen, modifier = Modifier.size(15.dp))
+                        IconButton(onClick = { onSaveOutputItem(item) }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Default.Download, contentDescription = "Save converted", tint = theme.accent, modifier = Modifier.size(16.dp))
                         }
                     }
-                    IconButton(onClick = { onRemoveItem(item.id) }, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.Default.Delete, contentDescription = "Remove", tint = DangerRed, modifier = Modifier.size(15.dp))
+                    IconButton(onClick = { onRemoveItem(item.id) }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Default.Delete, contentDescription = "Remove", tint = theme.errorColor, modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -503,18 +708,24 @@ fun IBackupBatchQueueCard(
                     Button(
                         onClick = { onStartBatch(false) },
                         enabled = !isBatchRunning,
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
+                        colors = theme.primaryButtonColors(),
+                        shape = RoundedCornerShape(theme.buttonRadius),
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                     ) {
                         Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Convert All (${queue.size})", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Text("Convert All (${queue.size})", fontFamily = theme.fontButton, fontWeight = FontWeight.Bold, fontSize = theme.scaledSp(12f))
                     }
                     if (queue.any { it.status == BatchItemStatus.FAILED || it.status == BatchItemStatus.CANCELLED }) {
-                        OutlinedButton(onClick = { onStartBatch(true) }, enabled = !isBatchRunning, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp), tint = WarningYellow)
+                        OutlinedButton(
+                            onClick = { onStartBatch(true) },
+                            enabled = !isBatchRunning,
+                            shape = RoundedCornerShape(theme.buttonRadius),
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp), tint = theme.warningColor)
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Retry Failed", color = WarningYellow, fontSize = 12.sp)
+                            Text("Retry Failed", color = theme.warningColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f))
                         }
                     }
                 }
@@ -531,6 +742,7 @@ fun IBackupHistoryCard(
     onDismissRecovery: () -> Unit
 ) {
     if (!hasRecoverySession && history.isEmpty()) return
+    val theme = LocalMetaTheme.current
     val fmt = remember { SimpleDateFormat("MM-dd HH:mm", Locale.US) }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -549,14 +761,20 @@ fun IBackupHistoryCard(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, AmoledBorder, RoundedCornerShape(14.dp)),
-                colors = CardDefaults.cardColors(containerColor = AmoledCard),
-                shape = RoundedCornerShape(14.dp)
+                    .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius)),
+                colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+                shape = RoundedCornerShape(theme.cardRadius)
             ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.padding(theme.cardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Default.History, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(16.dp))
-                        Text("RECENT iBACKUP CONVERSIONS (${history.size})", color = TextTertiary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Icon(Icons.Default.History, contentDescription = null, tint = theme.accent, modifier = Modifier.size(16.dp))
+                        Text(
+                            text = "RECENT iBACKUP CONVERSIONS (${history.size})",
+                            color = theme.textTertiary,
+                            fontFamily = theme.fontHeading,
+                            fontSize = theme.scaledSp(11f),
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                     history.take(6).forEach { rec ->
                         Row(
@@ -565,10 +783,22 @@ fun IBackupHistoryCard(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("${rec.sourceFileName} → ${rec.suggestedOutputName}", color = TextPrimary, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${rec.mode.displayName} • ${rec.universalCount} flags • SHA ${rec.outputSha256Short}", color = TextSecondary, fontSize = 10.5.sp)
+                                Text(
+                                    text = "${rec.sourceFileName} → ${rec.suggestedOutputName}",
+                                    color = theme.textPrimary,
+                                    fontFamily = theme.fontBody,
+                                    fontSize = theme.scaledSp(11.5f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${rec.mode.displayName} • ${rec.universalCount} flags • SHA ${rec.outputSha256Short}",
+                                    color = theme.textSecondary,
+                                    fontFamily = theme.fontBody,
+                                    fontSize = theme.scaledSp(10.5f)
+                                )
                             }
-                            Text(fmt.format(Date(rec.timestamp)), color = TextTertiary, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                            Text(fmt.format(Date(rec.timestamp)), color = theme.textTertiary, fontSize = theme.scaledSp(10f), fontFamily = FontFamily.Monospace)
                         }
                     }
                 }

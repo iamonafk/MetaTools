@@ -74,18 +74,9 @@ import com.example.model.CodeToNameMappingSource
 import com.example.model.JsonFormatDetectionReport
 import com.example.model.ManualCodeCorrection
 import com.example.model.UnmappedCodeItem
-import com.example.ui.theme.AccentGreen
-import com.example.ui.theme.AccentGreenContainer
-import com.example.ui.theme.AmoledBackground
-import com.example.ui.theme.AmoledBorder
-import com.example.ui.theme.AmoledCard
-import com.example.ui.theme.AmoledCardHover
-import com.example.ui.theme.DangerRed
-import com.example.ui.theme.InfoBlue
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
-import com.example.ui.theme.WarningYellow
+import com.example.model.AppScreenTarget
+import com.example.ui.theme.LocalMetaTheme
+import com.example.ui.theme.ScreenThemeScope
 import java.util.Locale
 
 @Composable
@@ -97,16 +88,17 @@ fun CodeToNameFormatDetectionCard(
     hasInput: Boolean
 ) {
     if (!hasInput || report == null) return
+    val theme = LocalMetaTheme.current
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp))
+            .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
             .testTag("c2n_format_detection_card"),
-        colors = CardDefaults.cardColors(containerColor = AmoledCard),
-        shape = RoundedCornerShape(12.dp)
+        colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+        shape = RoundedCornerShape(theme.cardRadius)
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.padding(theme.cardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -114,21 +106,23 @@ fun CodeToNameFormatDetectionCard(
             ) {
                 Text(
                     text = "SMART FORMAT & SOURCE DETECTION",
-                    color = TextTertiary,
-                    fontSize = 11.sp,
+                    color = theme.textTertiary,
+                    fontFamily = theme.fontCategoryHeader,
+                    fontSize = theme.scaledSp(11f),
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.5.sp
                 )
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .background(InfoBlue.copy(alpha = 0.16f))
+                        .background(theme.infoContainer)
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
                         text = report.format.label,
-                        color = InfoBlue,
-                        fontSize = 10.5.sp,
+                        color = theme.infoColor,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(10.5f),
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -137,8 +131,9 @@ fun CodeToNameFormatDetectionCard(
             Text(
                 text = "Keys: ${report.totalTopKeys} • Numeric Codes: ${report.numericCodeKeys} • Named: ${report.alreadyNamedKeys}" +
                     if (report.hasQeOverrides) " • _qe_overrides_" else "",
-                color = TextSecondary,
-                fontSize = 11.5.sp
+                color = theme.textSecondary,
+                fontFamily = theme.fontBody,
+                fontSize = theme.scaledSp(11.5f)
             )
 
             Row(
@@ -153,18 +148,20 @@ fun CodeToNameFormatDetectionCard(
                         report.builtInMatchRate,
                         report.customMatchRate
                     ),
-                    color = TextSecondary,
-                    fontSize = 11.5.sp
+                    color = theme.textSecondary,
+                    fontFamily = theme.fontBody,
+                    fontSize = theme.scaledSp(11.5f)
                 )
                 if (report.recommendedSource != currentSource) {
                     Text(
                         text = "Use ${report.recommendedSource.name.lowercase().replace('_', '-')}",
-                        color = AccentGreen,
-                        fontSize = 11.5.sp,
+                        color = theme.accent,
+                        fontFamily = theme.fontButton,
+                        fontSize = theme.scaledSp(11.5f),
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .background(AccentGreenContainer)
+                            .background(theme.accentContainer)
                             .clickable { onApplyRecommendedSource(report.recommendedSource) }
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                             .testTag("c2n_apply_recommended_source")
@@ -193,20 +190,21 @@ fun CodeToNameConversionOptionsCard(
     availableCategories: List<String>,
     onUpdateOptions: (CodeToNameConversionOptions) -> Unit
 ) {
-    var categoryInput by remember { mutableStateOf("") }
+    val theme = LocalMetaTheme.current
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp))
+            .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
             .testTag("c2n_options_card"),
-        colors = CardDefaults.cardColors(containerColor = AmoledCard),
-        shape = RoundedCornerShape(12.dp)
+        colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+        shape = RoundedCornerShape(theme.cardRadius)
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.padding(theme.cardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 text = "PRESERVATION & CATEGORY FILTERS",
-                color = TextTertiary,
-                fontSize = 11.sp,
+                color = theme.textTertiary,
+                fontFamily = theme.fontCategoryHeader,
+                fontSize = theme.scaledSp(11f),
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.5.sp
             )
@@ -230,8 +228,9 @@ fun CodeToNameConversionOptionsCard(
             if (availableCategories.isNotEmpty()) {
                 Text(
                     text = "Exclude Specific Categories (${options.excludeCategories.size} excluded):",
-                    color = TextSecondary,
-                    fontSize = 11.5.sp
+                    color = theme.textSecondary,
+                    fontFamily = theme.fontBody,
+                    fontSize = theme.scaledSp(11.5f)
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -246,12 +245,18 @@ fun CodeToNameConversionOptionsCard(
                                 if (!next.add(cat)) next.remove(cat)
                                 onUpdateOptions(options.copy(excludeCategories = next))
                             },
-                            label = { Text(if (excluded) "✕ $cat" else cat, fontSize = 11.sp) },
+                            label = { Text(if (excluded) "✕ $cat" else cat, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f)) },
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = AmoledCardHover,
-                                labelColor = TextSecondary,
-                                selectedContainerColor = DangerRed.copy(alpha = 0.18f),
-                                selectedLabelColor = DangerRed
+                                containerColor = theme.cardHover,
+                                labelColor = theme.textSecondary,
+                                selectedContainerColor = theme.errorContainer,
+                                selectedLabelColor = theme.errorContent
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = excluded,
+                                borderColor = theme.border,
+                                selectedBorderColor = theme.errorColor
                             )
                         )
                     }
@@ -263,16 +268,17 @@ fun CodeToNameConversionOptionsCard(
 
 @Composable
 private fun OptionSwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    val theme = LocalMetaTheme.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(label, color = TextPrimary, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Text(label, color = theme.textPrimary, fontFamily = theme.fontBody, fontSize = theme.scaledSp(12f), modifier = Modifier.weight(1f))
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = AccentGreen)
+            colors = theme.switchColors()
         )
     }
 }
@@ -283,17 +289,18 @@ fun CodeToNameConfidenceAndVerificationCard(
     onExportCollisions: () -> Unit,
     onCopyChecksums: () -> Unit
 ) {
+    val theme = LocalMetaTheme.current
     val conf = advancedResult.confidenceReport
     val ver = advancedResult.verification
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp))
+            .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
             .testTag("c2n_confidence_verification_card"),
-        colors = CardDefaults.cardColors(containerColor = AmoledCard),
-        shape = RoundedCornerShape(12.dp)
+        colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+        shape = RoundedCornerShape(theme.cardRadius)
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(modifier = Modifier.padding(theme.cardPadding), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -303,20 +310,22 @@ fun CodeToNameConfidenceAndVerificationCard(
                     Icon(
                         imageVector = if (ver.isVerifiedMatch) Icons.Default.Verified else Icons.Default.Warning,
                         contentDescription = null,
-                        tint = if (ver.isVerifiedMatch) AccentGreen else WarningYellow,
+                        tint = if (ver.isVerifiedMatch) theme.accent else theme.warningColor,
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
                         text = if (ver.isVerifiedMatch) "COUNT & INTEGRITY VERIFIED" else "ENTRY COUNT DELTA DETECTED",
-                        color = if (ver.isVerifiedMatch) AccentGreen else WarningYellow,
-                        fontSize = 11.5.sp,
+                        color = if (ver.isVerifiedMatch) theme.accent else theme.warningColor,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(11.5f),
                         fontWeight = FontWeight.Bold
                     )
                 }
                 Text(
                     text = "Copy SHA",
-                    color = InfoBlue,
-                    fontSize = 11.sp,
+                    color = theme.infoColor,
+                    fontFamily = theme.fontButton,
+                    fontSize = theme.scaledSp(11f),
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
                         .clickable(onClick = onCopyChecksums)
@@ -326,19 +335,21 @@ fun CodeToNameConfidenceAndVerificationCard(
 
             Text(
                 text = "Universal Matches: Exact=${conf.exactUniversalMatches} • Manual=${conf.manualUniversalOverrides} • Ambiguous=${conf.ambiguousUniversalCodes} • Unmapped=${conf.unmappedUniversalCodes}",
-                color = TextSecondary,
-                fontSize = 11.5.sp
+                color = theme.textSecondary,
+                fontFamily = theme.fontBody,
+                fontSize = theme.scaledSp(11.5f)
             )
             Text(
                 text = "Subflag Matches: Exact=${conf.exactSubFlagMatches} • Manual=${conf.manualSubFlagOverrides} • Ambiguous=${conf.ambiguousSubFlagCodes} • Unmapped=${conf.unmappedSubFlagCodes}",
-                color = TextSecondary,
-                fontSize = 11.5.sp
+                color = theme.textSecondary,
+                fontFamily = theme.fontBody,
+                fontSize = theme.scaledSp(11.5f)
             )
             Text(
                 text = "Preserved: Keys ${ver.inputTopKeys}→${ver.outputTopKeys} • Nulls=${ver.nullPreservedCount} • Empties=${ver.emptyPreservedCount}\nIn SHA: ${advancedResult.inputChecksum.take(16)}… | Out SHA: ${advancedResult.outputChecksum.take(16)}…",
-                color = TextTertiary,
-                fontSize = 10.5.sp,
-                fontFamily = FontFamily.Monospace
+                color = theme.textTertiary,
+                fontSize = theme.scaledSp(10.5f),
+                fontFamily = theme.fontFlagCode
             )
 
             if (advancedResult.collisions.isNotEmpty()) {
@@ -346,21 +357,22 @@ fun CodeToNameConfidenceAndVerificationCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(WarningYellow.copy(alpha = 0.12f))
-                        .border(1.dp, WarningYellow.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                        .background(theme.warningContainer)
+                        .border(1.dp, theme.warningColor.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
                         .padding(10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = "${advancedResult.collisions.size} mapping code collisions detected",
-                        color = WarningYellow,
-                        fontSize = 11.5.sp,
+                        color = theme.warningColor,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(11.5f),
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = onExportCollisions, modifier = Modifier.testTag("c2n_export_collisions")) {
-                        Text("Export", color = WarningYellow, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        Text("Export", color = theme.warningColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11.5f), fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -376,6 +388,7 @@ fun CodeToNameManualOverridesCard(
     onDeleteCorrection: (String) -> Unit,
     onExportCorrections: () -> Unit
 ) {
+    val theme = LocalMetaTheme.current
     var showAddDialog by remember { mutableStateOf(false) }
     var prefillUniCode by remember { mutableStateOf("") }
     var prefillSubCode by remember { mutableStateOf("") }
@@ -384,12 +397,12 @@ fun CodeToNameManualOverridesCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp))
+            .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
             .testTag("c2n_manual_overrides_card"),
-        colors = CardDefaults.cardColors(containerColor = AmoledCard),
-        shape = RoundedCornerShape(12.dp)
+        colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+        shape = RoundedCornerShape(theme.cardRadius)
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(modifier = Modifier.padding(theme.cardPadding), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -397,24 +410,27 @@ fun CodeToNameManualOverridesCard(
             ) {
                 Text(
                     text = "MANUAL CODE OVERRIDES (${corrections.size})",
-                    color = TextTertiary,
-                    fontSize = 11.sp,
+                    color = theme.textTertiary,
+                    fontFamily = theme.fontCategoryHeader,
+                    fontSize = theme.scaledSp(11f),
                     fontWeight = FontWeight.Bold
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (corrections.isNotEmpty()) {
                         Text(
                             text = "Export JSON",
-                            color = InfoBlue,
-                            fontSize = 11.5.sp,
+                            color = theme.infoColor,
+                            fontFamily = theme.fontButton,
+                            fontSize = theme.scaledSp(11.5f),
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.clickable(onClick = onExportCorrections)
                         )
                     }
                     Text(
                         text = "+ Add Override",
-                        color = AccentGreen,
-                        fontSize = 11.5.sp,
+                        color = theme.accent,
+                        fontFamily = theme.fontButton,
+                        fontSize = theme.scaledSp(11.5f),
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
                             .clickable {
@@ -434,8 +450,9 @@ fun CodeToNameManualOverridesCard(
                 }
                 Text(
                     text = "Quick-Assign Grouped Unmapped Codes (${unmappedItems.size} items):",
-                    color = TextSecondary,
-                    fontSize = 11.sp
+                    color = theme.textSecondary,
+                    fontFamily = theme.fontBody,
+                    fontSize = theme.scaledSp(11f)
                 )
                 Row(
                     modifier = Modifier
@@ -448,8 +465,8 @@ fun CodeToNameManualOverridesCard(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(AmoledCardHover)
-                                .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+                                .background(theme.cardHover)
+                                .border(1.dp, theme.border, RoundedCornerShape(8.dp))
                                 .clickable {
                                     prefillScope = if (first.isUniversalUnmapped) "UNIVERSAL" else "SUBFLAG"
                                     prefillUniCode = uCode
@@ -460,9 +477,9 @@ fun CodeToNameManualOverridesCard(
                         ) {
                             Text(
                                 text = if (first.isUniversalUnmapped) "Uni $uCode (${list.size})" else "$uCode:${first.subFlagCode}",
-                                color = WarningYellow,
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace
+                                color = theme.warningColor,
+                                fontSize = theme.scaledSp(11f),
+                                fontFamily = theme.fontFlagCode
                             )
                         }
                     }
@@ -474,23 +491,23 @@ fun CodeToNameManualOverridesCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(AmoledBackground)
-                        .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+                        .background(theme.inputBackground)
+                        .border(1.dp, theme.border, RoundedCornerShape(8.dp))
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (c.scope == "UNIVERSAL") "Universal ${c.universalCode}" else "Subflag ${c.universalCode}:${c.subFlagCode}",
-                            color = AccentGreen,
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
+                            color = theme.accent,
+                            fontSize = theme.scaledSp(11f),
+                            fontFamily = theme.fontFlagCode,
                             fontWeight = FontWeight.Bold
                         )
-                        Text(text = "→ ${c.assignedName}", color = TextPrimary, fontSize = 12.sp)
+                        Text(text = "→ ${c.assignedName}", color = theme.textPrimary, fontFamily = theme.fontBody, fontSize = theme.scaledSp(12f))
                     }
                     IconButton(onClick = { onDeleteCorrection(c.id) }) {
-                        Icon(Icons.Default.Delete, contentDescription = "Remove override", tint = DangerRed, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Delete, contentDescription = "Remove override", tint = theme.errorColor, modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -503,70 +520,108 @@ fun CodeToNameManualOverridesCard(
         var subCode by remember { mutableStateOf(prefillSubCode) }
         var name by remember { mutableStateOf("") }
 
-        AlertDialog(
-            onDismissRequest = { showAddDialog = false },
-            containerColor = AmoledCard,
-            title = { Text("Add Manual Code Override", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = scope == "UNIVERSAL",
-                            onClick = { scope = "UNIVERSAL" },
-                            label = { Text("Universal", fontSize = 12.sp) }
-                        )
-                        FilterChip(
-                            selected = scope == "SUBFLAG",
-                            onClick = { scope = "SUBFLAG" },
-                            label = { Text("Subflag", fontSize = 12.sp) }
-                        )
-                    }
-                    OutlinedTextField(
-                        value = uniCode,
-                        onValueChange = { uniCode = it.filter { ch -> ch.isDigit() } },
-                        label = { Text("Universal Numeric Code") },
-                        singleLine = true
+        ScreenThemeScope(AppScreenTarget.DIALOGS) {
+            val dlgTheme = LocalMetaTheme.current
+            val chipColors = FilterChipDefaults.filterChipColors(
+                containerColor = dlgTheme.inputBackground,
+                labelColor = dlgTheme.textSecondary,
+                selectedContainerColor = dlgTheme.accentContainer,
+                selectedLabelColor = dlgTheme.accent
+            )
+            AlertDialog(
+                onDismissRequest = { showAddDialog = false },
+                containerColor = dlgTheme.dialog,
+                shape = RoundedCornerShape(dlgTheme.dialogRadius),
+                title = {
+                    Text(
+                        "Add Manual Code Override",
+                        color = dlgTheme.textPrimary,
+                        fontFamily = dlgTheme.fontDialog,
+                        fontSize = dlgTheme.scaledSp(16f),
+                        fontWeight = FontWeight.Bold
                     )
-                    if (scope == "SUBFLAG") {
-                        OutlinedTextField(
-                            value = subCode,
-                            onValueChange = { subCode = it.filter { ch -> ch.isDigit() } },
-                            label = { Text("Subflag Numeric Code") },
-                            singleLine = true
-                        )
-                    }
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        label = { Text("Readable Flag Name") },
-                        singleLine = true
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (uniCode.isNotBlank() && name.isNotBlank()) {
-                            onAddOrUpdateCorrection(
-                                ManualCodeCorrection(
-                                    scope = scope,
-                                    universalCode = uniCode.trim(),
-                                    subFlagCode = if (scope == "SUBFLAG") subCode.trim() else "",
-                                    assignedName = name.trim()
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = scope == "UNIVERSAL",
+                                onClick = { scope = "UNIVERSAL" },
+                                label = { Text("Universal", fontFamily = dlgTheme.fontButton, fontSize = dlgTheme.scaledSp(12f)) },
+                                colors = chipColors,
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = scope == "UNIVERSAL",
+                                    borderColor = dlgTheme.border,
+                                    selectedBorderColor = dlgTheme.accent
                                 )
                             )
-                            showAddDialog = false
+                            FilterChip(
+                                selected = scope == "SUBFLAG",
+                                onClick = { scope = "SUBFLAG" },
+                                label = { Text("Subflag", fontFamily = dlgTheme.fontButton, fontSize = dlgTheme.scaledSp(12f)) },
+                                colors = chipColors,
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = scope == "SUBFLAG",
+                                    borderColor = dlgTheme.border,
+                                    selectedBorderColor = dlgTheme.accent
+                                )
+                            )
                         }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black)
-                ) {
-                    Text("Save Override", fontWeight = FontWeight.Bold)
+                        OutlinedTextField(
+                            value = uniCode,
+                            onValueChange = { uniCode = it.filter { ch -> ch.isDigit() } },
+                            label = { Text("Universal Numeric Code") },
+                            singleLine = true,
+                            colors = dlgTheme.outlinedFieldColors(dlgTheme.inputBackground)
+                        )
+                        if (scope == "SUBFLAG") {
+                            OutlinedTextField(
+                                value = subCode,
+                                onValueChange = { subCode = it.filter { ch -> ch.isDigit() } },
+                                label = { Text("Subflag Numeric Code") },
+                                singleLine = true,
+                                colors = dlgTheme.outlinedFieldColors(dlgTheme.inputBackground)
+                            )
+                        }
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = { name = it },
+                            label = { Text("Readable Flag Name") },
+                            singleLine = true,
+                            colors = dlgTheme.outlinedFieldColors(dlgTheme.inputBackground)
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            if (uniCode.isNotBlank() && name.isNotBlank()) {
+                                onAddOrUpdateCorrection(
+                                    ManualCodeCorrection(
+                                        scope = scope,
+                                        universalCode = uniCode.trim(),
+                                        subFlagCode = if (scope == "SUBFLAG") subCode.trim() else "",
+                                        assignedName = name.trim()
+                                    )
+                                )
+                                showAddDialog = false
+                            }
+                        },
+                        colors = dlgTheme.primaryButtonColors(),
+                        shape = RoundedCornerShape(dlgTheme.buttonRadius)
+                    ) {
+                        Text("Save Override", fontFamily = dlgTheme.fontButton, fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showAddDialog = false }) {
+                        Text("Cancel", color = dlgTheme.textSecondary, fontFamily = dlgTheme.fontButton)
+                    }
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddDialog = false }) { Text("Cancel", color = TextSecondary) }
-            }
-        )
+            )
+        }
     }
 }
 
@@ -584,15 +639,16 @@ fun CodeToNameBatchQueueCard(
     onExportItemResult: (BatchConversionItem) -> Unit,
     onExportSummary: () -> Unit
 ) {
+    val theme = LocalMetaTheme.current
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp))
+            .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
             .testTag("c2n_batch_queue_card"),
-        colors = CardDefaults.cardColors(containerColor = AmoledCard),
-        shape = RoundedCornerShape(12.dp)
+        colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+        shape = RoundedCornerShape(theme.cardRadius)
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(modifier = Modifier.padding(theme.cardPadding), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -600,16 +656,18 @@ fun CodeToNameBatchQueueCard(
             ) {
                 Text(
                     text = "BATCH CONVERSION QUEUE (${queue.size} FILES)",
-                    color = TextTertiary,
-                    fontSize = 11.sp,
+                    color = theme.textTertiary,
+                    fontFamily = theme.fontCategoryHeader,
+                    fontSize = theme.scaledSp(11f),
                     fontWeight = FontWeight.Bold
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (queue.any { it.status == BatchItemStatus.COMPLETED || it.status == BatchItemStatus.FAILED }) {
                         Text(
                             text = "Summary",
-                            color = InfoBlue,
-                            fontSize = 11.5.sp,
+                            color = theme.infoColor,
+                            fontFamily = theme.fontButton,
+                            fontSize = theme.scaledSp(11.5f),
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
                                 .clickable(onClick = onExportSummary)
@@ -618,8 +676,9 @@ fun CodeToNameBatchQueueCard(
                     }
                     Text(
                         text = "+ Add Files",
-                        color = AccentGreen,
-                        fontSize = 11.5.sp,
+                        color = theme.accent,
+                        fontFamily = theme.fontButton,
+                        fontSize = theme.scaledSp(11.5f),
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
                             .clickable(onClick = onAddFiles)
@@ -646,32 +705,34 @@ fun CodeToNameBatchQueueCard(
             if (queue.isEmpty()) {
                 Text(
                     text = "Select multiple .json files at once to queue, reorder, convert, verify, and export in batch.",
-                    color = TextSecondary,
-                    fontSize = 11.5.sp
+                    color = theme.textSecondary,
+                    fontFamily = theme.fontBody,
+                    fontSize = theme.scaledSp(11.5f)
                 )
             } else {
                 queue.forEachIndexed { idx, item ->
                     val statusColor = when (item.status) {
-                        BatchItemStatus.COMPLETED -> AccentGreen
-                        BatchItemStatus.FAILED -> DangerRed
-                        BatchItemStatus.RUNNING -> InfoBlue
-                        BatchItemStatus.CANCELLED -> WarningYellow
-                        else -> TextSecondary
+                        BatchItemStatus.COMPLETED -> theme.accent
+                        BatchItemStatus.FAILED -> theme.errorColor
+                        BatchItemStatus.RUNNING -> theme.infoColor
+                        BatchItemStatus.CANCELLED -> theme.warningColor
+                        else -> theme.textSecondary
                     }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(AmoledBackground)
-                            .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+                            .background(theme.inputBackground)
+                            .border(1.dp, theme.border, RoundedCornerShape(8.dp))
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "${idx + 1}. ${item.fileName}",
-                                color = TextPrimary,
-                                fontSize = 12.sp,
+                                color = theme.textPrimary,
+                                fontFamily = theme.fontBody,
+                                fontSize = theme.scaledSp(12f),
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -681,26 +742,27 @@ fun CodeToNameBatchQueueCard(
                                     (item.result?.let { " • ${String.format(Locale.US, "%.0f%%", it.baseResult.stats.mappingCoveragePercentage)} mapped" } ?: "") +
                                     (item.errorMessage?.let { " • $it" } ?: ""),
                                 color = statusColor,
-                                fontSize = 10.5.sp,
+                                fontFamily = theme.fontBody,
+                                fontSize = theme.scaledSp(10.5f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                         if (!isBatchRunning) {
                             IconButton(onClick = { onMoveItem(idx, -1) }, enabled = idx > 0, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Default.ArrowUpward, contentDescription = "Move up", tint = TextSecondary, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.ArrowUpward, contentDescription = "Move up", tint = theme.textSecondary, modifier = Modifier.size(16.dp))
                             }
                             IconButton(onClick = { onMoveItem(idx, 1) }, enabled = idx < queue.lastIndex, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Default.ArrowDownward, contentDescription = "Move down", tint = TextSecondary, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.ArrowDownward, contentDescription = "Move down", tint = theme.textSecondary, modifier = Modifier.size(16.dp))
                             }
                         }
                         if (item.result != null) {
                             IconButton(onClick = { onExportItemResult(item) }, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Default.Download, contentDescription = "Save converted", tint = AccentGreen, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Download, contentDescription = "Save converted", tint = theme.accent, modifier = Modifier.size(16.dp))
                             }
                         }
                         IconButton(onClick = { onRemoveItem(item.id) }, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Default.Delete, contentDescription = "Remove queued file", tint = DangerRed, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.Delete, contentDescription = "Remove queued file", tint = theme.errorColor, modifier = Modifier.size(16.dp))
                         }
                     }
                 }
@@ -709,7 +771,8 @@ fun CodeToNameBatchQueueCard(
                     Button(
                         onClick = { onStartBatch(false) },
                         enabled = !isBatchRunning && queue.isNotEmpty(),
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
+                        colors = theme.primaryButtonColors(),
+                        shape = RoundedCornerShape(theme.buttonRadius),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
@@ -717,20 +780,22 @@ fun CodeToNameBatchQueueCard(
                     ) {
                         Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Convert All (${queue.size})", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Text("Convert All (${queue.size})", fontFamily = theme.fontButton, fontWeight = FontWeight.Bold, fontSize = theme.scaledSp(12f))
                     }
                     if (queue.any { it.status == BatchItemStatus.FAILED || it.status == BatchItemStatus.CANCELLED }) {
                         OutlinedButton(
                             onClick = { onStartBatch(true) },
                             enabled = !isBatchRunning,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, theme.border),
+                            shape = RoundedCornerShape(theme.buttonRadius),
                             modifier = Modifier
                                 .weight(0.8f)
                                 .heightIn(min = 48.dp)
                                 .testTag("c2n_retry_failed")
                         ) {
-                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp), tint = WarningYellow)
+                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp), tint = theme.warningColor)
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Retry Failed", color = WarningYellow, fontSize = 12.sp)
+                            Text("Retry Failed", color = theme.warningColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f))
                         }
                     }
                 }

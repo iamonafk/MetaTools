@@ -49,7 +49,7 @@ object ThemeColorMath {
         return ((lighter + 0.05f) / (darker + 0.05f)).coerceIn(1.0f, 21.0f)
     }
 
-    fun isLightColor(argb: Long): Boolean = Color(argb).luminance() > 0.5f
+    fun isLightColor(argb: Long): Boolean = Color(argb).luminance() > 0.36f
 
     fun auditContrast(foregroundArgb: Long, backgroundArgb: Long, minimumTarget: Float = 4.5f): ContrastAuditResult {
         val ratio = computeContrastRatio(foregroundArgb, backgroundArgb)
@@ -80,7 +80,29 @@ object ThemeColorMath {
         if (computeContrastRatio(foregroundArgb, backgroundArgb) >= minRatio) {
             return foregroundArgb
         }
-        return if (isLightColor(backgroundArgb)) 0xFF111111L else 0xFFFFFFFFL
+        return if (isLightColor(backgroundArgb)) 0xFF111827L else 0xFFFFFFFFL
+    }
+
+    /**
+     * Preserves the chromatic hue of an accent/status color while darkening (on light surfaces)
+     * or lightening (on dark surfaces) until it meets minRatio against cardArgb.
+     */
+    fun ensureContrastOnSurface(
+        foregroundArgb: Long,
+        surfaceArgb: Long,
+        minRatio: Float = 3.5f
+    ): Long {
+        if (computeContrastRatio(foregroundArgb, surfaceArgb) >= minRatio) {
+            return foregroundArgb
+        }
+        val target = if (isLightColor(surfaceArgb)) 0xFF0F172AL else 0xFFFFFFFFL
+        for (step in 1..8) {
+            val candidate = lerpArgb(foregroundArgb, target, step / 8f)
+            if (computeContrastRatio(candidate, surfaceArgb) >= minRatio) {
+                return candidate
+            }
+        }
+        return target
     }
 
     /**

@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,18 +41,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.MappingCompareEngine
 import com.example.model.MultiFileComparisonReport
 import com.example.model.SessionDiffReport
-import com.example.ui.theme.AccentGreen
-import com.example.ui.theme.AccentGreenContainer
-import com.example.ui.theme.AmoledBackground
-import com.example.ui.theme.AmoledBorder
-import com.example.ui.theme.AmoledCard
-import com.example.ui.theme.DangerRed
-import com.example.ui.theme.InfoBlue
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
-import com.example.ui.theme.UpdatedOrange
-import com.example.ui.theme.WarningYellow
+import com.example.ui.theme.LocalMetaTheme
 
 private enum class MultiMatrixFilter(val label: String) {
     ALL("All Flags"),
@@ -69,6 +58,7 @@ fun MultiFileMatrixSection(
     onExportMatrix: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val theme = LocalMetaTheme.current
     var matrixFilter by remember { mutableStateOf(MultiMatrixFilter.ALL) }
     var visibleLimit by remember(matrixFilter, searchQuery) { mutableIntStateOf(60) }
 
@@ -110,9 +100,9 @@ fun MultiFileMatrixSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(AmoledCard)
-                .border(1.dp, AccentGreen.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(theme.cardRadius))
+                .background(theme.cardContainerColor())
+                .border(theme.cardBorderWidth, theme.accentBorder, RoundedCornerShape(theme.cardRadius))
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -123,21 +113,21 @@ fun MultiFileMatrixSection(
             ) {
                 Text(
                     text = "MULTI-FILE MATRIX (${totalSources} MAPPINGS)",
-                    color = AccentGreen,
+                    color = theme.accent,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .background(AccentGreenContainer)
+                        .background(theme.accentContainer)
                         .clickable(onClick = onExportMatrix)
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.Download, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(13.dp))
+                    Icon(Icons.Default.Download, contentDescription = null, tint = theme.accent, modifier = Modifier.size(13.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Export Matrix", color = AccentGreen, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                    Text("Export Matrix", color = theme.accent, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -145,19 +135,19 @@ fun MultiFileMatrixSection(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                MatrixStatBox("Unique", "${multiReport.uniqueFlagsTotal}", TextPrimary, Modifier.weight(1f))
-                MatrixStatBox("In All", "${multiReport.commonInAllCount}", AccentGreen, Modifier.weight(1f))
-                MatrixStatBox("1-File", "${multiReport.onlyInOneFileCount}", InfoBlue, Modifier.weight(1f))
-                MatrixStatBox("Code Diff", "${multiReport.codeDivergentCount}", UpdatedOrange, Modifier.weight(1f))
+                MatrixStatBox("Unique", "${multiReport.uniqueFlagsTotal}", theme.textPrimary, Modifier.weight(1f))
+                MatrixStatBox("In All", "${multiReport.commonInAllCount}", theme.successColor, Modifier.weight(1f))
+                MatrixStatBox("1-File", "${multiReport.onlyInOneFileCount}", theme.infoColor, Modifier.weight(1f))
+                MatrixStatBox("Code Diff", "${multiReport.codeDivergentCount}", theme.updatedColor, Modifier.weight(1f))
             }
 
             if (multiReport.pairwiseDeltas.isNotEmpty()) {
-                HorizontalDivider(color = AmoledBorder)
-                Text("PAIRWISE DELTAS:", color = TextTertiary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                HorizontalDivider(color = theme.divider)
+                Text("PAIRWISE DELTAS:", color = theme.textTertiary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 multiReport.pairwiseDeltas.forEach { delta ->
                     Text(
                         text = "• $delta",
-                        color = TextSecondary,
+                        color = theme.textSecondary,
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace
                     )
@@ -177,14 +167,14 @@ fun MultiFileMatrixSection(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .background(if (selected) AccentGreenContainer else AmoledCard)
-                        .border(1.dp, if (selected) AccentGreen else AmoledBorder, RoundedCornerShape(6.dp))
+                        .background(if (selected) theme.accentContainer else theme.cardContainerColor())
+                        .border(1.dp, if (selected) theme.accent else theme.border, RoundedCornerShape(6.dp))
                         .clickable { matrixFilter = mf }
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
                     Text(
                         text = mf.label,
-                        color = if (selected) AccentGreen else TextSecondary,
+                        color = if (selected) theme.accent else theme.textSecondary,
                         fontSize = 11.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
@@ -196,7 +186,7 @@ fun MultiFileMatrixSection(
 
         Text(
             text = "Showing ${minOf(visibleLimit, filteredEntries.size)} of ${filteredEntries.size} cross-file entries",
-            color = TextTertiary,
+            color = theme.textTertiary,
             fontSize = 11.sp
         )
 
@@ -205,10 +195,10 @@ fun MultiFileMatrixSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(AmoledCard)
+                    .background(theme.cardContainerColor())
                     .border(
                         1.dp,
-                        if (entry.distinctCodesCount > 1) UpdatedOrange.copy(alpha = 0.5f) else AmoledBorder,
+                        if (entry.distinctCodesCount > 1) theme.updatedColor.copy(alpha = 0.5f) else theme.border,
                         RoundedCornerShape(10.dp)
                     )
                     .padding(10.dp),
@@ -227,7 +217,7 @@ fun MultiFileMatrixSection(
                     ) {
                         Text(
                             text = entry.flagName,
-                            color = TextPrimary,
+                            color = theme.textPrimary,
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = FontFamily.Monospace,
@@ -236,14 +226,14 @@ fun MultiFileMatrixSection(
                         Icon(
                             imageVector = Icons.Default.ContentCopy,
                             contentDescription = "Copy flag name",
-                            tint = TextTertiary,
+                            tint = theme.textTertiary,
                             modifier = Modifier.size(13.dp)
                         )
                     }
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "${entry.presentInSourceLabels.size}/$totalSources files",
-                        color = if (entry.presentInSourceLabels.size == totalSources) AccentGreen else InfoBlue,
+                        color = if (entry.presentInSourceLabels.size == totalSources) theme.successColor else theme.infoColor,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace
@@ -252,11 +242,11 @@ fun MultiFileMatrixSection(
 
                 Text(
                     text = "${entry.category} • ${entry.namespacePrefix}",
-                    color = TextTertiary,
+                    color = theme.textTertiary,
                     fontSize = 10.sp
                 )
 
-                HorizontalDivider(color = AmoledBorder)
+                HorizontalDivider(color = theme.divider)
 
                 multiReport.sourceNames.forEach { srcName ->
                     val code = entry.codesBySource[srcName]
@@ -267,14 +257,14 @@ fun MultiFileMatrixSection(
                     ) {
                         Text(
                             text = srcName,
-                            color = TextSecondary,
+                            color = theme.textSecondary,
                             fontSize = 11.sp,
                             maxLines = 1,
                             modifier = Modifier.weight(1f)
                         )
                         Text(
                             text = if (code != null) "$code ($subs subs)" else "Missing",
-                            color = if (code != null) AccentGreen else DangerRed.copy(alpha = 0.8f),
+                            color = if (code != null) theme.successColor else theme.errorColor.copy(alpha = 0.85f),
                             fontSize = 11.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Medium
@@ -287,13 +277,13 @@ fun MultiFileMatrixSection(
         if (filteredEntries.size > visibleLimit) {
             OutlinedButton(
                 onClick = { visibleLimit += 80 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+                border = BorderStroke(1.dp, theme.border),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     text = "Load More (${filteredEntries.size - visibleLimit} remaining)",
-                    color = AccentGreen,
+                    color = theme.accent,
                     fontSize = 12.sp
                 )
             }
@@ -307,24 +297,25 @@ fun SessionDiffSummaryCard(
     onInspectFlagByName: (String) -> Unit,
     onCopy: (String, String) -> Unit
 ) {
+    val theme = LocalMetaTheme.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(AmoledCard)
-            .border(1.dp, InfoBlue.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(theme.cardRadius))
+            .background(theme.cardContainerColor())
+            .border(theme.cardBorderWidth, theme.infoColor.copy(alpha = 0.5f), RoundedCornerShape(theme.cardRadius))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
             text = "SAVED SESSION COMPARISON DIFF",
-            color = InfoBlue,
+            color = theme.infoColor,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold
         )
         Text(
             text = "A: ${sessionDiff.sessionALabel}\nB: ${sessionDiff.sessionBLabel}",
-            color = TextPrimary,
+            color = theme.textPrimary,
             fontSize = 11.5.sp,
             fontFamily = FontFamily.Monospace
         )
@@ -336,25 +327,25 @@ fun SessionDiffSummaryCard(
             MatrixStatBox(
                 "Δ New",
                 "${if (sessionDiff.deltaNewCount >= 0) "+" else ""}${sessionDiff.deltaNewCount}",
-                AccentGreen,
+                theme.successColor,
                 Modifier.weight(1f)
             )
             MatrixStatBox(
                 "Δ Removed",
                 "${if (sessionDiff.deltaRemovedCount >= 0) "+" else ""}${sessionDiff.deltaRemovedCount}",
-                DangerRed,
+                theme.errorColor,
                 Modifier.weight(1f)
             )
             MatrixStatBox(
                 "Δ Updated",
                 "${if (sessionDiff.deltaUpdatedCount >= 0) "+" else ""}${sessionDiff.deltaUpdatedCount}",
-                UpdatedOrange,
+                theme.updatedColor,
                 Modifier.weight(1f)
             )
             MatrixStatBox(
                 "Shifts",
                 "${sessionDiff.statusTransitions.size}",
-                WarningYellow,
+                theme.warningColor,
                 Modifier.weight(1f)
             )
         }
@@ -362,14 +353,14 @@ fun SessionDiffSummaryCard(
         if (sessionDiff.newlyAppearedInB.isNotEmpty()) {
             Text(
                 text = "NEWLY APPEARED IN SESSION B (${sessionDiff.newlyAppearedInB.size}):",
-                color = AccentGreen,
+                color = theme.successColor,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold
             )
             sessionDiff.newlyAppearedInB.take(15).forEach { flag ->
                 Text(
                     text = "+ $flag",
-                    color = TextPrimary,
+                    color = theme.textPrimary,
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
                     modifier = Modifier
@@ -383,7 +374,7 @@ fun SessionDiffSummaryCard(
         if (sessionDiff.statusTransitions.isNotEmpty()) {
             Text(
                 text = "STATUS TRANSITIONS A → B (${sessionDiff.statusTransitions.size}):",
-                color = WarningYellow,
+                color = theme.warningColor,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -397,14 +388,14 @@ fun SessionDiffSummaryCard(
                 ) {
                     Text(
                         text = tr.flagName,
-                        color = TextPrimary,
+                        color = theme.textPrimary,
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace,
                         modifier = Modifier.weight(1f)
                     )
                     Text(
                         text = "${tr.statusInA} → ${tr.statusInB}",
-                        color = UpdatedOrange,
+                        color = theme.updatedColor,
                         fontSize = 10.5.sp,
                         fontFamily = FontFamily.Monospace
                     )
@@ -421,15 +412,16 @@ private fun MatrixStatBox(
     color: Color,
     modifier: Modifier = Modifier
 ) {
+    val theme = LocalMetaTheme.current
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(AmoledBackground)
-            .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+            .background(theme.inputBackground)
+            .border(1.dp, theme.border, RoundedCornerShape(8.dp))
             .padding(vertical = 6.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(text = value, color = color, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-        Text(text = label, color = TextTertiary, fontSize = 9.5.sp, maxLines = 1)
+        Text(text = label, color = theme.textTertiary, fontSize = 9.5.sp, maxLines = 1)
     }
 }

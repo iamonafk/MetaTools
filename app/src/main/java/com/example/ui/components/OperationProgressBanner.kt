@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -28,23 +27,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.data.perf.OperationProgressState
 import com.example.data.perf.ProcessingStage
-import com.example.ui.theme.AccentGreen
-import com.example.ui.theme.AmoledBorder
-import com.example.ui.theme.AmoledCard
-import com.example.ui.theme.DangerRed
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
-import com.example.ui.theme.WarningYellow
+import com.example.ui.theme.LocalMetaTheme
 
 @Composable
 fun OperationProgressBanner(
@@ -55,21 +44,22 @@ fun OperationProgressBanner(
     modifier: Modifier = Modifier,
     testTag: String = "operation_progress_banner"
 ) {
+    val theme = LocalMetaTheme.current
     val isError = state.stage == ProcessingStage.FAILED
     val isCancelled = state.stage == ProcessingStage.CANCELLED || state.isCancelled
     val borderColor = when {
-        isError -> DangerRed.copy(alpha = 0.6f)
-        isCancelled -> WarningYellow.copy(alpha = 0.6f)
-        else -> AccentGreen.copy(alpha = 0.55f)
+        isError -> theme.errorColor.copy(alpha = 0.6f)
+        isCancelled -> theme.warningColor.copy(alpha = 0.6f)
+        else -> theme.accentBorder
     }
 
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
+            .border(1.dp, borderColor, RoundedCornerShape(theme.cardRadius))
             .testTag(testTag),
-        colors = CardDefaults.cardColors(containerColor = AmoledCard),
-        shape = RoundedCornerShape(12.dp)
+        colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+        shape = RoundedCornerShape(theme.cardRadius)
     ) {
         Column(
             modifier = Modifier
@@ -90,7 +80,7 @@ fun OperationProgressBanner(
                         Icon(
                             imageVector = Icons.Default.ErrorOutline,
                             contentDescription = "Operation error",
-                            tint = DangerRed,
+                            tint = theme.errorColor,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -99,11 +89,12 @@ fun OperationProgressBanner(
                         Text(
                             text = state.stageLabel,
                             color = when {
-                                isError -> DangerRed
-                                isCancelled -> WarningYellow
-                                else -> AccentGreen
+                                isError -> theme.errorColor
+                                isCancelled -> theme.warningColor
+                                else -> theme.accent
                             },
-                            fontSize = 12.5.sp,
+                            fontFamily = theme.fontHeading,
+                            fontSize = theme.scaledSp(12.5f),
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -111,8 +102,9 @@ fun OperationProgressBanner(
                         if (state.detail.isNotBlank()) {
                             Text(
                                 text = state.detail,
-                                color = TextSecondary,
-                                fontSize = 11.sp,
+                                color = theme.textSecondary,
+                                fontFamily = theme.fontBody,
+                                fontSize = theme.scaledSp(11f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -123,9 +115,9 @@ fun OperationProgressBanner(
                 if (state.totalCount > 0) {
                     Text(
                         text = "${state.processedCount}/${state.totalCount}",
-                        color = TextPrimary,
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
+                        color = theme.textPrimary,
+                        fontSize = theme.scaledSp(11f),
+                        fontFamily = theme.fontFlagCode,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(horizontal = 6.dp)
                     )
@@ -134,8 +126,8 @@ fun OperationProgressBanner(
                 if (state.isActive) {
                     OutlinedButton(
                         onClick = onCancel,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = DangerRed),
-                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.errorColor),
+                        shape = RoundedCornerShape(theme.buttonRadius),
                         modifier = Modifier.testTag("${testTag}_cancel")
                     ) {
                         Icon(
@@ -144,7 +136,7 @@ fun OperationProgressBanner(
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Cancel", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("Cancel", fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f), fontWeight = FontWeight.Bold)
                     }
                 } else {
                     IconButton(
@@ -156,7 +148,7 @@ fun OperationProgressBanner(
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Dismiss status",
-                            tint = TextTertiary,
+                            tint = theme.textTertiary,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -168,8 +160,8 @@ fun OperationProgressBanner(
                 if (p != null) {
                     LinearProgressIndicator(
                         progress = { p.coerceIn(0f, 1f) },
-                        color = AccentGreen,
-                        trackColor = Color(0xFF222222),
+                        color = theme.progressActive,
+                        trackColor = theme.progressTrack,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(5.dp)
@@ -177,8 +169,8 @@ fun OperationProgressBanner(
                     )
                 } else {
                     LinearProgressIndicator(
-                        color = AccentGreen,
-                        trackColor = Color(0xFF222222),
+                        color = theme.progressActive,
+                        trackColor = theme.progressTrack,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(5.dp)
@@ -190,8 +182,9 @@ fun OperationProgressBanner(
             if (isError && !state.errorMessage.isNullOrBlank()) {
                 Text(
                     text = state.errorMessage,
-                    color = Color(0xFFFFB4B4),
-                    fontSize = 11.5.sp
+                    color = theme.errorColor,
+                    fontFamily = theme.fontBody,
+                    fontSize = theme.scaledSp(11.5f)
                 )
             }
 
@@ -202,8 +195,8 @@ fun OperationProgressBanner(
                 ) {
                     OutlinedButton(
                         onClick = onRetry,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentGreen),
-                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.accent),
+                        shape = RoundedCornerShape(theme.buttonRadius),
                         modifier = Modifier.testTag("${testTag}_retry")
                     ) {
                         Icon(
@@ -212,7 +205,7 @@ fun OperationProgressBanner(
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Retry", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        Text("Retry", fontFamily = theme.fontButton, fontSize = theme.scaledSp(11.5f), fontWeight = FontWeight.Bold)
                     }
                 }
             }

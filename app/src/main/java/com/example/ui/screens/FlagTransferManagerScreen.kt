@@ -107,17 +107,7 @@ import com.example.ui.components.TransferFilenamePromptDialog
 import com.example.ui.components.TransferReportsAndProductivitySection
 import com.example.ui.components.TransferUniversalFlagCard
 import com.example.ui.components.ValidationNoticeBanner
-import com.example.ui.theme.AccentGreen
-import com.example.ui.theme.AccentGreenContainer
-import com.example.ui.theme.AmoledBackground
-import com.example.ui.theme.AmoledBorder
-import com.example.ui.theme.AmoledCard
-import com.example.ui.theme.DangerRed
-import com.example.ui.theme.InfoBlue
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
-import com.example.ui.theme.UpdatedOrange
+import com.example.ui.theme.LocalMetaTheme
 import com.example.viewmodel.FlagTransferViewModel
 import com.example.viewmodel.MetaToolsViewModel
 import com.example.viewmodel.TransferUiEvent
@@ -140,6 +130,7 @@ fun FlagTransferManagerScreen(
 ) {
     BackHandler { onBack() }
 
+    val theme = LocalMetaTheme.current
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val activeMappingSource by metaToolsViewModel.mappingSource.collectAsStateWithLifecycle()
@@ -301,14 +292,14 @@ fun FlagTransferManagerScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(AmoledBackground)
+            .background(if (theme.activePhoto.internalFilePath.isNullOrBlank()) theme.background else Color.Transparent)
             .testTag("flag_transfer_manager_screen")
     ) {
         LazyColumn(
             state = activeListState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(horizontal = theme.screenHorizontalPadding, vertical = theme.screenVerticalPadding),
+            verticalArrangement = Arrangement.spacedBy(theme.sectionSpacing)
         ) {
         // Header
         item(key = "header") {
@@ -319,31 +310,33 @@ fun FlagTransferManagerScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("btn_transfer_back")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Tools", tint = TextPrimary)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Tools", tint = theme.textPrimary)
                     }
                     Column {
                         Text(
                             text = "Flag Transfer Manager",
-                            color = TextPrimary,
-                            fontSize = 19.sp,
+                            color = theme.textPrimary,
+                            fontFamily = theme.fontHeading,
+                            fontSize = theme.scaledSp(19f),
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = "Select, edit & transfer individual universal flags & subflags",
-                            color = TextSecondary,
-                            fontSize = 11.5.sp
+                            color = theme.textSecondary,
+                            fontFamily = theme.fontBody,
+                            fontSize = theme.scaledSp(11.5f)
                         )
                     }
                 }
                 if (canUndoLastTransfer) {
                     OutlinedButton(
                         onClick = { transferViewModel.undoLastTransfer() },
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("btn_undo_last_transfer")
+                        shape = RoundedCornerShape(theme.buttonRadius),
+                        modifier = Modifier.heightIn(min = theme.minTouchTarget).testTag("btn_undo_last_transfer")
                     ) {
-                        Icon(Icons.Default.Undo, contentDescription = null, tint = UpdatedOrange, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Undo, contentDescription = null, tint = theme.updatedColor, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Undo", color = UpdatedOrange, fontSize = 12.sp)
+                        Text("Undo", color = theme.updatedColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f))
                     }
                 }
             }
@@ -365,8 +358,8 @@ fun FlagTransferManagerScreen(
         if (isLoadingFile && operationProgress == null) {
             item(key = "loading_indicator") {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    LinearProgressIndicator(color = AccentGreen, trackColor = AmoledCard, modifier = Modifier.fillMaxWidth())
-                    Text("Streaming & indexing mapping file...", color = AccentGreen, fontSize = 11.5.sp)
+                    LinearProgressIndicator(color = theme.progressActive, trackColor = theme.progressTrack, modifier = Modifier.fillMaxWidth())
+                    Text("Streaming & indexing mapping file...", color = theme.accent, fontSize = theme.scaledSp(11.5f))
                 }
             }
         }
@@ -451,12 +444,12 @@ fun FlagTransferManagerScreen(
                 ) {
                     OutlinedButton(
                         onClick = { transferViewModel.swapFiles() },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("btn_swap_file_a_b")
+                        shape = RoundedCornerShape(theme.buttonRadius),
+                        modifier = Modifier.heightIn(min = theme.minTouchTarget).testTag("btn_swap_file_a_b")
                     ) {
-                        Icon(Icons.Default.SwapHoriz, contentDescription = null, tint = InfoBlue, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.SwapHoriz, contentDescription = null, tint = theme.infoColor, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Swap File A ↔ File B", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Swap File A ↔ File B", color = theme.textPrimary, fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f), fontWeight = FontWeight.SemiBold)
                     }
                 }
 
@@ -476,10 +469,10 @@ fun FlagTransferManagerScreen(
         item(key = "subtab_strip") {
             ToolSubTabStrip(
                 tabs = listOf(
-                    ToolSubTabItem(TransferSubTab.FILE_A_TRANSFER, "File A Flags", "${fileAFlags.size}", InfoBlue, "subtab_file_a"),
-                    ToolSubTabItem(TransferSubTab.FILE_B_BROWSER, "File B Browser", "${fileBFlags.size}", AccentGreen, "subtab_file_b"),
-                    ToolSubTabItem(TransferSubTab.COMPARE_CONFLICTS, "Compare & Conflicts", null, UpdatedOrange, "subtab_compare"),
-                    ToolSubTabItem(TransferSubTab.REPORTS_EXPORTS, "Exports & Reports", null, AccentGreen, "subtab_exports")
+                    ToolSubTabItem(TransferSubTab.FILE_A_TRANSFER, "File A Flags", "${fileAFlags.size}", theme.infoColor, "subtab_file_a"),
+                    ToolSubTabItem(TransferSubTab.FILE_B_BROWSER, "File B Browser", "${fileBFlags.size}", theme.accent, "subtab_file_b"),
+                    ToolSubTabItem(TransferSubTab.COMPARE_CONFLICTS, "Compare & Conflicts", null, theme.updatedColor, "subtab_compare"),
+                    ToolSubTabItem(TransferSubTab.REPORTS_EXPORTS, "Exports & Reports", null, theme.accent, "subtab_exports")
                 ),
                 selectedTab = activeSubTab,
                 onSelectTab = { activeSubTab = it }
@@ -506,22 +499,18 @@ fun FlagTransferManagerScreen(
                             OutlinedTextField(
                                 value = searchQuery,
                                 onValueChange = { transferViewModel.updateSearchQuery(it) },
-                                placeholder = { Text("Search name, code, subflag, category, or #number...", color = TextTertiary, fontSize = 12.5.sp) },
-                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = AccentGreen) },
+                                placeholder = { Text("Search name, code, subflag, category, or #number...", color = theme.textTertiary, fontSize = theme.scaledSp(12.5f)) },
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = theme.accent) },
                                 trailingIcon = {
                                     if (searchQuery.isNotEmpty()) {
                                         IconButton(onClick = { transferViewModel.updateSearchQuery("") }) {
-                                            Icon(Icons.Default.Close, contentDescription = "Clear search", tint = TextSecondary)
+                                            Icon(Icons.Default.Close, contentDescription = "Clear search", tint = theme.textSecondary)
                                         }
                                     }
                                 },
                                 singleLine = true,
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = AccentGreen,
-                                    unfocusedBorderColor = AmoledBorder,
-                                    focusedTextColor = TextPrimary,
-                                    unfocusedTextColor = TextPrimary
-                                ),
+                                shape = RoundedCornerShape(theme.searchRadius),
+                                colors = theme.outlinedFieldColors(),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("search_file_a_input")
@@ -532,7 +521,7 @@ fun FlagTransferManagerScreen(
                                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Text("Recent:", color = TextTertiary, fontSize = 11.sp, modifier = Modifier.align(Alignment.CenterVertically))
+                                    Text("Recent:", color = theme.textTertiary, fontSize = theme.scaledSp(11f), modifier = Modifier.align(Alignment.CenterVertically))
                                     recentSearches.take(6).forEach { rs ->
                                         FilterPill(label = rs, selected = false) { transferViewModel.updateSearchQuery(rs) }
                                     }
@@ -562,7 +551,7 @@ fun FlagTransferManagerScreen(
                                     FilterPill(
                                         label = "Sort: ${so.label}",
                                         selected = sortOption == so,
-                                        accent = InfoBlue,
+                                        accent = theme.infoColor,
                                         onClick = { transferViewModel.setSortOption(so) }
                                     )
                                 }
@@ -570,7 +559,7 @@ fun FlagTransferManagerScreen(
                                     FilterPill(
                                         label = "Page $sz",
                                         selected = pageSize == sz,
-                                        accent = UpdatedOrange,
+                                        accent = theme.updatedColor,
                                         onClick = { transferViewModel.setPageSize(sz) }
                                     )
                                 }
@@ -589,7 +578,7 @@ fun FlagTransferManagerScreen(
                                     FilterPill(
                                         label = labelText,
                                         selected = categoryFilter == cat,
-                                        accent = AccentGreen,
+                                        accent = theme.accent,
                                         onClick = { transferViewModel.setCategoryFilter(cat) }
                                     )
                                 }
@@ -602,9 +591,9 @@ fun FlagTransferManagerScreen(
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .border(1.dp, AccentGreen.copy(alpha = 0.45f), RoundedCornerShape(12.dp)),
-                            colors = CardDefaults.cardColors(containerColor = AmoledCard),
-                            shape = RoundedCornerShape(12.dp)
+                                .border(theme.cardBorderWidth, theme.accentBorder, RoundedCornerShape(theme.cardRadius)),
+                            colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+                            shape = RoundedCornerShape(theme.cardRadius)
                         ) {
                             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(
@@ -614,14 +603,14 @@ fun FlagTransferManagerScreen(
                                 ) {
                                     Text(
                                         text = "Showing ${pagedA.size} of ${filteredA.size} flags • ${selectedFlagIds.size} selected",
-                                        color = AccentGreen,
-                                        fontSize = 11.5.sp,
+                                        color = theme.accent,
+                                        fontSize = theme.scaledSp(11.5f),
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
                                         text = "${selectedSubFlagIdsByParent.values.sumOf { it.size }} subflags sel",
-                                        color = InfoBlue,
-                                        fontSize = 11.sp
+                                        color = theme.infoColor,
+                                        fontSize = theme.scaledSp(11f)
                                     )
                                 }
 
@@ -631,50 +620,50 @@ fun FlagTransferManagerScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     OutlinedButton(onClick = { transferViewModel.selectAllFlagsInA() }, modifier = Modifier.heightIn(min = 42.dp).testTag("btn_select_all_a")) {
-                                        Text("Select All (${fileAFlags.size})", color = TextPrimary, fontSize = 11.sp)
+                                        Text("Select All (${fileAFlags.size})", color = theme.textPrimary, fontSize = theme.scaledSp(11f))
                                     }
                                     OutlinedButton(onClick = { transferViewModel.deselectAllFlagsInA() }, modifier = Modifier.heightIn(min = 42.dp).testTag("btn_deselect_all_a")) {
-                                        Text("Deselect All", color = TextSecondary, fontSize = 11.sp)
+                                        Text("Deselect All", color = theme.textSecondary, fontSize = theme.scaledSp(11f))
                                     }
                                     OutlinedButton(onClick = { transferViewModel.invertSelectionInA() }, modifier = Modifier.heightIn(min = 42.dp)) {
-                                        Text("Invert", color = TextPrimary, fontSize = 11.sp)
+                                        Text("Invert", color = theme.textPrimary, fontSize = theme.scaledSp(11f))
                                     }
                                     OutlinedButton(onClick = { transferViewModel.selectOnlyWithSubFlags() }, modifier = Modifier.heightIn(min = 42.dp)) {
-                                        Text("With Subs", color = TextPrimary, fontSize = 11.sp)
+                                        Text("With Subs", color = theme.textPrimary, fontSize = theme.scaledSp(11f))
                                     }
                                     OutlinedButton(onClick = { transferViewModel.selectOnlyWithoutSubFlags() }, modifier = Modifier.heightIn(min = 42.dp)) {
-                                        Text("No Subs", color = TextPrimary, fontSize = 11.sp)
+                                        Text("No Subs", color = theme.textPrimary, fontSize = theme.scaledSp(11f))
                                     }
                                     OutlinedButton(onClick = {
                                         transferViewModel.commitSearchToHistory()
                                         transferViewModel.selectSearchResults()
                                     }, modifier = Modifier.heightIn(min = 42.dp)) {
-                                        Text("Select Search", color = InfoBlue, fontSize = 11.sp)
+                                        Text("Select Search", color = theme.infoColor, fontSize = theme.scaledSp(11f))
                                     }
                                     OutlinedButton(onClick = {
                                         advancedSelectionSide = TransferFileSide.FILE_A
                                         showAdvancedSelection = true
                                     }, modifier = Modifier.heightIn(min = 42.dp).testTag("btn_advanced_selection")) {
-                                        Icon(Icons.Default.SelectAll, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(14.dp))
+                                        Icon(Icons.Default.SelectAll, contentDescription = null, tint = theme.accent, modifier = Modifier.size(14.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Range & Collections", color = AccentGreen, fontSize = 11.sp)
+                                        Text("Range & Collections", color = theme.accent, fontSize = theme.scaledSp(11f))
                                     }
                                     OutlinedButton(onClick = { showBulkEditDialog = true }, modifier = Modifier.heightIn(min = 42.dp)) {
-                                        Icon(Icons.Default.Edit, contentDescription = null, tint = InfoBlue, modifier = Modifier.size(14.dp))
+                                        Icon(Icons.Default.Edit, contentDescription = null, tint = theme.infoColor, modifier = Modifier.size(14.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Bulk Edit", color = InfoBlue, fontSize = 11.sp)
+                                        Text("Bulk Edit", color = theme.infoColor, fontSize = theme.scaledSp(11f))
                                     }
                                     OutlinedButton(
                                         onClick = { transferViewModel.setSelectedSubFlagsEnabled(TransferFileSide.FILE_A, true) },
                                         modifier = Modifier.heightIn(min = 42.dp).testTag("btn_bulk_enable_subs_a")
                                     ) {
-                                        Text("Enable Sel Subs", color = AccentGreen, fontSize = 11.sp)
+                                        Text("Enable Sel Subs", color = theme.accent, fontSize = theme.scaledSp(11f))
                                     }
                                     OutlinedButton(
                                         onClick = { transferViewModel.setSelectedSubFlagsEnabled(TransferFileSide.FILE_A, false) },
                                         modifier = Modifier.heightIn(min = 42.dp).testTag("btn_bulk_disable_subs_a")
                                     ) {
-                                        Text("Disable Sel Subs", color = UpdatedOrange, fontSize = 11.sp)
+                                        Text("Disable Sel Subs", color = theme.updatedColor, fontSize = theme.scaledSp(11f))
                                     }
                                 }
 
@@ -689,19 +678,19 @@ fun FlagTransferManagerScreen(
                                             onClick = { transferViewModel.selectCategoryFlags(TransferFileSide.FILE_A, categoryFilter, includeSubFlags = true) },
                                             modifier = Modifier.heightIn(min = 42.dp).testTag("btn_cat_select_all_a")
                                         ) {
-                                            Text("Select All $categoryFilter Flags ($catCount)", color = AccentGreen, fontSize = 11.sp)
+                                            Text("Select All $categoryFilter Flags ($catCount)", color = theme.accent, fontSize = theme.scaledSp(11f))
                                         }
                                         OutlinedButton(
                                             onClick = { transferViewModel.deselectCategoryFlags(TransferFileSide.FILE_A, categoryFilter) },
                                             modifier = Modifier.heightIn(min = 42.dp).testTag("btn_cat_deselect_all_a")
                                         ) {
-                                            Text("Deselect All $categoryFilter Flags", color = TextSecondary, fontSize = 11.sp)
+                                            Text("Deselect All $categoryFilter Flags", color = theme.textSecondary, fontSize = theme.scaledSp(11f))
                                         }
                                         OutlinedButton(
                                             onClick = { transferViewModel.selectCategorySubFlags(TransferFileSide.FILE_A, categoryFilter) },
                                             modifier = Modifier.heightIn(min = 42.dp).testTag("btn_cat_select_subs_a")
                                         ) {
-                                            Text("Select $categoryFilter Subflags", color = InfoBlue, fontSize = 11.sp)
+                                            Text("Select $categoryFilter Subflags", color = theme.infoColor, fontSize = theme.scaledSp(11f))
                                         }
                                     }
                                 }
@@ -713,23 +702,23 @@ fun FlagTransferManagerScreen(
                                 ) {
                                     Button(
                                         onClick = { transferViewModel.prepareTransferSelectedToB() },
-                                        colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
-                                        shape = RoundedCornerShape(10.dp),
+                                        colors = theme.primaryButtonColors(),
+                                        shape = RoundedCornerShape(theme.buttonRadius),
                                         modifier = Modifier
                                             .weight(1.3f)
-                                            .heightIn(min = 48.dp)
+                                            .heightIn(min = theme.minTouchTarget)
                                             .testTag("btn_copy_selected_to_b")
                                     ) {
                                         Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(5.dp))
-                                        Text("Copy Selected (${selectedFlagIds.size}) to B", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Text("Copy Selected (${selectedFlagIds.size}) to B", fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f), fontWeight = FontWeight.Bold)
                                     }
                                     OutlinedButton(
                                         onClick = { transferViewModel.prepareTransferSelectedSubFlagsToB() },
-                                        shape = RoundedCornerShape(10.dp),
-                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("btn_copy_selected_subflags_to_b")
+                                        shape = RoundedCornerShape(theme.buttonRadius),
+                                        modifier = Modifier.weight(1f).heightIn(min = theme.minTouchTarget).testTag("btn_copy_selected_subflags_to_b")
                                     ) {
-                                        Text("Copy Sel Subs (${selectedSubFlagIdsByParent.values.sumOf { it.size }})", color = InfoBlue, fontSize = 11.sp, maxLines = 1)
+                                        Text("Copy Sel Subs (${selectedSubFlagIdsByParent.values.sumOf { it.size }})", color = theme.infoColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f), maxLines = 1)
                                     }
                                 }
 
@@ -741,13 +730,13 @@ fun FlagTransferManagerScreen(
                                         onClick = { transferViewModel.prepareTransferSelectedCategoryToB(categoryFilter) },
                                         modifier = Modifier.heightIn(min = 42.dp)
                                     ) {
-                                        Text("Copy Category ($categoryFilter) to B", color = TextPrimary, fontSize = 11.sp)
+                                        Text("Copy Category ($categoryFilter) to B", color = theme.textPrimary, fontSize = theme.scaledSp(11f))
                                     }
                                     OutlinedButton(
                                         onClick = { transferViewModel.prepareCopyAllToB() },
                                         modifier = Modifier.heightIn(min = 42.dp).testTag("btn_copy_all_to_b_optional")
                                     ) {
-                                        Text("Copy All (${fileAFlags.size}) to B (Optional)", color = UpdatedOrange, fontSize = 11.sp)
+                                        Text("Copy All (${fileAFlags.size}) to B (Optional)", color = theme.updatedColor, fontSize = theme.scaledSp(11f))
                                     }
                                 }
                             }
@@ -791,15 +780,17 @@ fun FlagTransferManagerScreen(
                         item(key = "load_more_a") {
                             Button(
                                 onClick = { transferViewModel.loadMoreA() },
-                                colors = ButtonDefaults.buttonColors(containerColor = AmoledCard, contentColor = AccentGreen),
+                                colors = ButtonDefaults.buttonColors(containerColor = theme.cardContainerColor(), contentColor = theme.accent),
+                                shape = RoundedCornerShape(theme.buttonRadius),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .border(1.dp, AccentGreen, RoundedCornerShape(10.dp))
+                                    .heightIn(min = theme.minTouchTarget)
+                                    .border(1.dp, theme.accentBorder, RoundedCornerShape(theme.buttonRadius))
                                     .testTag("btn_load_more_a")
                             ) {
                                 Text(
                                     text = "Load More (${filteredA.size - pagedA.size} remaining of ${filteredA.size})",
+                                    fontFamily = theme.fontButton,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -811,9 +802,9 @@ fun FlagTransferManagerScreen(
             TransferSubTab.FILE_B_BROWSER -> {
                 item(key = "file_b_controls") {
                     Card(
-                        modifier = Modifier.fillMaxWidth().border(1.dp, AccentGreen.copy(alpha = 0.45f), RoundedCornerShape(12.dp)),
-                        colors = CardDefaults.cardColors(containerColor = AmoledCard),
-                        shape = RoundedCornerShape(12.dp)
+                        modifier = Modifier.fillMaxWidth().border(theme.cardBorderWidth, theme.accentBorder, RoundedCornerShape(theme.cardRadius)),
+                        colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+                        shape = RoundedCornerShape(theme.cardRadius)
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
@@ -821,20 +812,21 @@ fun FlagTransferManagerScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("FILE B DESTINATION (${fileBFlags.size} flags)", color = AccentGreen, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                Text("FILE B DESTINATION (${fileBFlags.size} flags)", color = theme.accent, fontFamily = theme.fontCategoryHeader, fontSize = theme.scaledSp(11.5f), fontWeight = FontWeight.Bold)
                                 Text(
                                     text = "${selectedFileBIds.size} sel • ${selectedFileBSubFlagIdsByParent.values.sumOf { it.size }} subs",
-                                    color = InfoBlue,
-                                    fontSize = 11.sp
+                                    color = theme.infoColor,
+                                    fontSize = theme.scaledSp(11f)
                                 )
                             }
                             OutlinedTextField(
                                 value = fileBSearchQuery,
                                 onValueChange = { transferViewModel.updateFileBSearchQuery(it) },
-                                placeholder = { Text("Search File B flags...", color = TextTertiary, fontSize = 12.sp) },
-                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = AccentGreen) },
+                                placeholder = { Text("Search File B flags...", color = theme.textTertiary, fontSize = theme.scaledSp(12f)) },
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = theme.accent) },
                                 singleLine = true,
-                                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = AccentGreen, unfocusedBorderColor = AmoledBorder, focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary),
+                                shape = RoundedCornerShape(theme.searchRadius),
+                                colors = theme.outlinedFieldColors(),
                                 modifier = Modifier.fillMaxWidth().testTag("search_file_b_input")
                             )
                             // File B filter chips
@@ -864,7 +856,7 @@ fun FlagTransferManagerScreen(
                                     FilterPill(
                                         label = labelText,
                                         selected = fileBCategoryFilter == cat,
-                                        accent = AccentGreen,
+                                        accent = theme.accent,
                                         onClick = { transferViewModel.setFileBCategoryFilter(cat) }
                                     )
                                 }
@@ -879,19 +871,19 @@ fun FlagTransferManagerScreen(
                                         onClick = { transferViewModel.selectCategoryFlags(TransferFileSide.FILE_B, fileBCategoryFilter, includeSubFlags = true) },
                                         modifier = Modifier.heightIn(min = 42.dp).testTag("btn_cat_select_all_b")
                                     ) {
-                                        Text("Select All $fileBCategoryFilter Flags ($catCountB)", color = AccentGreen, fontSize = 11.sp)
+                                        Text("Select All $fileBCategoryFilter Flags ($catCountB)", color = theme.accent, fontSize = theme.scaledSp(11f))
                                     }
                                     OutlinedButton(
                                         onClick = { transferViewModel.deselectCategoryFlags(TransferFileSide.FILE_B, fileBCategoryFilter) },
                                         modifier = Modifier.heightIn(min = 42.dp).testTag("btn_cat_deselect_all_b")
                                     ) {
-                                        Text("Deselect All $fileBCategoryFilter Flags", color = TextSecondary, fontSize = 11.sp)
+                                        Text("Deselect All $fileBCategoryFilter Flags", color = theme.textSecondary, fontSize = theme.scaledSp(11f))
                                     }
                                     OutlinedButton(
                                         onClick = { transferViewModel.selectCategorySubFlags(TransferFileSide.FILE_B, fileBCategoryFilter) },
                                         modifier = Modifier.heightIn(min = 42.dp).testTag("btn_cat_select_subs_b")
                                     ) {
-                                        Text("Select $fileBCategoryFilter Subflags", color = InfoBlue, fontSize = 11.sp)
+                                        Text("Select $fileBCategoryFilter Subflags", color = theme.infoColor, fontSize = theme.scaledSp(11f))
                                     }
                                 }
                             }
@@ -900,55 +892,56 @@ fun FlagTransferManagerScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 OutlinedButton(onClick = { transferViewModel.selectAllFileB() }, modifier = Modifier.heightIn(min = 42.dp).testTag("btn_select_all_b")) {
-                                    Text("Select All (${fileBFlags.size})", color = TextPrimary, fontSize = 11.sp)
+                                    Text("Select All (${fileBFlags.size})", color = theme.textPrimary, fontSize = theme.scaledSp(11f))
                                 }
                                 OutlinedButton(onClick = { transferViewModel.deselectAllFileB() }, modifier = Modifier.heightIn(min = 42.dp).testTag("btn_deselect_all_b")) {
-                                    Text("Deselect All", color = TextSecondary, fontSize = 11.sp)
+                                    Text("Deselect All", color = theme.textSecondary, fontSize = theme.scaledSp(11f))
                                 }
                                 OutlinedButton(onClick = {
                                     advancedSelectionSide = TransferFileSide.FILE_B
                                     showAdvancedSelection = true
                                 }, modifier = Modifier.heightIn(min = 42.dp).testTag("btn_advanced_selection_b")) {
-                                    Icon(Icons.Default.SelectAll, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(14.dp))
+                                    Icon(Icons.Default.SelectAll, contentDescription = null, tint = theme.accent, modifier = Modifier.size(14.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Range & Collections", color = AccentGreen, fontSize = 11.sp)
+                                    Text("Range & Collections", color = theme.accent, fontSize = theme.scaledSp(11f))
                                 }
                                 OutlinedButton(onClick = { transferViewModel.prepareTransferFromBToA() }, modifier = Modifier.heightIn(min = 42.dp)) {
-                                    Text("Copy Sel to A (${selectedFileBIds.size})", color = InfoBlue, fontSize = 11.sp)
+                                    Text("Copy Sel to A (${selectedFileBIds.size})", color = theme.infoColor, fontSize = theme.scaledSp(11f))
                                 }
                                 OutlinedButton(
                                     onClick = { transferViewModel.setSelectedSubFlagsEnabled(TransferFileSide.FILE_B, true) },
                                     modifier = Modifier.heightIn(min = 42.dp).testTag("btn_bulk_enable_subs_b")
                                 ) {
-                                    Text("Enable Sel Subs", color = AccentGreen, fontSize = 11.sp)
+                                    Text("Enable Sel Subs", color = theme.accent, fontSize = theme.scaledSp(11f))
                                 }
                                 OutlinedButton(
                                     onClick = { transferViewModel.setSelectedSubFlagsEnabled(TransferFileSide.FILE_B, false) },
                                     modifier = Modifier.heightIn(min = 42.dp).testTag("btn_bulk_disable_subs_b")
                                 ) {
-                                    Text("Disable Sel Subs", color = UpdatedOrange, fontSize = 11.sp)
+                                    Text("Disable Sel Subs", color = theme.updatedColor, fontSize = theme.scaledSp(11f))
                                 }
                                 OutlinedButton(onClick = { transferViewModel.deleteSelectedFromFileB() }, modifier = Modifier.heightIn(min = 42.dp)) {
-                                    Icon(Icons.Default.Delete, contentDescription = null, tint = DangerRed, modifier = Modifier.size(14.dp))
+                                    Icon(Icons.Default.Delete, contentDescription = null, tint = theme.errorColor, modifier = Modifier.size(14.dp))
                                     Spacer(modifier = Modifier.width(3.dp))
-                                    Text("Delete Sel", color = DangerRed, fontSize = 11.sp)
+                                    Text("Delete Sel", color = theme.errorColor, fontSize = theme.scaledSp(11f))
                                 }
                                 if (deletedFileBCount > 0) {
                                     OutlinedButton(onClick = { transferViewModel.restoreLastDeletedFromFileB() }, modifier = Modifier.heightIn(min = 42.dp)) {
-                                        Icon(Icons.Default.Restore, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(14.dp))
+                                        Icon(Icons.Default.Restore, contentDescription = null, tint = theme.accent, modifier = Modifier.size(14.dp))
                                         Spacer(modifier = Modifier.width(3.dp))
-                                        Text("Restore Deleted ($deletedFileBCount)", color = AccentGreen, fontSize = 11.sp)
+                                        Text("Restore Deleted ($deletedFileBCount)", color = theme.accent, fontSize = theme.scaledSp(11f))
                                     }
                                 }
                             }
                             Button(
                                 onClick = { filenamePromptKind = TransferExportKind.FILE_B },
-                                colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("btn_export_final_file_b")
+                                colors = theme.primaryButtonColors(),
+                                shape = RoundedCornerShape(theme.buttonRadius),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = theme.minTouchTarget).testTag("btn_export_final_file_b")
                             ) {
                                 Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Export Destination File B (.json)", fontWeight = FontWeight.Bold)
+                                Text("Export Destination File B (.json)", fontFamily = theme.fontButton, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -1002,10 +995,11 @@ fun FlagTransferManagerScreen(
                         item(key = "load_more_b") {
                             Button(
                                 onClick = { transferViewModel.loadMoreB() },
-                                colors = ButtonDefaults.buttonColors(containerColor = AmoledCard, contentColor = AccentGreen),
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).border(1.dp, AccentGreen, RoundedCornerShape(10.dp))
+                                colors = ButtonDefaults.buttonColors(containerColor = theme.cardContainerColor(), contentColor = theme.accent),
+                                shape = RoundedCornerShape(theme.buttonRadius),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = theme.minTouchTarget).border(1.dp, theme.accentBorder, RoundedCornerShape(theme.buttonRadius))
                             ) {
-                                Text("Load More File B (${filteredB.size - pagedB.size} remaining)", fontWeight = FontWeight.Bold)
+                                Text("Load More File B (${filteredB.size - pagedB.size} remaining)", fontFamily = theme.fontButton, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -1068,12 +1062,12 @@ fun FlagTransferManagerScreen(
                         }
                     }
                 },
-                color = AccentGreen,
-                contentColor = Color.Black,
+                color = theme.accent,
+                contentColor = theme.onAccent,
                 shape = RoundedCornerShape(24.dp),
                 shadowElevation = 6.dp,
                 modifier = Modifier
-                    .heightIn(min = 48.dp)
+                    .heightIn(min = theme.minTouchTarget)
                     .testTag("btn_to_beginning")
             ) {
                 Row(
@@ -1088,7 +1082,8 @@ fun FlagTransferManagerScreen(
                     )
                     Text(
                         text = "↑ To Beginning",
-                        fontSize = 12.sp,
+                        fontFamily = theme.fontButton,
+                        fontSize = theme.scaledSp(12f),
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -1236,21 +1231,24 @@ private fun androidx.compose.ui.platform.ClipboardManager.setPrimaryClip(text: A
 private fun FilterPill(
     label: String,
     selected: Boolean,
-    accent: Color = AccentGreen,
+    accent: Color? = null,
     onClick: () -> Unit
 ) {
+    val theme = LocalMetaTheme.current
+    val resolvedAccent = accent ?: theme.accent
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) accent.copy(alpha = 0.18f) else AmoledCard)
-            .border(1.dp, if (selected) accent else AmoledBorder, RoundedCornerShape(8.dp))
+            .background(if (selected) resolvedAccent.copy(alpha = 0.18f) else theme.cardContainerColor())
+            .border(1.dp, if (selected) resolvedAccent else theme.border, RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {
         Text(
             text = label,
-            color = if (selected) accent else TextSecondary,
-            fontSize = 11.sp,
+            color = if (selected) resolvedAccent else theme.textSecondary,
+            fontFamily = theme.fontButton,
+            fontSize = theme.scaledSp(11f),
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
             softWrap = false

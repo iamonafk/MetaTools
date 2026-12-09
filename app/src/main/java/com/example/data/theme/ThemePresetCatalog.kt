@@ -172,19 +172,19 @@ object ThemePresetCatalog {
             )
 
             ThemePresetId.MINIMAL_WHITE -> lightPalette(
-                accent = 0xFF111111L,
+                accent = 0xFF111827L,
                 bg = 0xFFFFFFFFL,
-                card = 0xFFF5F5F7L,
-                border = 0xFFE0E0E5L,
-                button = 0xFF111111L
+                card = 0xFFF3F4F6L,
+                border = 0xFFD1D5DBL,
+                button = 0xFF111827L
             )
 
             ThemePresetId.LIGHT_GRAY -> lightPalette(
-                accent = 0xFF059669L,
-                bg = 0xFFF1F3F5L,
+                accent = 0xFF047857L,
+                bg = 0xFFF1F5F9L,
                 card = 0xFFFFFFFFL,
-                border = 0xFFD5D9E0L,
-                button = 0xFF1F2937L
+                border = 0xFFCBD5E1L,
+                button = 0xFF0F172AL
             )
 
             ThemePresetId.OLED_DARK -> darkPalette(
@@ -395,19 +395,19 @@ object ThemePresetCatalog {
         button: Long
     ) = ThemeColorConfig(
         primaryColor = 0xFF111827L,
-        secondaryColor = 0xFF4B5563L,
+        secondaryColor = 0xFF475569L,
         accentColor = accent,
         backgroundColor = bg,
-        surfaceColor = bg,
+        surfaceColor = if (bg == 0xFFFFFFFFL) 0xFFF9FAFB else bg,
         cardColor = card,
         dialogColor = 0xFFFFFFFFL,
         navigationColor = 0xFFFFFFFFL,
         toolbarColor = 0xFFFFFFFFL,
         selectedItemColor = accent,
-        unselectedItemColor = 0xFF6B7280L,
+        unselectedItemColor = 0xFF64748BL,
         primaryTextColor = 0xFF111827L,
-        secondaryTextColor = 0xFF4B5563L,
-        disabledTextColor = 0xFF9CA3AFL,
+        secondaryTextColor = 0xFF475569L,
+        disabledTextColor = 0xFF6B7280L,
         borderColor = border,
         dividerColor = border,
         iconColor = 0xFF111827L,

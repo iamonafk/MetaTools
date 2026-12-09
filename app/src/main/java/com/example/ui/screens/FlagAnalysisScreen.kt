@@ -119,17 +119,12 @@ import com.example.ui.components.RecentActivityDrawerCard
 import com.example.ui.components.ToolSubTabItem
 import com.example.ui.components.ToolSubTabStrip
 import com.example.ui.components.ValidationNoticeBanner
-import com.example.ui.theme.AccentGreen
-import com.example.ui.theme.AccentGreenContainer
-import com.example.ui.theme.AmoledBackground
-import com.example.ui.theme.AmoledBorder
-import com.example.ui.theme.AmoledCard
-import com.example.ui.theme.DangerRed
-import com.example.ui.theme.InfoBlue
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
-import com.example.ui.theme.WarningYellow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.graphics.toArgb
+import com.example.data.theme.ThemeColorMath
+import com.example.model.AppScreenTarget
+import com.example.ui.theme.LocalMetaTheme
+import com.example.ui.theme.ScreenThemeScope
 import com.example.viewmodel.MetaToolsViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -148,6 +143,8 @@ fun FlagAnalysisScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val theme = LocalMetaTheme.current
+    val hasPhoto = !theme.activePhoto.internalFilePath.isNullOrBlank()
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val clipboardManager = LocalClipboardManager.current
@@ -282,7 +279,7 @@ fun FlagAnalysisScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(AmoledBackground)
+            .background(if (hasPhoto) Color.Transparent else theme.background)
     ) {
         // Top App Bar
         FlagAnalysisTopBar(
@@ -301,7 +298,7 @@ fun FlagAnalysisScreen(
                     state = prog,
                     onCancel = { viewModel.cancelActiveOperation() },
                     onDismiss = { viewModel.dismissOperationProgress() },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = theme.screenHorizontalPadding, vertical = 4.dp),
                     testTag = "flag_analysis_progress_banner"
                 )
             }
@@ -318,20 +315,21 @@ fun FlagAnalysisScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    CircularProgressIndicator(color = AccentGreen)
+                    CircularProgressIndicator(color = theme.accent)
                     Text(
                         text = operationProgress?.detail?.ifBlank { "Analyzing MetaConfig backup and resolving flag names..." }
                             ?: "Analyzing MetaConfig backup and resolving flag names...",
-                        color = TextSecondary,
-                        fontSize = 14.sp
+                        color = theme.textSecondary,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(14f)
                     )
                     OutlinedButton(
                         onClick = { viewModel.cancelActiveOperation() },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = DangerRed),
-                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.errorColor),
+                        shape = RoundedCornerShape(theme.buttonRadius),
                         modifier = Modifier.testTag("button_cancel_analysis")
                     ) {
-                        Text("Cancel Analysis", fontWeight = FontWeight.Bold)
+                        Text("Cancel Analysis", fontFamily = theme.fontButton, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -372,14 +370,14 @@ fun FlagAnalysisScreen(
                         key = FlagAnalysisSubTab.ANALYTICS,
                         label = "Analytics & Integrity",
                         badge = integrityReport?.let { "${it.integrityScore}%" },
-                        accent = InfoBlue,
+                        accent = theme.infoColor,
                         testTag = "subtab_analysis_analytics"
                     ),
                     ToolSubTabItem(
                         key = FlagAnalysisSubTab.COMPARE,
                         label = "Compare Backups",
                         badge = if (loadedSlots.isNotEmpty()) "${loadedSlots.size}" else null,
-                        accent = WarningYellow,
+                        accent = theme.warningColor,
                         testTag = "subtab_analysis_compare"
                     ),
                     ToolSubTabItem(
@@ -393,7 +391,7 @@ fun FlagAnalysisScreen(
                 ),
                 selectedTab = activeSubTab,
                 onSelectTab = { activeSubTab = it },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                modifier = Modifier.padding(horizontal = theme.screenHorizontalPadding, vertical = 6.dp)
             )
 
             when (activeSubTab) {
@@ -480,8 +478,9 @@ fun FlagAnalysisScreen(
                                 Card(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp)),
-                                    colors = CardDefaults.cardColors(containerColor = AmoledCard)
+                                        .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius)),
+                                    colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+                                    shape = RoundedCornerShape(theme.cardRadius)
                                 ) {
                                     Column(
                                         modifier = Modifier
@@ -493,19 +492,21 @@ fun FlagAnalysisScreen(
                                         Icon(
                                             imageVector = Icons.Default.FilterList,
                                             contentDescription = null,
-                                            tint = TextTertiary,
+                                            tint = theme.textTertiary,
                                             modifier = Modifier.size(36.dp)
                                         )
                                         Text(
                                             text = "No flags match current filters",
-                                            color = TextPrimary,
-                                            fontSize = 15.sp,
+                                            color = theme.textPrimary,
+                                            fontFamily = theme.fontHeading,
+                                            fontSize = theme.scaledSp(15f),
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
                                             text = "Try clearing your search query or resetting filter chips",
-                                            color = TextSecondary,
-                                            fontSize = 12.5.sp
+                                            color = theme.textSecondary,
+                                            fontFamily = theme.fontBody,
+                                            fontSize = theme.scaledSp(12.5f)
                                         )
                                     }
                                 }
@@ -553,9 +554,9 @@ fun FlagAnalysisScreen(
                                         Card(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .border(1.dp, AmoledBorder, RoundedCornerShape(10.dp)),
-                                            colors = CardDefaults.cardColors(containerColor = AmoledCard),
-                                            shape = RoundedCornerShape(10.dp)
+                                                .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius)),
+                                            colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+                                            shape = RoundedCornerShape(theme.cardRadius)
                                         ) {
                                             Column(
                                                 modifier = Modifier
@@ -578,15 +579,16 @@ fun FlagAnalysisScreen(
                                         item(key = "fa_more_$categoryName") {
                                             OutlinedButton(
                                                 onClick = { viewModel.loadMoreAnalysisCategoryFlags(categoryName) },
-                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentGreen),
-                                                shape = RoundedCornerShape(10.dp),
+                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.accent),
+                                                shape = RoundedCornerShape(theme.buttonRadius),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .testTag("fa_load_more_$categoryName")
                                             ) {
                                                 Text(
                                                     text = "Show 50 more in $categoryName (${visibleFlags.size} of ${flagsInCat.size})",
-                                                    fontSize = 12.sp,
+                                                    fontFamily = theme.fontButton,
+                                                    fontSize = theme.scaledSp(12f),
                                                     fontWeight = FontWeight.Bold
                                                 )
                                             }
@@ -731,45 +733,62 @@ fun FlagAnalysisScreen(
     if (showSaveCollectionDialog) {
         var colName by remember { mutableStateOf("") }
         var colDesc by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showSaveCollectionDialog = false },
-            containerColor = AmoledCard,
-            title = { Text("Save Selection as Collection", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = colName,
-                        onValueChange = { colName = it },
-                        label = { Text("Collection Name") },
-                        singleLine = true
+        ScreenThemeScope(AppScreenTarget.DIALOGS) {
+            val dlgTheme = LocalMetaTheme.current
+            AlertDialog(
+                onDismissRequest = { showSaveCollectionDialog = false },
+                containerColor = dlgTheme.dialog,
+                shape = RoundedCornerShape(dlgTheme.dialogRadius),
+                title = {
+                    Text(
+                        text = "Save Selection as Collection",
+                        color = dlgTheme.textPrimary,
+                        fontFamily = dlgTheme.fontDialog,
+                        fontSize = dlgTheme.scaledSp(16f),
+                        fontWeight = FontWeight.Bold
                     )
-                    OutlinedTextField(
-                        value = colDesc,
-                        onValueChange = { colDesc = it },
-                        label = { Text("Description (Optional)") },
-                        singleLine = true
-                    )
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = colName,
+                            onValueChange = { colName = it },
+                            label = { Text("Collection Name") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(dlgTheme.searchRadius),
+                            colors = dlgTheme.outlinedFieldColors()
+                        )
+                        OutlinedTextField(
+                            value = colDesc,
+                            onValueChange = { colDesc = it },
+                            label = { Text("Description (Optional)") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(dlgTheme.searchRadius),
+                            colors = dlgTheme.outlinedFieldColors()
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            if (colName.isNotBlank()) {
+                                viewModel.saveAnalysisCollection(colName.trim(), colDesc.trim())
+                                showSaveCollectionDialog = false
+                            }
+                        },
+                        colors = dlgTheme.primaryButtonColors(),
+                        shape = RoundedCornerShape(dlgTheme.buttonRadius)
+                    ) {
+                        Text("Save (${selectedSubKeys.size})", fontFamily = dlgTheme.fontButton, fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showSaveCollectionDialog = false }) {
+                        Text("Cancel", color = dlgTheme.textSecondary, fontFamily = dlgTheme.fontButton)
+                    }
                 }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (colName.isNotBlank()) {
-                            viewModel.saveAnalysisCollection(colName.trim(), colDesc.trim())
-                            showSaveCollectionDialog = false
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black)
-                ) {
-                    Text("Save (${selectedSubKeys.size})", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSaveCollectionDialog = false }) {
-                    Text("Cancel", color = TextSecondary)
-                }
-            }
-        )
+            )
+        }
     }
 
     // Quick Export Modal (Copy / Share / Save to Device)
@@ -885,10 +904,11 @@ private fun FlagAnalysisTopBar(
     onBack: () -> Unit,
     onClear: () -> Unit
 ) {
+    val theme = LocalMetaTheme.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = theme.screenHorizontalPadding, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconButton(
@@ -898,7 +918,7 @@ private fun FlagAnalysisTopBar(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                 contentDescription = "Back to Tools",
-                tint = TextPrimary
+                tint = theme.textPrimary
             )
         }
 
@@ -907,8 +927,9 @@ private fun FlagAnalysisTopBar(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = "Flag Analysis",
-                color = TextPrimary,
-                fontSize = 18.sp,
+                color = theme.textPrimary,
+                fontFamily = theme.fontHeading,
+                fontSize = theme.scaledSp(18f),
                 fontWeight = FontWeight.Bold
             )
             Text(
@@ -917,8 +938,9 @@ private fun FlagAnalysisTopBar(
                 } else {
                     "MetaConfig backup inspector & flag manager"
                 },
-                color = TextSecondary,
-                fontSize = 12.sp,
+                color = theme.textSecondary,
+                fontFamily = theme.fontBody,
+                fontSize = theme.scaledSp(12f),
                 maxLines = 1
             )
         }
@@ -931,7 +953,7 @@ private fun FlagAnalysisTopBar(
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = "Close Backup",
-                    tint = TextSecondary
+                    tint = theme.textSecondary
                 )
             }
         }
@@ -947,14 +969,23 @@ private fun EmptyAnalysisImportView(
     onImportIBackup: () -> Unit,
     onImportJson: () -> Unit
 ) {
+    val theme = LocalMetaTheme.current
     val scrollState = rememberScrollState()
+    val infoBgArgb = theme.infoColor.toArgb().toLong()
+    val infoContentColor = Color(
+        ThemeColorMath.ensureReadableForeground(
+            if (ThemeColorMath.isLightColor(infoBgArgb)) 0xFF0F172AL else 0xFFFFFFFFL,
+            infoBgArgb,
+            4.5f
+        )
+    )
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(horizontal = theme.screenHorizontalPadding, vertical = theme.screenVerticalPadding),
+        verticalArrangement = Arrangement.spacedBy(theme.sectionSpacing)
     ) {
         if (hasSavedSession) {
             ValidationNoticeBanner(
@@ -971,11 +1002,12 @@ private fun EmptyAnalysisImportView(
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, AmoledBorder, RoundedCornerShape(14.dp)),
-            colors = CardDefaults.cardColors(containerColor = AmoledCard)
+                .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius)),
+            colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+            shape = RoundedCornerShape(theme.cardRadius)
         ) {
             Column(
-                modifier = Modifier.padding(18.dp),
+                modifier = Modifier.padding(theme.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -983,13 +1015,13 @@ private fun EmptyAnalysisImportView(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(AccentGreenContainer),
+                            .background(theme.accentContainer),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Search,
                             contentDescription = null,
-                            tint = AccentGreen,
+                            tint = theme.accent,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -997,14 +1029,16 @@ private fun EmptyAnalysisImportView(
                     Column {
                         Text(
                             text = "MetaConfig Flag Analysis",
-                            color = TextPrimary,
-                            fontSize = 16.sp,
+                            color = theme.textPrimary,
+                            fontFamily = theme.fontHeading,
+                            fontSize = theme.scaledSp(16f),
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = "Import & inspect Instagram backup files",
-                            color = TextSecondary,
-                            fontSize = 12.sp
+                            color = theme.textSecondary,
+                            fontFamily = theme.fontBody,
+                            fontSize = theme.scaledSp(12f)
                         )
                     }
                 }
@@ -1012,8 +1046,9 @@ private fun EmptyAnalysisImportView(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = "Import an .ibackup or JSON backup file to automatically resolve numeric codes into readable flag names using the MetaTools mapping database, analyze enabled states by category, toggle flags, and export an updated backup file.",
-                    color = TextSecondary,
-                    fontSize = 13.sp,
+                    color = theme.textSecondary,
+                    fontFamily = theme.fontBody,
+                    fontSize = theme.scaledSp(13f),
                     lineHeight = 18.sp
                 )
             }
@@ -1022,8 +1057,9 @@ private fun EmptyAnalysisImportView(
         // Import Options Title
         Text(
             text = "CHOOSE BACKUP TYPE TO IMPORT",
-            color = TextTertiary,
-            fontSize = 11.5.sp,
+            color = theme.textTertiary,
+            fontFamily = theme.fontHeading,
+            fontSize = theme.scaledSp(11.5f),
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.5.sp
         )
@@ -1033,27 +1069,28 @@ private fun EmptyAnalysisImportView(
             onClick = onImportIBackup,
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, AmoledBorder, RoundedCornerShape(14.dp))
+                .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
                 .testTag("card_import_ibackup"),
-            colors = CardDefaults.cardColors(containerColor = AmoledCard)
+            colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+            shape = RoundedCornerShape(theme.cardRadius)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
+                    .padding(theme.cardPadding),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
                         .size(46.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(AccentGreenContainer),
+                        .background(theme.accentContainer),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.FileUpload,
                         contentDescription = null,
-                        tint = AccentGreen,
+                        tint = theme.accent,
                         modifier = Modifier.size(26.dp)
                     )
                 }
@@ -1063,29 +1100,28 @@ private fun EmptyAnalysisImportView(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Import iBackup",
-                        color = TextPrimary,
-                        fontSize = 15.sp,
+                        color = theme.textPrimary,
+                        fontFamily = theme.fontHeading,
+                        fontSize = theme.scaledSp(15f),
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = "Standard Instagram backup file containing manifest_version and info block",
-                        color = TextSecondary,
-                        fontSize = 12.sp,
+                        color = theme.textSecondary,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(12f),
                         lineHeight = 16.sp
                     )
                 }
 
                 Button(
                     onClick = onImportIBackup,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = AccentGreen,
-                        contentColor = Color.Black
-                    ),
-                    shape = RoundedCornerShape(8.dp),
+                    colors = theme.primaryButtonColors(),
+                    shape = RoundedCornerShape(theme.buttonRadius),
                     modifier = Modifier.testTag("button_import_ibackup_action")
                 ) {
-                    Text("Select", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text("Select", fontFamily = theme.fontButton, fontWeight = FontWeight.Bold, fontSize = theme.scaledSp(12f))
                 }
             }
         }
@@ -1095,27 +1131,28 @@ private fun EmptyAnalysisImportView(
             onClick = onImportJson,
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, AmoledBorder, RoundedCornerShape(14.dp))
+                .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
                 .testTag("card_import_json"),
-            colors = CardDefaults.cardColors(containerColor = AmoledCard)
+            colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+            shape = RoundedCornerShape(theme.cardRadius)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
+                    .padding(theme.cardPadding),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
                         .size(46.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF262626)),
+                        .background(theme.infoContainer),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Layers,
                         contentDescription = null,
-                        tint = Color(0xFF64B5F6),
+                        tint = theme.infoColor,
                         modifier = Modifier.size(26.dp)
                     )
                 }
@@ -1125,15 +1162,17 @@ private fun EmptyAnalysisImportView(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Import JSON Backup",
-                        color = TextPrimary,
-                        fontSize = 15.sp,
+                        color = theme.textPrimary,
+                        fontFamily = theme.fontHeading,
+                        fontSize = theme.scaledSp(15f),
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = "Standalone JSON dictionary mapping universal flag codes to sub-flag states",
-                        color = TextSecondary,
-                        fontSize = 12.sp,
+                        color = theme.textSecondary,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(12f),
                         lineHeight = 16.sp
                     )
                 }
@@ -1141,13 +1180,13 @@ private fun EmptyAnalysisImportView(
                 Button(
                     onClick = onImportJson,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF1E88E5),
-                        contentColor = Color.White
+                        containerColor = theme.infoColor,
+                        contentColor = infoContentColor
                     ),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(theme.buttonRadius),
                     modifier = Modifier.testTag("button_import_json_action")
                 ) {
-                    Text("Select", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text("Select", fontFamily = theme.fontButton, fontWeight = FontWeight.Bold, fontSize = theme.scaledSp(12f))
                 }
             }
         }
@@ -1156,17 +1195,19 @@ private fun EmptyAnalysisImportView(
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, AmoledBorder, RoundedCornerShape(14.dp)),
-            colors = CardDefaults.cardColors(containerColor = AmoledCard)
+                .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius)),
+            colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+            shape = RoundedCornerShape(theme.cardRadius)
         ) {
             Column(
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.padding(theme.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
                     text = "WHAT THIS TOOL DOES",
-                    color = TextTertiary,
-                    fontSize = 11.sp,
+                    color = theme.textTertiary,
+                    fontFamily = theme.fontHeading,
+                    fontSize = theme.scaledSp(11f),
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.5.sp
                 )
@@ -1210,6 +1251,7 @@ private fun FeatureBenefitRow(
     title: String,
     description: String
 ) {
+    val theme = LocalMetaTheme.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top
@@ -1217,7 +1259,7 @@ private fun FeatureBenefitRow(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = AccentGreen,
+            tint = theme.accent,
             modifier = Modifier
                 .size(18.dp)
                 .padding(top = 2.dp)
@@ -1226,14 +1268,16 @@ private fun FeatureBenefitRow(
         Column {
             Text(
                 text = title,
-                color = TextPrimary,
-                fontSize = 13.sp,
+                color = theme.textPrimary,
+                fontFamily = theme.fontHeading,
+                fontSize = theme.scaledSp(13f),
                 fontWeight = FontWeight.SemiBold
             )
             Text(
                 text = description,
-                color = TextSecondary,
-                fontSize = 12.sp,
+                color = theme.textSecondary,
+                fontFamily = theme.fontBody,
+                fontSize = theme.scaledSp(12f),
                 lineHeight = 16.sp
             )
         }
@@ -1252,14 +1296,16 @@ private fun AnalysisDashboardCard(
     onDisableAll: () -> Unit,
     onResetAll: () -> Unit
 ) {
+    val theme = LocalMetaTheme.current
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, AmoledBorder, RoundedCornerShape(14.dp)),
-        colors = CardDefaults.cardColors(containerColor = AmoledCard)
+            .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius)),
+        colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+        shape = RoundedCornerShape(theme.cardRadius)
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(theme.cardPadding),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Header with file info
@@ -1271,16 +1317,18 @@ private fun AnalysisDashboardCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = state.info?.name ?: state.fileName,
-                        color = TextPrimary,
-                        fontSize = 16.sp,
+                        color = theme.textPrimary,
+                        fontFamily = theme.fontHeading,
+                        fontSize = theme.scaledSp(16f),
                         fontWeight = FontWeight.Bold,
                         maxLines = 1
                     )
                     if (state.info != null && state.info.author.isNotBlank()) {
                         Text(
                             text = "Author: ${state.info.author} • v${state.info.version}",
-                            color = TextSecondary,
-                            fontSize = 11.5.sp
+                            color = theme.textSecondary,
+                            fontFamily = theme.fontBody,
+                            fontSize = theme.scaledSp(11.5f)
                         )
                     }
                 }
@@ -1288,7 +1336,7 @@ private fun AnalysisDashboardCard(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .background(if (state.fileType == BackupFileType.IBACKUP) AccentGreenContainer else Color(0xFF1E3A5F))
+                        .background(if (state.fileType == BackupFileType.IBACKUP) theme.accentContainer else theme.infoContainer)
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     val formatLabel = when (state.detectedExportFormat) {
@@ -1299,8 +1347,9 @@ private fun AnalysisDashboardCard(
                     }
                     Text(
                         text = formatLabel,
-                        color = if (state.fileType == BackupFileType.IBACKUP) AccentGreen else Color(0xFF64B5F6),
-                        fontSize = 11.sp,
+                        color = if (state.fileType == BackupFileType.IBACKUP) theme.accent else theme.infoColor,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(11f),
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -1314,31 +1363,31 @@ private fun AnalysisDashboardCard(
                 MetricItem(
                     label = "Universal",
                     value = stats.totalUniversalFlags.toString(),
-                    color = TextPrimary,
+                    color = theme.textPrimary,
                     modifier = Modifier.weight(1f)
                 )
                 MetricItem(
                     label = "Sub-Flags",
                     value = stats.totalSubFlags.toString(),
-                    color = TextPrimary,
+                    color = theme.textPrimary,
                     modifier = Modifier.weight(1f)
                 )
                 MetricItem(
                     label = "Enabled",
                     value = stats.enabledSubFlags.toString(),
-                    color = AccentGreen,
+                    color = theme.successColor,
                     modifier = Modifier.weight(1f)
                 )
                 MetricItem(
                     label = "Disabled",
                     value = stats.disabledSubFlags.toString(),
-                    color = DangerRed,
+                    color = theme.errorColor,
                     modifier = Modifier.weight(1f)
                 )
                 MetricItem(
                     label = "Modified",
                     value = stats.modifiedCount.toString(),
-                    color = if (stats.modifiedCount > 0) Color(0xFFBA68C8) else TextTertiary,
+                    color = if (stats.modifiedCount > 0) theme.updatedColor else theme.textTertiary,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -1348,14 +1397,16 @@ private fun AnalysisDashboardCard(
                 Text(
                     text = "Universal Rollup: ${stats.allEnabledUniversalCount} All ON • ${stats.allDisabledUniversalCount} All OFF • ${stats.mixedUniversalCount} Mixed" +
                         if (stats.nonBooleanSubFlags > 0) " • ${stats.nonBooleanSubFlags} Non-Bool" else "",
-                    color = TextSecondary,
-                    fontSize = 11.sp
+                    color = theme.textSecondary,
+                    fontFamily = theme.fontBody,
+                    fontSize = theme.scaledSp(11f)
                 )
                 if (stats.originalByteSize > 0L || stats.estimatedExportBytes > 0L) {
                     Text(
                         text = "Size: ${formatAnalysisBytes(stats.originalByteSize)} original → ~${formatAnalysisBytes(stats.estimatedExportBytes)} export",
-                        color = InfoBlue,
-                        fontSize = 11.sp,
+                        color = theme.infoColor,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(11f),
                         fontWeight = FontWeight.Medium
                     )
                 }
@@ -1369,13 +1420,15 @@ private fun AnalysisDashboardCard(
                 ) {
                     Text(
                         text = "Enabled Ratio",
-                        color = TextSecondary,
-                        fontSize = 11.5.sp
+                        color = theme.textSecondary,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(11.5f)
                     )
                     Text(
                         text = String.format("%.1f%%", stats.enabledPercentage),
-                        color = AccentGreen,
-                        fontSize = 11.5.sp,
+                        color = theme.accent,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(11.5f),
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -1385,12 +1438,12 @@ private fun AnalysisDashboardCard(
                         .fillMaxWidth()
                         .height(6.dp)
                         .clip(RoundedCornerShape(3.dp)),
-                    color = AccentGreen,
-                    trackColor = Color(0xFF262626)
+                    color = theme.progressActive,
+                    trackColor = theme.progressTrack
                 )
             }
 
-            HorizontalDivider(color = AmoledBorder)
+            HorizontalDivider(color = theme.divider)
 
             // Quick Action Buttons
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1403,11 +1456,11 @@ private fun AnalysisDashboardCard(
                         modifier = Modifier
                             .weight(1f)
                             .testTag("button_enable_all_backup"),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentGreen),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, AccentGreen.copy(alpha = 0.5f))
+                        shape = RoundedCornerShape(theme.buttonRadius),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.successColor),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, theme.successColor.copy(alpha = 0.5f))
                     ) {
-                        Text("Enable All", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Enable All", fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f), fontWeight = FontWeight.SemiBold)
                     }
 
                     OutlinedButton(
@@ -1415,11 +1468,11 @@ private fun AnalysisDashboardCard(
                         modifier = Modifier
                             .weight(1f)
                             .testTag("button_disable_all_backup"),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = DangerRed),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, DangerRed.copy(alpha = 0.5f))
+                        shape = RoundedCornerShape(theme.buttonRadius),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.errorColor),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, theme.errorColor.copy(alpha = 0.5f))
                     ) {
-                        Text("Disable All", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Disable All", fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f), fontWeight = FontWeight.SemiBold)
                     }
 
                     if (stats.modifiedCount > 0) {
@@ -1428,11 +1481,11 @@ private fun AnalysisDashboardCard(
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("button_reset_all_backup"),
-                            shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = WarningYellow),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, WarningYellow.copy(alpha = 0.5f))
+                            shape = RoundedCornerShape(theme.buttonRadius),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.warningColor),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, theme.warningColor.copy(alpha = 0.5f))
                         ) {
-                            Text("Reset (${stats.modifiedCount})", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Reset (${stats.modifiedCount})", fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f), fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -1469,11 +1522,8 @@ private fun AnalysisDashboardCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("button_export_analyzed_backup"),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = AccentGreen,
-                        contentColor = Color.Black
-                    )
+                    shape = RoundedCornerShape(theme.buttonRadius),
+                    colors = theme.primaryButtonColors()
                 ) {
                     Icon(
                         imageVector = Icons.Default.FileDownload,
@@ -1483,8 +1533,9 @@ private fun AnalysisDashboardCard(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Export Updated Backup",
+                        fontFamily = theme.fontButton,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 13.5.sp
+                        fontSize = theme.scaledSp(13.5f)
                     )
                 }
             }
@@ -1499,11 +1550,12 @@ private fun MetricItem(
     color: Color,
     modifier: Modifier = Modifier
 ) {
+    val theme = LocalMetaTheme.current
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFF181818))
-            .border(1.dp, Color(0xFF262626), RoundedCornerShape(8.dp))
+            .background(theme.inputBackground)
+            .border(1.dp, theme.border, RoundedCornerShape(8.dp))
             .padding(vertical = 8.dp, horizontal = 4.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -1511,13 +1563,15 @@ private fun MetricItem(
             Text(
                 text = value,
                 color = color,
-                fontSize = 14.sp,
+                fontFamily = theme.fontHeading,
+                fontSize = theme.scaledSp(14f),
                 fontWeight = FontWeight.Bold
             )
             Text(
                 text = label,
-                color = TextTertiary,
-                fontSize = 10.sp,
+                color = theme.textTertiary,
+                fontFamily = theme.fontBody,
+                fontSize = theme.scaledSp(10f),
                 maxLines = 1
             )
         }
@@ -1531,17 +1585,18 @@ private fun ActionPillButton(
     onClick: () -> Unit,
     highlight: Boolean = false
 ) {
+    val theme = LocalMetaTheme.current
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (highlight) AccentGreenContainer.copy(alpha = 0.4f) else Color(0xFF1E1E1E))
+            .clip(RoundedCornerShape(theme.buttonRadius))
+            .background(if (highlight) theme.accentContainer else theme.inputBackground)
             .border(
                 1.dp,
-                if (highlight) AccentGreen.copy(alpha = 0.5f) else AmoledBorder,
-                RoundedCornerShape(8.dp)
+                if (highlight) theme.accentBorder else theme.border,
+                RoundedCornerShape(theme.buttonRadius)
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .padding(horizontal = 10.dp, vertical = 7.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1550,13 +1605,14 @@ private fun ActionPillButton(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (highlight) AccentGreen else TextSecondary,
+                tint = if (highlight) theme.accent else theme.textSecondary,
                 modifier = Modifier.size(14.dp)
             )
             Text(
                 text = title,
-                color = if (highlight) TextPrimary else TextSecondary,
-                fontSize = 12.sp,
+                color = if (highlight) theme.textPrimary else theme.textSecondary,
+                fontFamily = theme.fontButton,
+                fontSize = theme.scaledSp(12f),
                 fontWeight = FontWeight.Medium
             )
         }
@@ -1575,6 +1631,7 @@ private fun AnalysisSearchAndFilterBar(
     onModifiedFilterSelected: (ModifiedStateFilter) -> Unit,
     stats: com.example.model.AnalysisDashboardStats
 ) {
+    val theme = LocalMetaTheme.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Search Input
         OutlinedTextField(
@@ -1584,13 +1641,18 @@ private fun AnalysisSearchAndFilterBar(
                 .fillMaxWidth()
                 .testTag("input_flag_analysis_search"),
             placeholder = {
-                Text("Search flag name, sub-flag, or code...", color = TextTertiary, fontSize = 13.sp)
+                Text(
+                    text = "Search flag name, sub-flag, or code...",
+                    color = theme.textTertiary,
+                    fontFamily = theme.fontInput,
+                    fontSize = theme.scaledSp(13f)
+                )
             },
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Default.Search,
                     contentDescription = "Search",
-                    tint = TextSecondary,
+                    tint = theme.textSecondary,
                     modifier = Modifier.size(18.dp)
                 )
             },
@@ -1600,22 +1662,15 @@ private fun AnalysisSearchAndFilterBar(
                         Icon(
                             imageVector = Icons.Default.Clear,
                             contentDescription = "Clear",
-                            tint = TextSecondary,
+                            tint = theme.textSecondary,
                             modifier = Modifier.size(18.dp)
                         )
                     }
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(10.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = AmoledCard,
-                unfocusedContainerColor = AmoledCard,
-                focusedBorderColor = AccentGreen,
-                unfocusedBorderColor = AmoledBorder,
-                focusedTextColor = TextPrimary,
-                unfocusedTextColor = TextPrimary
-            )
+            shape = RoundedCornerShape(theme.searchRadius),
+            colors = theme.outlinedFieldColors(theme.cardContainerColor())
         )
 
         // Filter chips row
@@ -1692,29 +1747,31 @@ private fun AnalysisFilterChip(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    val theme = LocalMetaTheme.current
     FilterChip(
         selected = selected,
         onClick = onClick,
         label = {
             Text(
                 text = label,
-                fontSize = 12.sp,
+                fontFamily = theme.fontBody,
+                fontSize = theme.scaledSp(12f),
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
             )
         },
         colors = FilterChipDefaults.filterChipColors(
-            containerColor = AmoledCard,
-            labelColor = TextSecondary,
-            selectedContainerColor = AccentGreenContainer,
-            selectedLabelColor = AccentGreen
+            containerColor = theme.cardContainerColor(),
+            labelColor = theme.textSecondary,
+            selectedContainerColor = theme.accentContainer,
+            selectedLabelColor = theme.accent
         ),
         border = FilterChipDefaults.filterChipBorder(
             enabled = true,
             selected = selected,
-            borderColor = AmoledBorder,
-            selectedBorderColor = AccentGreen
+            borderColor = theme.border,
+            selectedBorderColor = theme.accentBorder
         ),
-        shape = RoundedCornerShape(8.dp)
+        shape = RoundedCornerShape(theme.buttonRadius)
     )
 }
 
@@ -1731,17 +1788,19 @@ private fun CategoryAccordionHeaderCard(
     onDisableAllInCat: () -> Unit,
     onSelectAllInCat: () -> Unit
 ) {
+    val theme = LocalMetaTheme.current
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp)),
-        colors = CardDefaults.cardColors(containerColor = AmoledCard)
+            .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius)),
+        colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+        shape = RoundedCornerShape(theme.cardRadius)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onToggleExpand)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -1751,21 +1810,23 @@ private fun CategoryAccordionHeaderCard(
                 ) {
                     Text(
                         text = categoryName,
-                        color = TextPrimary,
-                        fontSize = 15.sp,
+                        color = theme.textPrimary,
+                        fontFamily = theme.fontCategoryHeader,
+                        fontSize = theme.scaledSp(15f),
                         fontWeight = FontWeight.Bold
                     )
                     if (modifiedCount > 0) {
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(4.dp))
-                                .background(Color(0xFF4A148C))
+                                .background(theme.updatedContainer)
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
                                 text = "$modifiedCount modified",
-                                color = Color(0xFFE1BEE7),
-                                fontSize = 10.5.sp,
+                                color = theme.updatedColor,
+                                fontFamily = theme.fontBody,
+                                fontSize = theme.scaledSp(10.5f),
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -1775,8 +1836,9 @@ private fun CategoryAccordionHeaderCard(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = "$flagCount flags • $totalSubFlags sub-flags ($enabledSubFlags enabled)",
-                    color = TextSecondary,
-                    fontSize = 12.sp
+                    color = theme.textSecondary,
+                    fontFamily = theme.fontBody,
+                    fontSize = theme.scaledSp(12f)
                 )
             }
 
@@ -1786,34 +1848,34 @@ private fun CategoryAccordionHeaderCard(
             ) {
                 IconButton(
                     onClick = onSelectAllInCat,
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.SelectAll,
                         contentDescription = "Select all in $categoryName",
-                        tint = InfoBlue,
-                        modifier = Modifier.size(16.dp)
+                        tint = theme.infoColor,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
 
                 TextButton(
                     onClick = onEnableAllInCat,
-                    modifier = Modifier.height(32.dp)
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
                 ) {
-                    Text("All ON", fontSize = 11.sp, color = AccentGreen)
+                    Text("All ON", fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f), color = theme.successColor)
                 }
 
                 TextButton(
                     onClick = onDisableAllInCat,
-                    modifier = Modifier.height(32.dp)
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
                 ) {
-                    Text("All OFF", fontSize = 11.sp, color = DangerRed)
+                    Text("All OFF", fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f), color = theme.errorColor)
                 }
 
                 Icon(
                     imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                     contentDescription = if (isExpanded) "Collapse" else "Expand",
-                    tint = TextSecondary,
+                    tint = theme.textSecondary,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -1830,6 +1892,7 @@ private fun UniversalFlagSection(
     onToggleSubFlag: (String, String) -> Unit,
     onResetSubFlag: (String, String) -> Unit
 ) {
+    val theme = LocalMetaTheme.current
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
     val rollupState = remember(flag) { FlagAnalysisAdvancedEngine.getUniversalRollupState(flag) }
@@ -1852,14 +1915,14 @@ private fun UniversalFlagSection(
             IconButton(
                 onClick = onSelectUniversal,
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(48.dp)
                     .testTag("select_universal_${flag.code}")
             ) {
                 Icon(
                     imageVector = if (allSubSelected) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
                     contentDescription = "Select all subflags in ${flag.name}",
-                    tint = if (allSubSelected) AccentGreen else TextTertiary,
-                    modifier = Modifier.size(18.dp)
+                    tint = if (allSubSelected) theme.accent else theme.textTertiary,
+                    modifier = Modifier.size(20.dp)
                 )
             }
             Spacer(modifier = Modifier.width(4.dp))
@@ -1873,8 +1936,9 @@ private fun UniversalFlagSection(
                 ) {
                     Text(
                         text = flag.name,
-                        color = if (flag.isUnknown) WarningYellow else TextPrimary,
-                        fontSize = 13.5.sp,
+                        color = if (flag.isUnknown) theme.warningColor else theme.textPrimary,
+                        fontFamily = theme.fontFlagName,
+                        fontSize = theme.scaledSp(13.5f),
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f, fill = false)
                     )
@@ -1882,7 +1946,7 @@ private fun UniversalFlagSection(
                     Icon(
                         imageVector = Icons.Default.ContentCopy,
                         contentDescription = "Copy universal flag name",
-                        tint = TextTertiary,
+                        tint = theme.textTertiary,
                         modifier = Modifier.size(13.dp)
                     )
                 }
@@ -1900,24 +1964,25 @@ private fun UniversalFlagSection(
                     ) {
                         Text(
                             text = "Code: ${flag.code}",
-                            color = AccentGreen,
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
+                            color = theme.accent,
+                            fontSize = theme.scaledSp(11f),
+                            fontFamily = theme.fontFlagCode,
                             fontWeight = FontWeight.SemiBold
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Icon(
                             imageVector = Icons.Default.ContentCopy,
                             contentDescription = "Copy universal flag code",
-                            tint = AccentGreen,
+                            tint = theme.accent,
                             modifier = Modifier.size(11.dp)
                         )
                     }
                     if (flag.isUnknown) {
                         Text(
                             text = "• Unmapped",
-                            color = WarningYellow,
-                            fontSize = 11.sp,
+                            color = theme.warningColor,
+                            fontFamily = theme.fontBody,
+                            fontSize = theme.scaledSp(11f),
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -1926,10 +1991,10 @@ private fun UniversalFlagSection(
 
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 val (rollupColor, rollupBg) = when (rollupState) {
-                    UniversalRollupState.ALL_ENABLED -> AccentGreen to AccentGreenContainer.copy(alpha = 0.6f)
-                    UniversalRollupState.ALL_DISABLED -> DangerRed to Color(0xFF331414)
-                    UniversalRollupState.MIXED -> WarningYellow to Color(0xFF33280B)
-                    UniversalRollupState.EMPTY -> TextTertiary to Color(0xFF222222)
+                    UniversalRollupState.ALL_ENABLED -> theme.successColor to theme.accentContainer
+                    UniversalRollupState.ALL_DISABLED -> theme.errorColor to theme.errorContainer
+                    UniversalRollupState.MIXED -> theme.warningColor to theme.warningContainer
+                    UniversalRollupState.EMPTY -> theme.textTertiary to theme.inputBackground
                 }
                 Box(
                     modifier = Modifier
@@ -1940,7 +2005,8 @@ private fun UniversalFlagSection(
                     Text(
                         text = rollupState.label,
                         color = rollupColor,
-                        fontSize = 9.5.sp,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(9.5f),
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -1949,13 +2015,14 @@ private fun UniversalFlagSection(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(4.dp))
-                            .background(Color(0xFF2E7D32).copy(alpha = 0.3f))
+                            .background(theme.accentContainer)
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Text(
                             text = "MODIFIED",
-                            color = AccentGreen,
-                            fontSize = 10.sp,
+                            color = theme.accent,
+                            fontFamily = theme.fontBody,
+                            fontSize = theme.scaledSp(10f),
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -1999,18 +2066,19 @@ private fun SubFlagRow(
     onCopyName: () -> Unit,
     onCopyCode: () -> Unit
 ) {
+    val theme = LocalMetaTheme.current
     val containerBorder = when {
-        isSelected -> InfoBlue
-        subFlag.isModified -> AccentGreen.copy(alpha = 0.55f)
-        subFlag.isEnabled -> AccentGreen.copy(alpha = 0.25f)
-        else -> AmoledBorder
+        isSelected -> theme.infoColor
+        subFlag.isModified -> theme.accent
+        subFlag.isEnabled -> theme.accentBorder
+        else -> theme.border
     }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .background(if (isSelected) Color(0xFF13202E) else Color(0xFF161616))
+            .background(if (isSelected) theme.infoContainer else theme.inputBackground)
             .border(1.dp, containerBorder, RoundedCornerShape(8.dp))
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -2018,13 +2086,13 @@ private fun SubFlagRow(
         IconButton(
             onClick = onToggleSelect,
             modifier = Modifier
-                .size(32.dp)
+                .size(48.dp)
                 .testTag("check_${universalCode}_${subFlag.subCode}")
         ) {
             Icon(
                 imageVector = if (isSelected) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
                 contentDescription = "Select ${subFlag.name}",
-                tint = if (isSelected) InfoBlue else TextTertiary,
+                tint = if (isSelected) theme.infoColor else theme.textTertiary,
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -2040,9 +2108,9 @@ private fun SubFlagRow(
             ) {
                 Text(
                     text = subFlag.name,
-                    color = if (subFlag.isUnknown) WarningYellow else TextPrimary,
-                    fontSize = 12.5.sp,
-                    fontFamily = FontFamily.Monospace,
+                    color = if (subFlag.isUnknown) theme.warningColor else theme.textPrimary,
+                    fontSize = theme.scaledSp(12.5f),
+                    fontFamily = theme.fontFlagName,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f, fill = false)
                 )
@@ -2050,7 +2118,7 @@ private fun SubFlagRow(
                 Icon(
                     imageVector = Icons.Default.ContentCopy,
                     contentDescription = "Copy subflag name",
-                    tint = TextTertiary,
+                    tint = theme.textTertiary,
                     modifier = Modifier.size(12.dp)
                 )
             }
@@ -2065,24 +2133,25 @@ private fun SubFlagRow(
                 ) {
                     Text(
                         text = "Code: ${subFlag.subCode}",
-                        color = AccentGreen,
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
+                        color = theme.accent,
+                        fontSize = theme.scaledSp(11f),
+                        fontFamily = theme.fontFlagCode,
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Icon(
                         imageVector = Icons.Default.ContentCopy,
                         contentDescription = "Copy subflag code",
-                        tint = AccentGreen,
+                        tint = theme.accent,
                         modifier = Modifier.size(11.dp)
                     )
                 }
                 if (subFlag.isModified) {
                     Text(
                         text = "• was: ${if (subFlag.originalEnabled) "ON" else "OFF"}",
-                        color = Color(0xFFBA68C8),
-                        fontSize = 10.5.sp,
+                        color = theme.updatedColor,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(10.5f),
                         fontWeight = FontWeight.SemiBold
                     )
                 }
@@ -2092,13 +2161,13 @@ private fun SubFlagRow(
         if (subFlag.isModified) {
             IconButton(
                 onClick = onReset,
-                modifier = Modifier.size(32.dp)
+                modifier = Modifier.size(48.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.Undo,
                     contentDescription = "Undo change",
-                    tint = TextSecondary,
-                    modifier = Modifier.size(16.dp)
+                    tint = theme.textSecondary,
+                    modifier = Modifier.size(18.dp)
                 )
             }
             Spacer(modifier = Modifier.width(4.dp))
@@ -2108,27 +2177,22 @@ private fun SubFlagRow(
             Switch(
                 checked = subFlag.isEnabled,
                 onCheckedChange = { onToggle() },
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.Black,
-                    checkedTrackColor = AccentGreen,
-                    uncheckedThumbColor = Color(0xFF757575),
-                    uncheckedTrackColor = Color(0xFF2E2E2E)
-                ),
+                colors = theme.switchColors(),
                 modifier = Modifier.testTag("switch_${universalCode}_${subFlag.subCode}")
             )
         } else {
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
-                    .background(Color(0xFF1E2D3E))
-                    .border(1.dp, InfoBlue.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                    .background(theme.infoContainer)
+                    .border(1.dp, theme.infoColor.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
                     .padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
                 Text(
                     text = "VAL: ${subFlag.nonBooleanValueText.ifBlank { "raw" }}",
-                    color = InfoBlue,
-                    fontSize = 10.5.sp,
-                    fontFamily = FontFamily.Monospace,
+                    color = theme.infoColor,
+                    fontSize = theme.scaledSp(10.5f),
+                    fontFamily = theme.fontFlagCode,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -2148,144 +2212,155 @@ private fun CompareChangesDialog(
     onResetAll: () -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, AmoledBorder, RoundedCornerShape(16.dp)),
-            colors = CardDefaults.cardColors(containerColor = AmoledCard)
-        ) {
-            Column(
+        ScreenThemeScope(AppScreenTarget.DIALOGS) {
+            val theme = LocalMetaTheme.current
+            Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                    .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.dialogRadius)),
+                colors = CardDefaults.cardColors(containerColor = theme.dialog),
+                shape = RoundedCornerShape(theme.dialogRadius)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(theme.dialogPadding),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Column {
-                        Text(
-                            text = "Modified Flags",
-                            color = TextPrimary,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "${modifiedFlags.size} flag${if (modifiedFlags.size != 1) "s" else ""} changed from original",
-                            color = TextSecondary,
-                            fontSize = 12.sp
-                        )
-                    }
-
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
-                            tint = TextSecondary
-                        )
-                    }
-                }
-
-                HorizontalDivider(color = AmoledBorder)
-
-                if (modifiedFlags.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "No changes have been made yet.",
-                            color = TextSecondary,
-                            fontSize = 13.sp
-                        )
+                        Column {
+                            Text(
+                                text = "Modified Flags",
+                                color = theme.textPrimary,
+                                fontFamily = theme.fontDialog,
+                                fontSize = theme.scaledSp(16f),
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "${modifiedFlags.size} flag${if (modifiedFlags.size != 1) "s" else ""} changed from original",
+                                color = theme.textSecondary,
+                                fontFamily = theme.fontBody,
+                                fontSize = theme.scaledSp(12f)
+                            )
+                        }
+
+                        IconButton(onClick = onDismiss) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Close",
+                                tint = theme.textSecondary
+                            )
+                        }
                     }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(280.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(modifiedFlags) { item ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0xFF1E1E1E))
-                                    .padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = item.universalName,
-                                        color = TextPrimary,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = "${item.subName} (${item.subCode})",
-                                        color = TextSecondary,
-                                        fontSize = 12.sp
-                                    )
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
+
+                    HorizontalDivider(color = theme.divider)
+
+                    if (modifiedFlags.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "No changes have been made yet.",
+                                color = theme.textSecondary,
+                                fontFamily = theme.fontBody,
+                                fontSize = theme.scaledSp(13f)
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(280.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(modifiedFlags) { item ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(theme.inputBackground)
+                                        .padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = if (item.originalState) "ON" else "OFF",
-                                            color = if (item.originalState) AccentGreen else DangerRed,
-                                            fontSize = 11.sp,
+                                            text = item.universalName,
+                                            color = theme.textPrimary,
+                                            fontFamily = theme.fontFlagName,
+                                            fontSize = theme.scaledSp(13f),
                                             fontWeight = FontWeight.Bold
                                         )
-                                        Text(text = "➔", color = TextTertiary, fontSize = 11.sp)
                                         Text(
-                                            text = if (item.currentState) "ON" else "OFF",
-                                            color = if (item.currentState) AccentGreen else DangerRed,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold
+                                            text = "${item.subName} (${item.subCode})",
+                                            color = theme.textSecondary,
+                                            fontFamily = theme.fontFlagCode,
+                                            fontSize = theme.scaledSp(12f)
+                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = if (item.originalState) "ON" else "OFF",
+                                                color = if (item.originalState) theme.successColor else theme.errorColor,
+                                                fontFamily = theme.fontBody,
+                                                fontSize = theme.scaledSp(11f),
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(text = "➔", color = theme.textTertiary, fontSize = theme.scaledSp(11f))
+                                            Text(
+                                                text = if (item.currentState) "ON" else "OFF",
+                                                color = if (item.currentState) theme.successColor else theme.errorColor,
+                                                fontFamily = theme.fontBody,
+                                                fontSize = theme.scaledSp(11f),
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+
+                                    IconButton(
+                                        onClick = { onRevert(item.universalCode, item.subCode) },
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Undo,
+                                            contentDescription = "Revert",
+                                            tint = theme.accent,
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 }
-
-                                IconButton(
-                                    onClick = { onRevert(item.universalCode, item.subCode) },
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Undo,
-                                        contentDescription = "Revert",
-                                        tint = AccentGreen,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
                             }
                         }
-                    }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = onResetAll,
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = DangerRed)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text("Reset All", fontSize = 12.sp)
-                        }
+                            OutlinedButton(
+                                onClick = onResetAll,
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(theme.buttonRadius),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.errorColor)
+                            ) {
+                                Text("Reset All", fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f))
+                            }
 
-                        Button(
-                            onClick = onDismiss,
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black)
-                        ) {
-                            Text("Done", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Button(
+                                onClick = onDismiss,
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(theme.buttonRadius),
+                                colors = theme.primaryButtonColors()
+                            ) {
+                                Text("Done", fontFamily = theme.fontButton, fontWeight = FontWeight.Bold, fontSize = theme.scaledSp(12f))
+                            }
                         }
                     }
                 }
@@ -2301,123 +2376,131 @@ private fun UnmappedFlagsDialog(
     onCopy: (String, String) -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, AmoledBorder, RoundedCornerShape(16.dp)),
-            colors = CardDefaults.cardColors(containerColor = AmoledCard)
-        ) {
-            Column(
+        ScreenThemeScope(AppScreenTarget.DIALOGS) {
+            val theme = LocalMetaTheme.current
+            Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.dialogRadius)),
+                colors = CardDefaults.cardColors(containerColor = theme.dialog),
+                shape = RoundedCornerShape(theme.dialogRadius)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(theme.dialogPadding),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Column {
-                        Text(
-                            text = "Unmapped Codes",
-                            color = TextPrimary,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "${unmappedFlags.size} unmapped universal code entries",
-                            color = TextSecondary,
-                            fontSize = 12.sp
-                        )
-                    }
-
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
-                            tint = TextSecondary
-                        )
-                    }
-                }
-
-                HorizontalDivider(color = AmoledBorder)
-
-                if (unmappedFlags.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "All flags in this backup are recognized by the mapping database!",
-                            color = AccentGreen,
-                            fontSize = 13.sp
-                        )
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(260.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(unmappedFlags) { item ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0xFF1E1E1E))
-                                    .padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Universal Code: ${item.universalCode}",
-                                        color = WarningYellow,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = FontFamily.Monospace
-                                    )
-                                    if (item.unmappedSubCodes.isNotEmpty()) {
-                                        Text(
-                                            text = "Unmapped sub-codes: ${item.unmappedSubCodes.joinToString(", ")}",
-                                            color = TextSecondary,
-                                            fontSize = 11.5.sp
-                                        )
-                                    }
-                                }
+                        Column {
+                            Text(
+                                text = "Unmapped Codes",
+                                color = theme.textPrimary,
+                                fontFamily = theme.fontDialog,
+                                fontSize = theme.scaledSp(16f),
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "${unmappedFlags.size} unmapped universal code entries",
+                                color = theme.textSecondary,
+                                fontFamily = theme.fontBody,
+                                fontSize = theme.scaledSp(12f)
+                            )
+                        }
 
-                                IconButton(
-                                    onClick = { onCopy(item.universalCode, "Code ${item.universalCode}") },
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.ContentCopy,
-                                        contentDescription = "Copy code",
-                                        tint = TextSecondary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
+                        IconButton(onClick = onDismiss) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Close",
+                                tint = theme.textSecondary
+                            )
                         }
                     }
 
-                    Button(
-                        onClick = {
-                            val allCodes = unmappedFlags.joinToString("\n") { u ->
-                                "${u.universalCode}: ${u.unmappedSubCodes.joinToString(",")}"
+                    HorizontalDivider(color = theme.divider)
+
+                    if (unmappedFlags.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "All flags in this backup are recognized by the mapping database!",
+                                color = theme.accent,
+                                fontFamily = theme.fontBody,
+                                fontSize = theme.scaledSp(13f)
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(260.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(unmappedFlags) { item ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(theme.inputBackground)
+                                        .padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Universal Code: ${item.universalCode}",
+                                            color = theme.warningColor,
+                                            fontSize = theme.scaledSp(13f),
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = theme.fontFlagCode
+                                        )
+                                        if (item.unmappedSubCodes.isNotEmpty()) {
+                                            Text(
+                                                text = "Unmapped sub-codes: ${item.unmappedSubCodes.joinToString(", ")}",
+                                                color = theme.textSecondary,
+                                                fontFamily = theme.fontBody,
+                                                fontSize = theme.scaledSp(11.5f)
+                                            )
+                                        }
+                                    }
+
+                                    IconButton(
+                                        onClick = { onCopy(item.universalCode, "Code ${item.universalCode}") },
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.ContentCopy,
+                                            contentDescription = "Copy code",
+                                            tint = theme.textSecondary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
                             }
-                            onCopy(allCodes, "All unmapped codes")
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF262626), contentColor = TextPrimary)
-                    ) {
-                        Icon(imageVector = Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Copy All Unmapped Codes", fontSize = 12.sp)
+                        }
+
+                        Button(
+                            onClick = {
+                                val allCodes = unmappedFlags.joinToString("\n") { u ->
+                                    "${u.universalCode}: ${u.unmappedSubCodes.joinToString(",")}"
+                                }
+                                onCopy(allCodes, "All unmapped codes")
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(theme.buttonRadius),
+                            colors = theme.actionButtonColors()
+                        ) {
+                            Icon(imageVector = Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Copy All Unmapped Codes", fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f))
+                        }
                     }
                 }
             }
@@ -2431,104 +2514,113 @@ private fun CategorySummaryDialog(
     onDismiss: () -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, AmoledBorder, RoundedCornerShape(16.dp)),
-            colors = CardDefaults.cardColors(containerColor = AmoledCard)
-        ) {
-            Column(
+        ScreenThemeScope(AppScreenTarget.DIALOGS) {
+            val theme = LocalMetaTheme.current
+            Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.dialogRadius)),
+                colors = CardDefaults.cardColors(containerColor = theme.dialog),
+                shape = RoundedCornerShape(theme.dialogRadius)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Category Breakdown",
-                        color = TextPrimary,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    IconButton(onClick = onDismiss) {
-                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = TextSecondary)
-                    }
-                }
-
-                HorizontalDivider(color = AmoledBorder)
-
-                LazyColumn(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(300.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(theme.dialogPadding),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(summaries) { cat ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFF1E1E1E))
-                                .padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = cat.category,
-                                    color = TextPrimary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "${cat.universalCount} flags • ${cat.subFlagCount} sub-flags",
-                                    color = TextSecondary,
-                                    fontSize = 11.5.sp
-                                )
-                            }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Category Breakdown",
+                            color = theme.textPrimary,
+                            fontFamily = theme.fontDialog,
+                            fontSize = theme.scaledSp(16f),
+                            fontWeight = FontWeight.Bold
+                        )
+                        IconButton(onClick = onDismiss) {
+                            Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = theme.textSecondary)
+                        }
+                    }
 
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(AccentGreenContainer)
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                ) {
+                    HorizontalDivider(color = theme.divider)
+
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(300.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(summaries) { cat ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(theme.inputBackground)
+                                    .padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "${cat.enabledCount} ON",
-                                        color = AccentGreen,
-                                        fontSize = 10.5.sp,
+                                        text = cat.category,
+                                        color = theme.textPrimary,
+                                        fontFamily = theme.fontCategoryHeader,
+                                        fontSize = theme.scaledSp(13f),
                                         fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "${cat.universalCount} flags • ${cat.subFlagCount} sub-flags",
+                                        color = theme.textSecondary,
+                                        fontFamily = theme.fontBody,
+                                        fontSize = theme.scaledSp(11.5f)
                                     )
                                 }
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(Color(0xFF331414))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        text = "${cat.disabledCount} OFF",
-                                        color = DangerRed,
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
+
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(theme.accentContainer)
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = "${cat.enabledCount} ON",
+                                            color = theme.successColor,
+                                            fontFamily = theme.fontBody,
+                                            fontSize = theme.scaledSp(10.5f),
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(theme.errorContainer)
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = "${cat.disabledCount} OFF",
+                                            color = theme.errorColor,
+                                            fontFamily = theme.fontBody,
+                                            fontSize = theme.scaledSp(10.5f),
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                Button(
-                    onClick = onDismiss,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black)
-                ) {
-                    Text("Close", fontWeight = FontWeight.Bold)
+                    Button(
+                        onClick = onDismiss,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(theme.buttonRadius),
+                        colors = theme.primaryButtonColors()
+                    ) {
+                        Text("Close", fontFamily = theme.fontButton, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
@@ -2560,265 +2652,292 @@ private fun ExportBackupDialog(
     }
 
     Dialog(onDismissRequest = onDismiss) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, AmoledBorder, RoundedCornerShape(16.dp)),
-            colors = CardDefaults.cardColors(containerColor = AmoledCard)
-        ) {
-            Column(
+        ScreenThemeScope(AppScreenTarget.DIALOGS) {
+            val theme = LocalMetaTheme.current
+            Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.dialogRadius)),
+                colors = CardDefaults.cardColors(containerColor = theme.dialog),
+                shape = RoundedCornerShape(theme.dialogRadius)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "Export Updated Backup",
-                            color = TextPrimary,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Est. output: ~${formatAnalysisBytes(estimatedBytes)} • ${state.totalUniversalFlags} flags",
-                            color = TextSecondary,
-                            fontSize = 11.5.sp
-                        )
-                    }
-                    IconButton(onClick = onDismiss) {
-                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = TextSecondary)
-                    }
-                }
-
-                // 4-Format Selector
-                Text(
-                    text = "Export Format",
-                    color = TextPrimary,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(theme.dialogPadding),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    FlagAnalysisExportFormat.entries.forEach { fmt ->
-                        val selected = exportOptions.format == fmt
-                        FilterChip(
-                            selected = selected,
-                            onClick = {
-                                onOptionsChanged(exportOptions.copy(format = fmt))
-                            },
-                            label = {
-                                Text(
-                                    text = "${fmt.displayName} (${fmt.extension})",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = Color(0xFF1E1E1E),
-                                labelColor = TextSecondary,
-                                selectedContainerColor = AccentGreenContainer,
-                                selectedLabelColor = AccentGreen
-                            ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = selected,
-                                borderColor = AmoledBorder,
-                                selectedBorderColor = AccentGreen
-                            ),
-                            modifier = Modifier.testTag("chip_export_format_${fmt.name.lowercase()}")
-                        )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "Export Updated Backup",
+                                color = theme.textPrimary,
+                                fontFamily = theme.fontDialog,
+                                fontSize = theme.scaledSp(16f),
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Est. output: ~${formatAnalysisBytes(estimatedBytes)} • ${state.totalUniversalFlags} flags",
+                                color = theme.textSecondary,
+                                fontFamily = theme.fontBody,
+                                fontSize = theme.scaledSp(11.5f)
+                            )
+                        }
+                        IconButton(onClick = onDismiss) {
+                            Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = theme.textSecondary)
+                        }
                     }
-                }
 
-                // Validation Status
-                if (validationErrors.isEmpty()) {
+                    // 4-Format Selector
+                    Text(
+                        text = "Export Format",
+                        color = theme.textPrimary,
+                        fontFamily = theme.fontHeading,
+                        fontSize = theme.scaledSp(12.5f),
+                        fontWeight = FontWeight.SemiBold
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(AccentGreenContainer.copy(alpha = 0.5f))
-                            .padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(imageVector = Icons.Default.CheckCircle, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Validation passed for ${exportOptions.format.displayName}. _qe_overrides_, unknowns & non-boolean values preserved.",
-                            color = TextPrimary,
-                            fontSize = 11.5.sp
-                        )
+                        FlagAnalysisExportFormat.entries.forEach { fmt ->
+                            val selected = exportOptions.format == fmt
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    onOptionsChanged(exportOptions.copy(format = fmt))
+                                },
+                                label = {
+                                    Text(
+                                        text = "${fmt.displayName} (${fmt.extension})",
+                                        fontFamily = theme.fontBody,
+                                        fontSize = theme.scaledSp(11.5f),
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = theme.inputBackground,
+                                    labelColor = theme.textSecondary,
+                                    selectedContainerColor = theme.accentContainer,
+                                    selectedLabelColor = theme.accent
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = selected,
+                                    borderColor = theme.border,
+                                    selectedBorderColor = theme.accentBorder
+                                ),
+                                shape = RoundedCornerShape(theme.buttonRadius),
+                                modifier = Modifier.testTag("chip_export_format_${fmt.name.lowercase()}")
+                            )
+                        }
                     }
-                } else {
-                    Column(
+
+                    // Validation Status
+                    if (validationErrors.isEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(theme.accentContainer)
+                                .padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(imageVector = Icons.Default.CheckCircle, contentDescription = null, tint = theme.accent, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Validation passed for ${exportOptions.format.displayName}. _qe_overrides_, unknowns & non-boolean values preserved.",
+                                color = theme.textPrimary,
+                                fontFamily = theme.fontBody,
+                                fontSize = theme.scaledSp(11.5f)
+                            )
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(theme.errorContainer)
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "Required for ${exportOptions.format.displayName}:",
+                                color = theme.errorColor,
+                                fontFamily = theme.fontHeading,
+                                fontSize = theme.scaledSp(12f),
+                                fontWeight = FontWeight.Bold
+                            )
+                            validationErrors.forEach { err ->
+                                Text(text = "• $err", color = theme.textPrimary, fontFamily = theme.fontBody, fontSize = theme.scaledSp(11f))
+                            }
+                        }
+                    }
+
+                    // Format-specific isolated metadata inputs
+                    when (exportOptions.format) {
+                        FlagAnalysisExportFormat.IBACKUP -> {
+                            val m = exportOptions.iBackupMeta
+                            OutlinedTextField(
+                                value = m.name,
+                                onValueChange = { onOptionsChanged(exportOptions.copy(iBackupMeta = m.copy(name = it))) },
+                                label = { Text("iBackup Name") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(theme.searchRadius),
+                                colors = theme.outlinedFieldColors(),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = m.author,
+                                    onValueChange = { onOptionsChanged(exportOptions.copy(iBackupMeta = m.copy(author = it))) },
+                                    label = { Text("Author") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(theme.searchRadius),
+                                    colors = theme.outlinedFieldColors(),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedTextField(
+                                    value = m.version,
+                                    onValueChange = { onOptionsChanged(exportOptions.copy(iBackupMeta = m.copy(version = it))) },
+                                    label = { Text("Version") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(theme.searchRadius),
+                                    colors = theme.outlinedFieldColors(),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                        FlagAnalysisExportFormat.INSTA_AIR -> {
+                            val m = exportOptions.instaAirMeta
+                            Text("InstaAir Header Metadata (isolated)", color = theme.textSecondary, fontFamily = theme.fontBody, fontSize = theme.scaledSp(11f))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = m.hostVersion,
+                                    onValueChange = { onOptionsChanged(exportOptions.copy(instaAirMeta = m.copy(hostVersion = it))) },
+                                    label = { Text("Host Version") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(theme.searchRadius),
+                                    colors = theme.outlinedFieldColors(),
+                                    modifier = Modifier.weight(1f).testTag("input_instaair_version")
+                                )
+                                OutlinedTextField(
+                                    value = m.hostCodeText,
+                                    onValueChange = { onOptionsChanged(exportOptions.copy(instaAirMeta = m.copy(hostCodeText = it))) },
+                                    label = { Text("Host Code") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(theme.searchRadius),
+                                    colors = theme.outlinedFieldColors(),
+                                    modifier = Modifier.weight(1f).testTag("input_instaair_code")
+                                )
+                            }
+                            OutlinedTextField(
+                                value = m.schemaSha256,
+                                onValueChange = { onOptionsChanged(exportOptions.copy(instaAirMeta = m.copy(schemaSha256 = it))) },
+                                label = { Text("Schema SHA-256 (64 hex)") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(theme.searchRadius),
+                                colors = theme.outlinedFieldColors(),
+                                modifier = Modifier.fillMaxWidth().testTag("input_instaair_sha256")
+                            )
+                            OutlinedTextField(
+                                value = m.schemaParametersText,
+                                onValueChange = { onOptionsChanged(exportOptions.copy(instaAirMeta = m.copy(schemaParametersText = it))) },
+                                label = { Text("Schema Parameters Count") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(theme.searchRadius),
+                                colors = theme.outlinedFieldColors(),
+                                modifier = Modifier.fillMaxWidth().testTag("input_instaair_params")
+                            )
+                        }
+                        FlagAnalysisExportFormat.HUSH_GRAM -> {
+                            val m = exportOptions.hushGramMeta
+                            Text("HushGram Header Metadata (isolated)", color = theme.textSecondary, fontFamily = theme.fontBody, fontSize = theme.scaledSp(11f))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = m.hostVersion,
+                                    onValueChange = { onOptionsChanged(exportOptions.copy(hushGramMeta = m.copy(hostVersion = it))) },
+                                    label = { Text("Host Version") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(theme.searchRadius),
+                                    colors = theme.outlinedFieldColors(),
+                                    modifier = Modifier.weight(1f).testTag("input_hushgram_version")
+                                )
+                                OutlinedTextField(
+                                    value = m.hostCodeText,
+                                    onValueChange = { onOptionsChanged(exportOptions.copy(hushGramMeta = m.copy(hostCodeText = it))) },
+                                    label = { Text("Host Code") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(theme.searchRadius),
+                                    colors = theme.outlinedFieldColors(),
+                                    modifier = Modifier.weight(1f).testTag("input_hushgram_code")
+                                )
+                            }
+                            OutlinedTextField(
+                                value = m.schemaSha256,
+                                onValueChange = { onOptionsChanged(exportOptions.copy(hushGramMeta = m.copy(schemaSha256 = it))) },
+                                label = { Text("Schema SHA-256 (64 hex)") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(theme.searchRadius),
+                                colors = theme.outlinedFieldColors(),
+                                modifier = Modifier.fillMaxWidth().testTag("input_hushgram_sha256")
+                            )
+                            OutlinedTextField(
+                                value = m.schemaParametersText,
+                                onValueChange = { onOptionsChanged(exportOptions.copy(hushGramMeta = m.copy(schemaParametersText = it))) },
+                                label = { Text("Schema Parameters Count") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(theme.searchRadius),
+                                colors = theme.outlinedFieldColors(),
+                                modifier = Modifier.fillMaxWidth().testTag("input_hushgram_params")
+                            )
+                        }
+                        FlagAnalysisExportFormat.JSON -> Unit
+                    }
+
+                    // File name input
+                    OutlinedTextField(
+                        value = fileNameInput,
+                        onValueChange = onFileNameChanged,
+                        label = { Text("Output Filename (${exportOptions.format.extension})") },
+                        singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF331414))
-                            .padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = "Required for ${exportOptions.format.displayName}:",
-                            color = DangerRed,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        validationErrors.forEach { err ->
-                            Text(text = "• $err", color = TextPrimary, fontSize = 11.sp)
-                        }
-                    }
-                }
-
-                // Format-specific isolated metadata inputs
-                when (exportOptions.format) {
-                    FlagAnalysisExportFormat.IBACKUP -> {
-                        val m = exportOptions.iBackupMeta
-                        OutlinedTextField(
-                            value = m.name,
-                            onValueChange = { onOptionsChanged(exportOptions.copy(iBackupMeta = m.copy(name = it))) },
-                            label = { Text("iBackup Name") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = m.author,
-                                onValueChange = { onOptionsChanged(exportOptions.copy(iBackupMeta = m.copy(author = it))) },
-                                label = { Text("Author") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                            OutlinedTextField(
-                                value = m.version,
-                                onValueChange = { onOptionsChanged(exportOptions.copy(iBackupMeta = m.copy(version = it))) },
-                                label = { Text("Version") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                    FlagAnalysisExportFormat.INSTA_AIR -> {
-                        val m = exportOptions.instaAirMeta
-                        Text("InstaAir Header Metadata (isolated)", color = TextSecondary, fontSize = 11.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = m.hostVersion,
-                                onValueChange = { onOptionsChanged(exportOptions.copy(instaAirMeta = m.copy(hostVersion = it))) },
-                                label = { Text("Host Version") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f).testTag("input_instaair_version")
-                            )
-                            OutlinedTextField(
-                                value = m.hostCodeText,
-                                onValueChange = { onOptionsChanged(exportOptions.copy(instaAirMeta = m.copy(hostCodeText = it))) },
-                                label = { Text("Host Code") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f).testTag("input_instaair_code")
-                            )
-                        }
-                        OutlinedTextField(
-                            value = m.schemaSha256,
-                            onValueChange = { onOptionsChanged(exportOptions.copy(instaAirMeta = m.copy(schemaSha256 = it))) },
-                            label = { Text("Schema SHA-256 (64 hex)") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth().testTag("input_instaair_sha256")
-                        )
-                        OutlinedTextField(
-                            value = m.schemaParametersText,
-                            onValueChange = { onOptionsChanged(exportOptions.copy(instaAirMeta = m.copy(schemaParametersText = it))) },
-                            label = { Text("Schema Parameters Count") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth().testTag("input_instaair_params")
-                        )
-                    }
-                    FlagAnalysisExportFormat.HUSH_GRAM -> {
-                        val m = exportOptions.hushGramMeta
-                        Text("HushGram Header Metadata (isolated)", color = TextSecondary, fontSize = 11.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = m.hostVersion,
-                                onValueChange = { onOptionsChanged(exportOptions.copy(hushGramMeta = m.copy(hostVersion = it))) },
-                                label = { Text("Host Version") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f).testTag("input_hushgram_version")
-                            )
-                            OutlinedTextField(
-                                value = m.hostCodeText,
-                                onValueChange = { onOptionsChanged(exportOptions.copy(hushGramMeta = m.copy(hostCodeText = it))) },
-                                label = { Text("Host Code") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f).testTag("input_hushgram_code")
-                            )
-                        }
-                        OutlinedTextField(
-                            value = m.schemaSha256,
-                            onValueChange = { onOptionsChanged(exportOptions.copy(hushGramMeta = m.copy(schemaSha256 = it))) },
-                            label = { Text("Schema SHA-256 (64 hex)") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth().testTag("input_hushgram_sha256")
-                        )
-                        OutlinedTextField(
-                            value = m.schemaParametersText,
-                            onValueChange = { onOptionsChanged(exportOptions.copy(hushGramMeta = m.copy(schemaParametersText = it))) },
-                            label = { Text("Schema Parameters Count") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth().testTag("input_hushgram_params")
-                        )
-                    }
-                    FlagAnalysisExportFormat.JSON -> Unit
-                }
-
-                // File name input
-                OutlinedTextField(
-                    value = fileNameInput,
-                    onValueChange = onFileNameChanged,
-                    label = { Text("Output Filename (${exportOptions.format.extension})") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("input_export_filename"),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Color(0xFF1E1E1E),
-                        unfocusedContainerColor = Color(0xFF1E1E1E),
-                        focusedBorderColor = AccentGreen,
-                        unfocusedBorderColor = AmoledBorder,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary
+                            .testTag("input_export_filename"),
+                        shape = RoundedCornerShape(theme.searchRadius),
+                        colors = theme.outlinedFieldColors()
                     )
-                )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(8.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text("Cancel")
-                    }
+                        OutlinedButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(theme.buttonRadius)
+                        ) {
+                            Text("Cancel", fontFamily = theme.fontButton)
+                        }
 
-                    Button(
-                        onClick = onConfirmExport,
-                        enabled = validationErrors.isEmpty(),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("button_confirm_export"),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black)
-                    ) {
-                        Text("Save ${exportOptions.format.displayName}", fontWeight = FontWeight.Bold)
+                        Button(
+                            onClick = onConfirmExport,
+                            enabled = validationErrors.isEmpty(),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("button_confirm_export"),
+                            shape = RoundedCornerShape(theme.buttonRadius),
+                            colors = theme.primaryButtonColors()
+                        ) {
+                            Text("Save ${exportOptions.format.displayName}", fontFamily = theme.fontButton, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }

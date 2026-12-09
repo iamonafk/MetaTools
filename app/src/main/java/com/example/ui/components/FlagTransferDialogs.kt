@@ -64,9 +64,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.graphics.toArgb
 import com.example.data.FlagTransferEngine
 import com.example.data.FlagTransferParserEngine
 import com.example.data.MetaConfigParser
+import com.example.data.theme.ThemeColorMath
+import com.example.model.AppScreenTarget
 import com.example.model.ConflictResolutionAction
 import com.example.model.PendingTransferRequest
 import com.example.model.SavedSelectionGroup
@@ -74,30 +77,12 @@ import com.example.model.TransferFileSide
 import com.example.model.TransferFlagChangeEntry
 import com.example.model.TransferSubFlag
 import com.example.model.TransferUniversalFlag
-import com.example.ui.theme.AccentGreen
-import com.example.ui.theme.AccentGreenContainer
-import com.example.ui.theme.AmoledBackground
-import com.example.ui.theme.AmoledBorder
-import com.example.ui.theme.AmoledCard
-import com.example.ui.theme.AmoledCardHover
-import com.example.ui.theme.DangerRed
-import com.example.ui.theme.InfoBlue
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
-import com.example.ui.theme.UpdatedOrange
+import com.example.ui.theme.LocalMetaTheme
+import com.example.ui.theme.ScreenThemeScope
 import java.util.UUID
 
 @Composable
-private fun darkFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = AccentGreen,
-    unfocusedBorderColor = AmoledBorder,
-    focusedTextColor = TextPrimary,
-    unfocusedTextColor = TextPrimary,
-    cursorColor = AccentGreen,
-    focusedLabelColor = AccentGreen,
-    unfocusedLabelColor = TextSecondary
-)
+private fun darkFieldColors() = LocalMetaTheme.current.outlinedFieldColors(LocalMetaTheme.current.background)
 
 @Composable
 fun FlagEditDetailDialog(
@@ -136,392 +121,370 @@ fun FlagEditDetailDialog(
         )
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth(0.95f)
-                .heightIn(max = 680.dp)
-                .border(1.dp, AmoledBorder, RoundedCornerShape(16.dp))
-                .testTag("flag_edit_detail_dialog"),
-            colors = CardDefaults.cardColors(containerColor = AmoledCard),
-            shape = RoundedCornerShape(16.dp)
+    ScreenThemeScope(AppScreenTarget.DIALOGS) {
+        val theme = LocalMetaTheme.current
+        Dialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
-            Column(
+            Card(
                 modifier = Modifier
-                    .padding(16.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .fillMaxWidth(0.95f)
+                    .heightIn(max = 680.dp)
+                    .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.dialogRadius))
+                    .testTag("flag_edit_detail_dialog"),
+                colors = CardDefaults.cardColors(containerColor = theme.dialog),
+                shape = RoundedCornerShape(theme.dialogRadius)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Edit Flag #${flag.sequenceNumber} (${side.label})",
-                            color = TextPrimary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Original: ${flag.originalCode}:${flag.originalName}",
-                            color = TextTertiary,
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    }
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Close editor", tint = TextSecondary)
-                    }
-                }
-
-                if (validationErrors.isNotEmpty()) {
-                    ValidationNoticeBanner(
-                        title = "Validation Errors",
-                        message = validationErrors.joinToString("\n"),
-                        tone = BannerTone.ERROR
-                    )
-                }
-
-                OutlinedTextField(
-                    value = editedName,
-                    onValueChange = {
-                        editedName = it
-                        validationErrors = emptyList()
-                    },
-                    label = { Text("Universal Flag Name") },
-                    singleLine = true,
-                    colors = darkFieldColors(),
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("edit_universal_name_input")
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(theme.dialogPadding)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Edit Flag #${flag.sequenceNumber} (${side.label})",
+                                color = theme.textPrimary,
+                                fontFamily = theme.fontDialog,
+                                fontSize = theme.scaledSp(15f),
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Original: ${flag.originalCode}:${flag.originalName}",
+                                color = theme.textTertiary,
+                                fontSize = theme.scaledSp(11f),
+                                fontFamily = theme.fontFlagCode
+                            )
+                        }
+                        IconButton(onClick = onDismiss) {
+                            Icon(Icons.Default.Close, contentDescription = "Close editor", tint = theme.textSecondary)
+                        }
+                    }
+
+                    if (validationErrors.isNotEmpty()) {
+                        ValidationNoticeBanner(
+                            title = "Validation Errors",
+                            message = validationErrors.joinToString("\n"),
+                            tone = BannerTone.ERROR
+                        )
+                    }
+
                     OutlinedTextField(
-                        value = editedCode,
+                        value = editedName,
                         onValueChange = {
-                            editedCode = it
+                            editedName = it
                             validationErrors = emptyList()
                         },
-                        label = { Text("Universal Code") },
+                        label = { Text("Universal Flag Name") },
                         singleLine = true,
                         colors = darkFieldColors(),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("edit_universal_code_input")
-                    )
-                    OutlinedTextField(
-                        value = editedCategory,
-                        onValueChange = { editedCategory = it },
-                        label = { Text("Category") },
-                        singleLine = true,
-                        colors = darkFieldColors(),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                // Subflags Editor Section
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "SUBFLAGS (${editedSubs.size})",
-                        color = AccentGreen,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    OutlinedButton(
-                        onClick = {
-                            val nextNum = editedSubs.size + 1
-                            editedSubs = editedSubs + TransferSubFlag(
-                                number = nextNum,
-                                code = "${editedSubs.size}",
-                                name = "new_subflag_$nextNum",
-                                originalCode = "",
-                                originalName = "",
-                                isModified = true
-                            )
-                        },
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier
-                            .heightIn(min = 40.dp)
-                            .testTag("btn_add_subflag")
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(15.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Add Subflag", color = TextPrimary, fontSize = 11.5.sp)
-                    }
-                }
-
-                editedSubs.forEachIndexed { idx, sub ->
-                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(AmoledBackground)
-                            .border(1.dp, AmoledBorder, RoundedCornerShape(10.dp))
-                            .padding(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Subflag #${idx + 1} (orig: ${sub.originalCode}:${sub.originalName.ifBlank { "none" }})",
-                                color = TextTertiary,
-                                fontSize = 10.sp,
-                                fontFamily = FontFamily.Monospace,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Row {
-                                IconButton(
-                                    enabled = idx > 0,
-                                    onClick = {
-                                        val m = editedSubs.toMutableList()
-                                        val item = m.removeAt(idx)
-                                        m.add(idx - 1, item)
-                                        editedSubs = m
-                                    },
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(Icons.Default.ArrowUpward, contentDescription = "Move up", tint = if (idx > 0) TextSecondary else TextTertiary, modifier = Modifier.size(15.dp))
-                                }
-                                IconButton(
-                                    enabled = idx < editedSubs.lastIndex,
-                                    onClick = {
-                                        val m = editedSubs.toMutableList()
-                                        val item = m.removeAt(idx)
-                                        m.add(idx + 1, item)
-                                        editedSubs = m
-                                    },
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(Icons.Default.ArrowDownward, contentDescription = "Move down", tint = if (idx < editedSubs.lastIndex) TextSecondary else TextTertiary, modifier = Modifier.size(15.dp))
-                                }
-                                IconButton(
-                                    onClick = {
-                                        val copy = sub.copy(
-                                            id = UUID.randomUUID().toString(),
-                                            name = "${sub.name}_copy",
-                                            isModified = true
-                                        )
-                                        val m = editedSubs.toMutableList()
-                                        m.add(idx + 1, copy)
-                                        editedSubs = m
-                                    },
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(Icons.Default.ContentCopy, contentDescription = "Duplicate subflag", tint = InfoBlue, modifier = Modifier.size(15.dp))
-                                }
-                                IconButton(
-                                    onClick = {
-                                        editedSubs = editedSubs.filterIndexed { i, _ -> i != idx }
-                                    },
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Remove subflag", tint = DangerRed, modifier = Modifier.size(15.dp))
-                                }
-                            }
-                        }
+                            .testTag("edit_universal_name_input")
+                    )
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = editedCode,
+                            onValueChange = {
+                                editedCode = it
+                                validationErrors = emptyList()
+                            },
+                            label = { Text("Universal Code") },
+                            singleLine = true,
+                            colors = darkFieldColors(),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("edit_universal_code_input")
+                        )
+                        OutlinedTextField(
+                            value = editedCategory,
+                            onValueChange = { editedCategory = it },
+                            label = { Text("Category") },
+                            singleLine = true,
+                            colors = darkFieldColors(),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    // Subflags Editor Section
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "SUBFLAGS (${editedSubs.size})",
+                            color = theme.accent,
+                            fontFamily = theme.fontCategoryHeader,
+                            fontSize = theme.scaledSp(11f),
+                            fontWeight = FontWeight.Bold
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                val nextNum = editedSubs.size + 1
+                                editedSubs = editedSubs + TransferSubFlag(
+                                    number = nextNum,
+                                    code = "${editedSubs.size}",
+                                    name = "new_subflag_$nextNum",
+                                    originalCode = "",
+                                    originalName = "",
+                                    isModified = true
+                                )
+                            },
+                            shape = RoundedCornerShape(theme.buttonRadius),
+                            modifier = Modifier
+                                .heightIn(min = 40.dp)
+                                .testTag("btn_add_subflag")
                         ) {
-                            OutlinedTextField(
-                                value = sub.code,
-                                onValueChange = { valStr ->
-                                    editedSubs = editedSubs.mapIndexed { i, s ->
-                                        if (i == idx) s.copy(code = valStr, isModified = true) else s
-                                    }
-                                },
-                                label = { Text("Code") },
-                                singleLine = true,
-                                colors = darkFieldColors(),
-                                modifier = Modifier.weight(0.32f)
-                            )
-                            OutlinedTextField(
-                                value = sub.name,
-                                onValueChange = { valStr ->
-                                    editedSubs = editedSubs.mapIndexed { i, s ->
-                                        if (i == idx) s.copy(name = valStr, isModified = true) else s
-                                    }
-                                },
-                                label = { Text("Subflag Name") },
-                                singleLine = true,
-                                colors = darkFieldColors(),
-                                modifier = Modifier.weight(0.50f)
-                            )
-                            if (sub.isBooleanValue) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier.weight(0.18f)
-                                ) {
-                                    Text(
-                                        text = if (sub.isEnabled) "ON" else "OFF",
-                                        color = if (sub.isEnabled) AccentGreen else DangerRed,
-                                        fontSize = 9.5.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Switch(
-                                        checked = sub.isEnabled,
-                                        onCheckedChange = { enabledNow ->
-                                            editedSubs = editedSubs.mapIndexed { i, s ->
-                                                if (i == idx) FlagTransferParserEngine.applySubFlagEnabled(s, enabledNow) else s
-                                            }
+                            Icon(Icons.Default.Add, contentDescription = null, tint = theme.accent, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Add Subflag", color = theme.textPrimary, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11.5f))
+                        }
+                    }
+
+                    editedSubs.forEachIndexed { idx, sub ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(theme.background)
+                                .border(1.dp, theme.border, RoundedCornerShape(10.dp))
+                                .padding(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Subflag #${idx + 1} (orig: ${sub.originalCode}:${sub.originalName.ifBlank { "none" }})",
+                                    color = theme.textTertiary,
+                                    fontSize = theme.scaledSp(10f),
+                                    fontFamily = theme.fontFlagCode,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Row {
+                                    IconButton(
+                                        enabled = idx > 0,
+                                        onClick = {
+                                            val m = editedSubs.toMutableList()
+                                            val item = m.removeAt(idx)
+                                            m.add(idx - 1, item)
+                                            editedSubs = m
                                         },
-                                        colors = SwitchDefaults.colors(
-                                            checkedThumbColor = Color.Black,
-                                            checkedTrackColor = AccentGreen,
-                                            uncheckedThumbColor = TextSecondary,
-                                            uncheckedTrackColor = AmoledCard
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(Icons.Default.ArrowUpward, contentDescription = "Move up", tint = if (idx > 0) theme.textSecondary else theme.textTertiary, modifier = Modifier.size(15.dp))
+                                    }
+                                    IconButton(
+                                        enabled = idx < editedSubs.lastIndex,
+                                        onClick = {
+                                            val m = editedSubs.toMutableList()
+                                            val item = m.removeAt(idx)
+                                            m.add(idx + 1, item)
+                                            editedSubs = m
+                                        },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(Icons.Default.ArrowDownward, contentDescription = "Move down", tint = if (idx < editedSubs.lastIndex) theme.textSecondary else theme.textTertiary, modifier = Modifier.size(15.dp))
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            val copy = sub.copy(
+                                                id = UUID.randomUUID().toString(),
+                                                name = "${sub.name}_copy",
+                                                isModified = true
+                                            )
+                                            val m = editedSubs.toMutableList()
+                                            m.add(idx + 1, copy)
+                                            editedSubs = m
+                                        },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(Icons.Default.ContentCopy, contentDescription = "Duplicate subflag", tint = theme.infoColor, modifier = Modifier.size(15.dp))
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            editedSubs = editedSubs.filterIndexed { i, _ -> i != idx }
+                                        },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(Icons.Default.Delete, contentDescription = "Remove subflag", tint = theme.errorColor, modifier = Modifier.size(15.dp))
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = sub.code,
+                                    onValueChange = { valStr ->
+                                        editedSubs = editedSubs.mapIndexed { i, s ->
+                                            if (i == idx) s.copy(code = valStr, isModified = true) else s
+                                        }
+                                    },
+                                    label = { Text("Code") },
+                                    singleLine = true,
+                                    colors = darkFieldColors(),
+                                    modifier = Modifier.weight(0.32f)
+                                )
+                                OutlinedTextField(
+                                    value = sub.name,
+                                    onValueChange = { valStr ->
+                                        editedSubs = editedSubs.mapIndexed { i, s ->
+                                            if (i == idx) s.copy(name = valStr, isModified = true) else s
+                                        }
+                                    },
+                                    label = { Text("Subflag Name") },
+                                    singleLine = true,
+                                    colors = darkFieldColors(),
+                                    modifier = Modifier.weight(0.50f)
+                                )
+                                if (sub.isBooleanValue) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier.weight(0.18f)
+                                    ) {
+                                        Text(
+                                            text = if (sub.isEnabled) "ON" else "OFF",
+                                            color = if (sub.isEnabled) theme.successColor else theme.errorColor,
+                                            fontSize = theme.scaledSp(9.5f),
+                                            fontWeight = FontWeight.Bold
                                         )
-                                    )
+                                        Switch(
+                                            checked = sub.isEnabled,
+                                            onCheckedChange = { enabledNow ->
+                                                editedSubs = editedSubs.mapIndexed { i, s ->
+                                                    if (i == idx) FlagTransferParserEngine.applySubFlagEnabled(s, enabledNow) else s
+                                                }
+                                            },
+                                            colors = theme.switchColors()
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                // Original vs Edited Preview & Per-Flag Change History Toggles
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = { showPreview = !showPreview },
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    // Original vs Edited Preview & Per-Flag Change History Toggles
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Default.Preview, contentDescription = null, tint = InfoBlue, modifier = Modifier.size(15.dp))
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(if (showPreview) "Hide Preview" else "Preview Entry", color = TextPrimary, fontSize = 11.5.sp)
+                        OutlinedButton(
+                            onClick = { showPreview = !showPreview },
+                            modifier = Modifier.weight(1f).heightIn(min = theme.minTouchTarget)
+                        ) {
+                            Icon(Icons.Default.Preview, contentDescription = null, tint = theme.infoColor, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(if (showPreview) "Hide Preview" else "Preview Entry", color = theme.textPrimary, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11.5f))
+                        }
+                        OutlinedButton(
+                            onClick = { showHistory = !showHistory },
+                            modifier = Modifier.weight(1f).heightIn(min = theme.minTouchTarget)
+                        ) {
+                            Text("History (${flagChangeHistory.size})", color = theme.textSecondary, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11.5f))
+                        }
                     }
-                    OutlinedButton(
-                        onClick = { showHistory = !showHistory },
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                    ) {
-                        Text("History (${flagChangeHistory.size})", color = TextSecondary, fontSize = 11.5.sp)
-                    }
-                }
 
-                if (showPreview) {
-                    val candidate = buildCandidate()
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(AmoledBackground)
-                            .border(1.dp, InfoBlue.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
-                            .padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text("ORIGINAL vs EDITED PREVIEW", color = InfoBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        Text("Before: ${flag.rawEntryString}", color = TextTertiary, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace)
-                        Text("After:  ${FlagTransferParserEngine.buildMappingLineFromFlag(candidate)}", color = AccentGreen, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace)
+                    if (showPreview) {
+                        val candidate = buildCandidate()
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(theme.background)
+                                .border(1.dp, theme.infoColor.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text("ORIGINAL vs EDITED PREVIEW", color = theme.infoColor, fontSize = theme.scaledSp(10f), fontWeight = FontWeight.Bold)
+                            Text("Before: ${flag.rawEntryString}", color = theme.textTertiary, fontSize = theme.scaledSp(10.5f), fontFamily = theme.fontFlagCode)
+                            Text("After:  ${FlagTransferParserEngine.buildMappingLineFromFlag(candidate)}", color = theme.successColor, fontSize = theme.scaledSp(10.5f), fontFamily = theme.fontFlagCode)
+                        }
                     }
-                }
 
-                if (showHistory) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(AmoledBackground)
-                            .border(1.dp, AmoledBorder, RoundedCornerShape(10.dp))
-                            .padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text("PER-FLAG CHANGE HISTORY", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        if (flagChangeHistory.isEmpty()) {
-                            Text("No saved edits recorded for this flag yet.", color = TextTertiary, fontSize = 11.sp)
-                        } else {
-                            flagChangeHistory.take(10).forEach { h ->
-                                Text("${h.fieldChanged}: ${h.oldValue} → ${h.newValue}", color = TextSecondary, fontSize = 10.5.sp)
+                    if (showHistory) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(theme.background)
+                                .border(1.dp, theme.border, RoundedCornerShape(10.dp))
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text("PER-FLAG CHANGE HISTORY", color = theme.textSecondary, fontSize = theme.scaledSp(10f), fontWeight = FontWeight.Bold)
+                            if (flagChangeHistory.isEmpty()) {
+                                Text("No saved edits recorded for this flag yet.", color = theme.textTertiary, fontSize = theme.scaledSp(11f))
+                            } else {
+                                flagChangeHistory.take(10).forEach { h ->
+                                    Text("${h.fieldChanged}: ${h.oldValue} → ${h.newValue}", color = theme.textSecondary, fontSize = theme.scaledSp(10.5f))
+                                }
                             }
                         }
                     }
-                }
 
-                HorizontalDivider(color = AmoledBorder)
+                    HorizontalDivider(color = theme.divider)
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            editedName = flag.originalName.ifBlank { flag.name }
-                            editedCode = flag.originalCode.ifBlank { flag.code }
-                            editedSubs = flag.originalSubFlags
-                            onResetToOriginal()
-                        },
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Default.Restore, contentDescription = null, tint = UpdatedOrange, modifier = Modifier.size(15.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Reset Flag", color = UpdatedOrange, fontSize = 11.5.sp)
+                        OutlinedButton(
+                            onClick = {
+                                editedName = flag.originalName.ifBlank { flag.name }
+                                editedCode = flag.originalCode.ifBlank { flag.code }
+                                editedSubs = flag.originalSubFlags
+                                onResetToOriginal()
+                            },
+                            modifier = Modifier.weight(1f).heightIn(min = theme.minTouchTarget)
+                        ) {
+                            Icon(Icons.Default.Restore, contentDescription = null, tint = theme.updatedColor, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Reset Flag", color = theme.updatedColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11.5f))
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val cand = buildCandidate()
+                                val errs = FlagTransferEngine.validateFlagEdit(cand)
+                                if (errs.isNotEmpty()) {
+                                    validationErrors = errs
+                                } else {
+                                    onSaveAsDraft(cand, "${cand.name} draft")
+                                }
+                            },
+                            modifier = Modifier.weight(1f).heightIn(min = theme.minTouchTarget)
+                        ) {
+                            Text("Save Draft", color = theme.textPrimary, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11.5f))
+                        }
                     }
-                    OutlinedButton(
-                        onClick = {
-                            val cand = buildCandidate()
-                            val errs = FlagTransferEngine.validateFlagEdit(cand)
-                            if (errs.isNotEmpty()) {
-                                validationErrors = errs
-                            } else {
-                                onSaveAsDraft(cand, "${cand.name} draft")
-                            }
-                        },
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                    ) {
-                        Text("Save Draft", color = TextPrimary, fontSize = 11.5.sp)
-                    }
-                }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    TextButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.heightIn(min = 48.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("Cancel", color = TextSecondary)
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            val cand = buildCandidate()
-                            val errs = FlagTransferEngine.validateFlagEdit(cand)
-                            if (errs.isNotEmpty()) {
-                                validationErrors = errs
-                            } else {
-                                onSaveChanges(cand)
-                                onDismiss()
-                            }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .testTag("btn_save_edited_flag")
-                    ) {
-                        Icon(Icons.Default.Save, contentDescription = null, tint = InfoBlue, modifier = Modifier.size(15.dp))
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text("Save Changes", color = TextPrimary, fontSize = 12.sp)
-                    }
-                    if (side == TransferFileSide.FILE_A) {
-                        Button(
+                        TextButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.heightIn(min = theme.minTouchTarget)
+                        ) {
+                            Text("Cancel", color = theme.textSecondary, fontFamily = theme.fontButton)
+                        }
+                        OutlinedButton(
                             onClick = {
                                 val cand = buildCandidate()
                                 val errs = FlagTransferEngine.validateFlagEdit(cand)
@@ -529,19 +492,42 @@ fun FlagEditDetailDialog(
                                     validationErrors = errs
                                 } else {
                                     onSaveChanges(cand)
-                                    onCopyEditedToB(cand)
                                     onDismiss()
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .testTag("btn_copy_edited_to_b")
+                                .heightIn(min = theme.minTouchTarget)
+                                .testTag("btn_save_edited_flag")
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Copy to B", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Icon(Icons.Default.Save, contentDescription = null, tint = theme.infoColor, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text("Save Changes", color = theme.textPrimary, fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f))
+                        }
+                        if (side == TransferFileSide.FILE_A) {
+                            Button(
+                                onClick = {
+                                    val cand = buildCandidate()
+                                    val errs = FlagTransferEngine.validateFlagEdit(cand)
+                                    if (errs.isNotEmpty()) {
+                                        validationErrors = errs
+                                    } else {
+                                        onSaveChanges(cand)
+                                        onCopyEditedToB(cand)
+                                        onDismiss()
+                                    }
+                                },
+                                colors = theme.primaryButtonColors(),
+                                shape = RoundedCornerShape(theme.buttonRadius),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = theme.minTouchTarget)
+                                    .testTag("btn_copy_edited_to_b")
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Copy to B", fontFamily = theme.fontButton, fontWeight = FontWeight.Bold, fontSize = theme.scaledSp(12f))
+                            }
                         }
                     }
                 }
@@ -560,199 +546,205 @@ fun TransferConfirmationAndConflictDialog(
 ) {
     var saveAsDefaultPref by remember { mutableStateOf(false) }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth(0.95f)
-                .heightIn(max = 640.dp)
-                .border(
-                    1.dp,
-                    if (request.conflicts.isNotEmpty() || request.isCopyAllAction) UpdatedOrange else AccentGreen,
-                    RoundedCornerShape(16.dp)
-                )
-                .testTag("transfer_confirm_conflict_dialog"),
-            colors = CardDefaults.cardColors(containerColor = AmoledCard),
-            shape = RoundedCornerShape(16.dp)
+    ScreenThemeScope(AppScreenTarget.DIALOGS) {
+        val theme = LocalMetaTheme.current
+        Dialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
-            Column(
+            Card(
                 modifier = Modifier
-                    .padding(16.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (request.conflicts.isNotEmpty()) "Confirm & Resolve Conflicts" else "Confirm Transfer",
-                        color = TextPrimary,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
+                    .fillMaxWidth(0.95f)
+                    .heightIn(max = 640.dp)
+                    .border(
+                        theme.cardBorderWidth,
+                        if (request.conflicts.isNotEmpty() || request.isCopyAllAction) theme.updatedColor else theme.accentBorder,
+                        RoundedCornerShape(theme.dialogRadius)
                     )
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Cancel transfer", tint = TextSecondary)
-                    }
-                }
-
-                Text(
-                    text = request.title,
-                    color = if (request.isCopyAllAction) UpdatedOrange else AccentGreen,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-
-                Text(
-                    text = "${request.nonConflictingFlags.size} new entries ready • ${request.conflicts.size} duplicates/conflicts detected",
-                    color = TextSecondary,
-                    fontSize = 12.sp
-                )
-
-                if (request.conflicts.isNotEmpty()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(AmoledBackground)
-                            .border(1.dp, UpdatedOrange.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
-                            .padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    .testTag("transfer_confirm_conflict_dialog"),
+                colors = CardDefaults.cardColors(containerColor = theme.dialog),
+                shape = RoundedCornerShape(theme.dialogRadius)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .padding(theme.dialogPadding)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "APPLY ACTION TO ALL ${request.conflicts.size} CONFLICTS",
-                            color = UpdatedOrange,
-                            fontSize = 10.sp,
+                            text = if (request.conflicts.isNotEmpty()) "Confirm & Resolve Conflicts" else "Confirm Transfer",
+                            color = theme.textPrimary,
+                            fontFamily = theme.fontDialog,
+                            fontSize = theme.scaledSp(16f),
                             fontWeight = FontWeight.Bold
                         )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            ConflictResolutionAction.entries.forEach { action ->
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(AmoledCard)
-                                        .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
-                                        .clickable { onApplyToAllConflicts(action, saveAsDefaultPref) }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                                ) {
-                                    Text(action.label, color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                }
-                            }
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = saveAsDefaultPref,
-                                onCheckedChange = { saveAsDefaultPref = it },
-                                colors = CheckboxDefaults.colors(checkedColor = AccentGreen, checkmarkColor = Color.Black)
-                            )
-                            Text("Save choice as default conflict preference", color = TextSecondary, fontSize = 11.sp)
+                        IconButton(onClick = onDismiss) {
+                            Icon(Icons.Default.Close, contentDescription = "Cancel transfer", tint = theme.textSecondary)
                         }
                     }
 
-                    request.conflicts.take(40).forEach { conflict ->
+                    Text(
+                        text = request.title,
+                        color = if (request.isCopyAllAction) theme.updatedColor else theme.accent,
+                        fontSize = theme.scaledSp(13.5f),
+                        fontWeight = FontWeight.SemiBold
+                    )
+
+                    Text(
+                        text = "${request.nonConflictingFlags.size} new entries ready • ${request.conflicts.size} duplicates/conflicts detected",
+                        color = theme.textSecondary,
+                        fontSize = theme.scaledSp(12f)
+                    )
+
+                    if (request.conflicts.isNotEmpty()) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(AmoledBackground)
-                                .border(1.dp, AmoledBorder, RoundedCornerShape(10.dp))
+                                .background(theme.background)
+                                .border(1.dp, theme.updatedColor.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
                                 .padding(10.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Default.Warning, contentDescription = null, tint = UpdatedOrange, modifier = Modifier.size(16.dp))
-                                Text(
-                                    text = "${conflict.incomingFlag.code}:${conflict.incomingFlag.name}",
-                                    color = TextPrimary,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            Text(conflict.matchReason, color = UpdatedOrange, fontSize = 11.sp)
                             Text(
-                                text = "Existing: ${conflict.existingFlagInB.subFlags.size} subs | Incoming: ${conflict.incomingFlag.subFlags.size} subs",
-                                color = TextSecondary,
-                                fontSize = 10.5.sp,
-                                fontFamily = FontFamily.Monospace
+                                text = "APPLY ACTION TO ALL ${request.conflicts.size} CONFLICTS",
+                                color = theme.updatedColor,
+                                fontSize = theme.scaledSp(10f),
+                                fontWeight = FontWeight.Bold
                             )
-                            if (conflict.subFlagConflicts.isNotEmpty()) {
-                                conflict.subFlagConflicts.take(4).forEach { sd ->
-                                    Text(
-                                        text = "• ${sd.conflictReason}: ${sd.existingSubCode ?: "?"}:${sd.existingSubName ?: "?"} → ${sd.incomingSubCode}:${sd.incomingSubName}",
-                                        color = TextTertiary,
-                                        fontSize = 10.sp
-                                    )
-                                }
-                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                ConflictResolutionAction.entries.forEach { act ->
-                                    if (act == ConflictResolutionAction.KEEP_BOTH && !conflict.canKeepBoth) return@forEach
-                                    val selected = conflict.selectedAction == act
+                                ConflictResolutionAction.entries.forEach { action ->
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(8.dp))
-                                            .background(if (selected) AccentGreenContainer else AmoledCard)
-                                            .border(
-                                                1.dp,
-                                                if (selected) AccentGreen else AmoledBorder,
-                                                RoundedCornerShape(8.dp)
-                                            )
-                                            .clickable { onActionChange(conflict.incomingFlag.id, act) }
-                                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                                            .background(theme.cardContainerColor())
+                                            .border(1.dp, theme.border, RoundedCornerShape(8.dp))
+                                            .clickable { onApplyToAllConflicts(action, saveAsDefaultPref) }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp)
                                     ) {
+                                        Text(action.label, color = theme.textPrimary, fontSize = theme.scaledSp(11f), fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(
+                                    checked = saveAsDefaultPref,
+                                    onCheckedChange = { saveAsDefaultPref = it },
+                                    colors = theme.checkboxColors()
+                                )
+                                Text("Save choice as default conflict preference", color = theme.textSecondary, fontSize = theme.scaledSp(11f))
+                            }
+                        }
+
+                        request.conflicts.take(40).forEach { conflict ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(theme.background)
+                                    .border(1.dp, theme.border, RoundedCornerShape(10.dp))
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Icon(Icons.Default.Warning, contentDescription = null, tint = theme.updatedColor, modifier = Modifier.size(16.dp))
+                                    Text(
+                                        text = "${conflict.incomingFlag.code}:${conflict.incomingFlag.name}",
+                                        color = theme.textPrimary,
+                                        fontFamily = theme.fontFlagName,
+                                        fontSize = theme.scaledSp(12.5f),
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                Text(conflict.matchReason, color = theme.updatedColor, fontSize = theme.scaledSp(11f))
+                                Text(
+                                    text = "Existing: ${conflict.existingFlagInB.subFlags.size} subs | Incoming: ${conflict.incomingFlag.subFlags.size} subs",
+                                    color = theme.textSecondary,
+                                    fontSize = theme.scaledSp(10.5f),
+                                    fontFamily = theme.fontFlagCode
+                                )
+                                if (conflict.subFlagConflicts.isNotEmpty()) {
+                                    conflict.subFlagConflicts.take(4).forEach { sd ->
                                         Text(
-                                            text = act.label,
-                                            color = if (selected) AccentGreen else TextSecondary,
-                                            fontSize = 11.sp,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                            text = "• ${sd.conflictReason}: ${sd.existingSubCode ?: "?"}:${sd.existingSubName ?: "?"} → ${sd.incomingSubCode}:${sd.incomingSubName}",
+                                            color = theme.textTertiary,
+                                            fontSize = theme.scaledSp(10f)
                                         )
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    ConflictResolutionAction.entries.forEach { act ->
+                                        if (act == ConflictResolutionAction.KEEP_BOTH && !conflict.canKeepBoth) return@forEach
+                                        val selected = conflict.selectedAction == act
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(if (selected) theme.accentContainer else theme.cardContainerColor())
+                                                .border(
+                                                    1.dp,
+                                                    if (selected) theme.accent else theme.border,
+                                                    RoundedCornerShape(8.dp)
+                                                )
+                                                .clickable { onActionChange(conflict.incomingFlag.id, act) }
+                                                .padding(horizontal = 8.dp, vertical = 5.dp)
+                                        ) {
+                                            Text(
+                                                text = act.label,
+                                                color = if (selected) theme.accent else theme.textSecondary,
+                                                fontSize = theme.scaledSp(11f),
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
+                        if (request.conflicts.size > 40) {
+                            Text(
+                                text = "Showing first 40 conflicts (${request.conflicts.size - 40} more will follow the default/batch rule).",
+                                color = theme.textTertiary,
+                                fontSize = theme.scaledSp(11f)
+                            )
+                        }
                     }
-                    if (request.conflicts.size > 40) {
-                        Text(
-                            text = "Showing first 40 conflicts (${request.conflicts.size - 40} more will follow the default/batch rule).",
-                            color = TextTertiary,
-                            fontSize = 11.sp
-                        )
-                    }
-                }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("Cancel", color = TextSecondary)
-                    }
-                    Button(
-                        onClick = onConfirm,
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .testTag("btn_confirm_transfer")
-                    ) {
-                        Text("Transfer Now", fontWeight = FontWeight.Bold)
+                        OutlinedButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.weight(1f).heightIn(min = theme.minTouchTarget)
+                        ) {
+                            Text("Cancel", color = theme.textSecondary, fontFamily = theme.fontButton)
+                        }
+                        Button(
+                            onClick = onConfirm,
+                            colors = theme.primaryButtonColors(),
+                            shape = RoundedCornerShape(theme.buttonRadius),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = theme.minTouchTarget)
+                                .testTag("btn_confirm_transfer")
+                        ) {
+                            Text("Transfer Now", fontFamily = theme.fontButton, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
@@ -802,279 +794,295 @@ fun AdvancedSelectionDialog(
     var renamingGroup by remember { mutableStateOf<SavedSelectionGroup?>(null) }
     var renameText by remember { mutableStateOf("") }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 640.dp)
-                .border(1.dp, AmoledBorder, RoundedCornerShape(16.dp)),
-            colors = CardDefaults.cardColors(containerColor = AmoledCard),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Column(
+    ScreenThemeScope(AppScreenTarget.DIALOGS) {
+        val theme = LocalMetaTheme.current
+        val infoArgb = theme.infoColor.toArgb().toLong() and 0xFFFFFFFFL
+        val onInfo = Color(
+            ThemeColorMath.ensureReadableForeground(
+                if (ThemeColorMath.isLightColor(infoArgb)) 0xFF0F172AL else 0xFFFFFFFFL,
+                infoArgb,
+                4.5f
+            )
+        )
+        Dialog(onDismissRequest = onDismiss) {
+            Card(
                 modifier = Modifier
-                    .padding(16.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .fillMaxWidth()
+                    .heightIn(max = 640.dp)
+                    .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.dialogRadius)),
+                colors = CardDefaults.cardColors(containerColor = theme.dialog),
+                shape = RoundedCornerShape(theme.dialogRadius)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier
+                        .padding(theme.dialogPadding)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("Selection Tools & Collections", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Close", tint = TextSecondary)
-                    }
-                }
-
-                // Target Side Switcher (File A vs File B kept independent)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    TransferFileSide.entries.forEach { sideOption ->
-                        val selected = targetSide == sideOption
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (selected) AccentGreenContainer else AmoledBackground)
-                                .border(1.dp, if (selected) AccentGreen else AmoledBorder, RoundedCornerShape(8.dp))
-                                .clickable { targetSide = sideOption }
-                                .padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = sideOption.label,
-                                color = if (selected) AccentGreen else TextSecondary,
-                                fontSize = 11.5.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                            )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Selection Tools & Collections", color = theme.textPrimary, fontFamily = theme.fontDialog, fontSize = theme.scaledSp(15f), fontWeight = FontWeight.Bold)
+                        IconButton(onClick = onDismiss) {
+                            Icon(Icons.Default.Close, contentDescription = "Close", tint = theme.textSecondary)
                         }
                     }
-                }
 
-                // 1. Flag Number Range (Independent for File A and File B + category filter option)
-                Text("Select by Flag Number Range (${targetSide.label})", color = AccentGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = numFrom,
-                        onValueChange = { numFrom = it },
-                        label = { Text("From Flag") },
-                        singleLine = true,
-                        colors = darkFieldColors(),
-                        modifier = Modifier.weight(1f).testTag("input_range_from")
-                    )
-                    OutlinedTextField(
-                        value = numTo,
-                        onValueChange = { numTo = it },
-                        label = { Text("To Flag") },
-                        singleLine = true,
-                        colors = darkFieldColors(),
-                        modifier = Modifier.weight(1f).testTag("input_range_to")
-                    )
-                    Button(
-                        onClick = {
-                            onSelectNumberRange(
-                                targetSide,
-                                numFrom.toIntOrNull() ?: 1,
-                                numTo.toIntOrNull() ?: 50,
-                                applyCatFilterToRange,
-                                replaceSelectionOnRange
-                            )
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("btn_apply_number_range")
-                    ) { Text("Select") }
-                }
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = applyCatFilterToRange,
-                        onCheckedChange = { applyCatFilterToRange = it },
-                        colors = CheckboxDefaults.colors(checkedColor = AccentGreen, checkmarkColor = Color.Black)
-                    )
-                    Text("Apply category filter ($activeCategoryFilter)", color = TextSecondary, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                }
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = replaceSelectionOnRange,
-                        onCheckedChange = { replaceSelectionOnRange = it },
-                        colors = CheckboxDefaults.colors(checkedColor = AccentGreen, checkmarkColor = Color.Black)
-                    )
-                    Text("Select only this range (uncheck to add)", color = TextSecondary, fontSize = 11.sp)
-                }
-
-                // 2. Category-Wise Select All / Deselect All + Subflag selection
-                HorizontalDivider(color = AmoledBorder)
-                Text("Category-Wise Selection (${targetSide.label})", color = AccentGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    categories.filter { it != "All Categories" }.forEach { cat ->
-                        val count = categoryCounts[cat] ?: 0
-                        val sel = selectedCatForAction == cat
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (sel) AccentGreenContainer else AmoledBackground)
-                                .border(1.dp, if (sel) AccentGreen else AmoledBorder, RoundedCornerShape(8.dp))
-                                .clickable { selectedCatForAction = cat }
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                text = "$cat ($count Flags)",
-                                color = if (sel) AccentGreen else TextPrimary,
-                                fontSize = 11.sp,
-                                fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1,
-                                softWrap = false
-                            )
+                    // Target Side Switcher (File A vs File B kept independent)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        TransferFileSide.entries.forEach { sideOption ->
+                            val selected = targetSide == sideOption
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (selected) theme.accentContainer else theme.background)
+                                    .border(1.dp, if (selected) theme.accent else theme.border, RoundedCornerShape(8.dp))
+                                    .clickable { targetSide = sideOption }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = sideOption.label,
+                                    color = if (selected) theme.accent else theme.textSecondary,
+                                    fontSize = theme.scaledSp(11.5f),
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                )
+                            }
                         }
                     }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    val catCount = categoryCounts[selectedCatForAction] ?: 0
-                    OutlinedButton(
-                        onClick = { onSelectCategoryFlags(targetSide, selectedCatForAction, false) },
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.heightIn(min = 42.dp).testTag("btn_dialog_cat_select")
-                    ) {
-                        Text("Select All $selectedCatForAction Flags ($catCount)", color = AccentGreen, fontSize = 11.sp)
-                    }
-                    OutlinedButton(
-                        onClick = { onDeselectCategoryFlags(targetSide, selectedCatForAction) },
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.heightIn(min = 42.dp).testTag("btn_dialog_cat_deselect")
-                    ) {
-                        Text("Deselect All $selectedCatForAction Flags", color = TextSecondary, fontSize = 11.sp)
-                    }
-                    OutlinedButton(
-                        onClick = { onSelectCategorySubFlags(targetSide, selectedCatForAction) },
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.heightIn(min = 42.dp).testTag("btn_dialog_cat_subflags")
-                    ) {
-                        Text("Select $selectedCatForAction Subflags", color = InfoBlue, fontSize = 11.sp)
-                    }
-                }
 
-                // 3. Code Range / Name Query / Subflag Count (File A helpers)
-                if (targetSide == TransferFileSide.FILE_A) {
-                    HorizontalDivider(color = AmoledBorder)
-                    Text("Select by Universal Code Range", color = AccentGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    // 1. Flag Number Range (Independent for File A and File B + category filter option)
+                    Text("Select by Flag Number Range (${targetSide.label})", color = theme.accent, fontSize = theme.scaledSp(11f), fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(value = codeMin, onValueChange = { codeMin = it }, label = { Text("Min Code") }, singleLine = true, colors = darkFieldColors(), modifier = Modifier.weight(1f))
-                        OutlinedTextField(value = codeMax, onValueChange = { codeMax = it }, label = { Text("Max Code") }, singleLine = true, colors = darkFieldColors(), modifier = Modifier.weight(1f))
+                        OutlinedTextField(
+                            value = numFrom,
+                            onValueChange = { numFrom = it },
+                            label = { Text("From Flag") },
+                            singleLine = true,
+                            colors = darkFieldColors(),
+                            modifier = Modifier.weight(1f).testTag("input_range_from")
+                        )
+                        OutlinedTextField(
+                            value = numTo,
+                            onValueChange = { numTo = it },
+                            label = { Text("To Flag") },
+                            singleLine = true,
+                            colors = darkFieldColors(),
+                            modifier = Modifier.weight(1f).testTag("input_range_to")
+                        )
                         Button(
                             onClick = {
-                                val lo = codeMin.toLongOrNull() ?: 0L
-                                val hi = codeMax.toLongOrNull() ?: Long.MAX_VALUE
-                                onSelectCodeRange(lo, hi)
+                                onSelectNumberRange(
+                                    targetSide,
+                                    numFrom.toIntOrNull() ?: 1,
+                                    numTo.toIntOrNull() ?: 50,
+                                    applyCatFilterToRange,
+                                    replaceSelectionOnRange
+                                )
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
-                            modifier = Modifier.heightIn(min = 48.dp)
-                        ) { Text("Select") }
+                            colors = theme.primaryButtonColors(),
+                            shape = RoundedCornerShape(theme.buttonRadius),
+                            modifier = Modifier.heightIn(min = theme.minTouchTarget).testTag("btn_apply_number_range")
+                        ) { Text("Select", fontFamily = theme.fontButton) }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = applyCatFilterToRange,
+                            onCheckedChange = { applyCatFilterToRange = it },
+                            colors = theme.checkboxColors()
+                        )
+                        Text("Apply category filter ($activeCategoryFilter)", color = theme.textSecondary, fontSize = theme.scaledSp(11f), modifier = Modifier.weight(1f))
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = replaceSelectionOnRange,
+                            onCheckedChange = { replaceSelectionOnRange = it },
+                            colors = theme.checkboxColors()
+                        )
+                        Text("Select only this range (uncheck to add)", color = theme.textSecondary, fontSize = theme.scaledSp(11f))
                     }
 
-                    Text("Select by Universal Flag Name", color = AccentGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(value = nameQuery, onValueChange = { nameQuery = it }, label = { Text("Name contains") }, singleLine = true, colors = darkFieldColors(), modifier = Modifier.weight(1f))
-                        Button(
-                            onClick = { onSelectByName(nameQuery) },
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
-                            modifier = Modifier.heightIn(min = 48.dp)
-                        ) { Text("Select") }
-                    }
-
-                    Text("Select by Subflag Count", color = AccentGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(value = minSubCount, onValueChange = { minSubCount = it }, label = { Text("Min Subs") }, singleLine = true, colors = darkFieldColors(), modifier = Modifier.weight(1f))
-                        OutlinedTextField(value = maxSubCount, onValueChange = { maxSubCount = it }, label = { Text("Max (opt)") }, singleLine = true, colors = darkFieldColors(), modifier = Modifier.weight(1f))
-                        Button(
-                            onClick = { onSelectBySubFlagCount(minSubCount.toIntOrNull() ?: 0, maxSubCount.toIntOrNull()) },
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
-                            modifier = Modifier.heightIn(min = 48.dp)
-                        ) { Text("Select") }
-                    }
-                }
-
-                HorizontalDivider(color = AmoledBorder)
-
-                // 4. Selection Collections (Save, Rename, Restore, Delete, Export, Copy to File B)
-                val sideCollections = savedGroups.filter { it.side == targetSide }
-                Text("Selection Collections (${sideCollections.size} in ${targetSide.label})", color = InfoBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = groupName,
-                        onValueChange = { groupName = it },
-                        label = { Text("Collection name (e.g. Reels Flags)") },
-                        singleLine = true,
-                        colors = darkFieldColors(),
-                        modifier = Modifier.weight(1f).testTag("input_collection_name")
-                    )
-                    Button(
-                        onClick = {
-                            onSaveSelectionGroup(targetSide, groupName)
-                            groupName = ""
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = InfoBlue, contentColor = Color.Black),
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("btn_save_collection")
-                    ) { Text("Save") }
-                }
-
-                if (sideCollections.isEmpty()) {
-                    Text(
-                        text = "No saved collections for ${targetSide.label} yet.",
-                        color = TextTertiary,
-                        fontSize = 11.sp
-                    )
-                } else {
-                    sideCollections.forEach { g ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(AmoledBackground)
-                                .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
-                                .padding(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                    // 2. Category-Wise Select All / Deselect All + Subflag selection
+                    HorizontalDivider(color = theme.divider)
+                    Text("Category-Wise Selection (${targetSide.label})", color = theme.accent, fontSize = theme.scaledSp(11f), fontWeight = FontWeight.Bold)
+                    Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        categories.filter { it != "All Categories" }.forEach { cat ->
+                            val count = categoryCounts[cat] ?: 0
+                            val sel = selectedCatForAction == cat
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (sel) theme.accentContainer else theme.background)
+                                    .border(1.dp, if (sel) theme.accent else theme.border, RoundedCornerShape(8.dp))
+                                    .clickable { selectedCatForAction = cat }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(g.name, color = TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                                    Text("${g.flagNames.size} flags • ${g.subFlagKeys.size} subflags • ${g.side.label}", color = TextTertiary, fontSize = 10.sp)
-                                }
-                                IconButton(
-                                    onClick = {
-                                        renamingGroup = g
-                                        renameText = g.name
-                                    },
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(Icons.Default.Edit, contentDescription = "Rename collection", tint = InfoBlue, modifier = Modifier.size(16.dp))
-                                }
-                                IconButton(onClick = { onDeleteGroup(g.id) }, modifier = Modifier.size(32.dp)) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Delete collection", tint = DangerRed, modifier = Modifier.size(16.dp))
-                                }
+                                Text(
+                                    text = "$cat ($count Flags)",
+                                    color = if (sel) theme.accent else theme.textPrimary,
+                                    fontSize = theme.scaledSp(11f),
+                                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
-                            Row(
-                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val catCount = categoryCounts[selectedCatForAction] ?: 0
+                        OutlinedButton(
+                            onClick = { onSelectCategoryFlags(targetSide, selectedCatForAction, false) },
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.heightIn(min = 42.dp).testTag("btn_dialog_cat_select")
+                        ) {
+                            Text("Select All $selectedCatForAction Flags ($catCount)", color = theme.accent, fontSize = theme.scaledSp(11f))
+                        }
+                        OutlinedButton(
+                            onClick = { onDeselectCategoryFlags(targetSide, selectedCatForAction) },
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.heightIn(min = 42.dp).testTag("btn_dialog_cat_deselect")
+                        ) {
+                            Text("Deselect All $selectedCatForAction Flags", color = theme.textSecondary, fontSize = theme.scaledSp(11f))
+                        }
+                        OutlinedButton(
+                            onClick = { onSelectCategorySubFlags(targetSide, selectedCatForAction) },
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.heightIn(min = 42.dp).testTag("btn_dialog_cat_subflags")
+                        ) {
+                            Text("Select $selectedCatForAction Subflags", color = theme.infoColor, fontSize = theme.scaledSp(11f))
+                        }
+                    }
+
+                    // 3. Code Range / Name Query / Subflag Count (File A helpers)
+                    if (targetSide == TransferFileSide.FILE_A) {
+                        HorizontalDivider(color = theme.divider)
+                        Text("Select by Universal Code Range", color = theme.accent, fontSize = theme.scaledSp(11f), fontWeight = FontWeight.Bold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(value = codeMin, onValueChange = { codeMin = it }, label = { Text("Min Code") }, singleLine = true, colors = darkFieldColors(), modifier = Modifier.weight(1f))
+                            OutlinedTextField(value = codeMax, onValueChange = { codeMax = it }, label = { Text("Max Code") }, singleLine = true, colors = darkFieldColors(), modifier = Modifier.weight(1f))
+                            Button(
+                                onClick = {
+                                    val lo = codeMin.toLongOrNull() ?: 0L
+                                    val hi = codeMax.toLongOrNull() ?: Long.MAX_VALUE
+                                    onSelectCodeRange(lo, hi)
+                                },
+                                colors = theme.primaryButtonColors(),
+                                shape = RoundedCornerShape(theme.buttonRadius),
+                                modifier = Modifier.heightIn(min = theme.minTouchTarget)
+                            ) { Text("Select", fontFamily = theme.fontButton) }
+                        }
+
+                        Text("Select by Universal Flag Name", color = theme.accent, fontSize = theme.scaledSp(11f), fontWeight = FontWeight.Bold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(value = nameQuery, onValueChange = { nameQuery = it }, label = { Text("Name contains") }, singleLine = true, colors = darkFieldColors(), modifier = Modifier.weight(1f))
+                            Button(
+                                onClick = { onSelectByName(nameQuery) },
+                                colors = theme.primaryButtonColors(),
+                                shape = RoundedCornerShape(theme.buttonRadius),
+                                modifier = Modifier.heightIn(min = theme.minTouchTarget)
+                            ) { Text("Select", fontFamily = theme.fontButton) }
+                        }
+
+                        Text("Select by Subflag Count", color = theme.accent, fontSize = theme.scaledSp(11f), fontWeight = FontWeight.Bold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(value = minSubCount, onValueChange = { minSubCount = it }, label = { Text("Min Subs") }, singleLine = true, colors = darkFieldColors(), modifier = Modifier.weight(1f))
+                            OutlinedTextField(value = maxSubCount, onValueChange = { maxSubCount = it }, label = { Text("Max (opt)") }, singleLine = true, colors = darkFieldColors(), modifier = Modifier.weight(1f))
+                            Button(
+                                onClick = { onSelectBySubFlagCount(minSubCount.toIntOrNull() ?: 0, maxSubCount.toIntOrNull()) },
+                                colors = theme.primaryButtonColors(),
+                                shape = RoundedCornerShape(theme.buttonRadius),
+                                modifier = Modifier.heightIn(min = theme.minTouchTarget)
+                            ) { Text("Select", fontFamily = theme.fontButton) }
+                        }
+                    }
+
+                    HorizontalDivider(color = theme.divider)
+
+                    // 4. Selection Collections (Save, Rename, Restore, Delete, Export, Copy to File B)
+                    val sideCollections = savedGroups.filter { it.side == targetSide }
+                    Text("Selection Collections (${sideCollections.size} in ${targetSide.label})", color = theme.infoColor, fontSize = theme.scaledSp(11f), fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = groupName,
+                            onValueChange = { groupName = it },
+                            label = { Text("Collection name (e.g. Reels Flags)") },
+                            singleLine = true,
+                            colors = darkFieldColors(),
+                            modifier = Modifier.weight(1f).testTag("input_collection_name")
+                        )
+                        Button(
+                            onClick = {
+                                onSaveSelectionGroup(targetSide, groupName)
+                                groupName = ""
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = theme.infoColor, contentColor = onInfo),
+                            shape = RoundedCornerShape(theme.buttonRadius),
+                            modifier = Modifier.heightIn(min = theme.minTouchTarget).testTag("btn_save_collection")
+                        ) { Text("Save", fontFamily = theme.fontButton) }
+                    }
+
+                    if (sideCollections.isEmpty()) {
+                        Text(
+                            text = "No saved collections for ${targetSide.label} yet.",
+                            color = theme.textTertiary,
+                            fontSize = theme.scaledSp(11f)
+                        )
+                    } else {
+                        sideCollections.forEach { g ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(theme.background)
+                                    .border(1.dp, theme.border, RoundedCornerShape(8.dp))
+                                    .padding(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                TextButton(onClick = { onRestoreGroup(targetSide, g) }) {
-                                    Text("Restore", color = AccentGreen, fontSize = 11.sp)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(g.name, color = theme.textPrimary, fontSize = theme.scaledSp(12.5f), fontWeight = FontWeight.SemiBold)
+                                        Text("${g.flagNames.size} flags • ${g.subFlagKeys.size} subflags • ${g.side.label}", color = theme.textTertiary, fontSize = theme.scaledSp(10f))
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            renamingGroup = g
+                                            renameText = g.name
+                                        },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(Icons.Default.Edit, contentDescription = "Rename collection", tint = theme.infoColor, modifier = Modifier.size(16.dp))
+                                    }
+                                    IconButton(onClick = { onDeleteGroup(g.id) }, modifier = Modifier.size(32.dp)) {
+                                        Icon(Icons.Default.Delete, contentDescription = "Delete collection", tint = theme.errorColor, modifier = Modifier.size(16.dp))
+                                    }
                                 }
-                                TextButton(onClick = { onExportGroup(g) }) {
-                                    Text("Export JSON", color = InfoBlue, fontSize = 11.sp)
-                                }
-                                if (g.side == TransferFileSide.FILE_A) {
-                                    TextButton(onClick = { onCopyGroupToB(g) }) {
-                                        Text("Copy to File B", color = UpdatedOrange, fontSize = 11.sp)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    TextButton(onClick = { onRestoreGroup(targetSide, g) }) {
+                                        Text("Restore", color = theme.accent, fontSize = theme.scaledSp(11f))
+                                    }
+                                    TextButton(onClick = { onExportGroup(g) }) {
+                                        Text("Export JSON", color = theme.infoColor, fontSize = theme.scaledSp(11f))
+                                    }
+                                    if (g.side == TransferFileSide.FILE_A) {
+                                        TextButton(onClick = { onCopyGroupToB(g) }) {
+                                            Text("Copy to File B", color = theme.updatedColor, fontSize = theme.scaledSp(11f))
+                                        }
                                     }
                                 }
                             }
@@ -1083,35 +1091,35 @@ fun AdvancedSelectionDialog(
                 }
             }
         }
-    }
 
-    renamingGroup?.let { target ->
-        AlertDialog(
-            onDismissRequest = { renamingGroup = null },
-            containerColor = AmoledCard,
-            title = { Text("Rename Collection", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
-            text = {
-                OutlinedTextField(
-                    value = renameText,
-                    onValueChange = { renameText = it },
-                    label = { Text("New collection name") },
-                    singleLine = true,
-                    colors = darkFieldColors(),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onRenameGroup(target.id, renameText)
-                        renamingGroup = null
-                    }
-                ) { Text("Rename", color = AccentGreen, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = {
-                TextButton(onClick = { renamingGroup = null }) { Text("Cancel", color = TextSecondary) }
-            }
-        )
+        renamingGroup?.let { target ->
+            AlertDialog(
+                onDismissRequest = { renamingGroup = null },
+                containerColor = theme.dialog,
+                title = { Text("Rename Collection", color = theme.textPrimary, fontFamily = theme.fontDialog, fontSize = theme.scaledSp(15f), fontWeight = FontWeight.Bold) },
+                text = {
+                    OutlinedTextField(
+                        value = renameText,
+                        onValueChange = { renameText = it },
+                        label = { Text("New collection name") },
+                        singleLine = true,
+                        colors = darkFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            onRenameGroup(target.id, renameText)
+                            renamingGroup = null
+                        }
+                    ) { Text("Rename", color = theme.accent, fontWeight = FontWeight.Bold) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { renamingGroup = null }) { Text("Cancel", color = theme.textSecondary) }
+                }
+            )
+        }
     }
 }
 
@@ -1128,44 +1136,48 @@ fun BulkEditAndFindReplaceDialog(
     var includeSubFlags by remember { mutableStateOf(true) }
     var categoryOverride by remember { mutableStateOf("") }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, AmoledBorder, RoundedCornerShape(16.dp)),
-            colors = CardDefaults.cardColors(containerColor = AmoledCard),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Bulk Edit & Find/Replace ($selectedCount selected)", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                OutlinedTextField(value = findText, onValueChange = { findText = it }, label = { Text("Find text or code") }, singleLine = true, colors = darkFieldColors(), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = replaceText, onValueChange = { replaceText = it }, label = { Text("Replace with") }, singleLine = true, colors = darkFieldColors(), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = categoryOverride, onValueChange = { categoryOverride = it }, label = { Text("Override Category (optional)") }, singleLine = true, colors = darkFieldColors(), modifier = Modifier.fillMaxWidth())
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Target Names", color = TextSecondary, fontSize = 12.sp)
-                    Switch(checked = targetNames, onCheckedChange = { targetNames = it }, colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = AccentGreen))
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Target Codes", color = TextSecondary, fontSize = 12.sp)
-                    Switch(checked = targetCodes, onCheckedChange = { targetCodes = it }, colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = AccentGreen))
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Include Subflags", color = TextSecondary, fontSize = 12.sp)
-                    Switch(checked = includeSubFlags, onCheckedChange = { includeSubFlags = it }, colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = AccentGreen))
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                        Text("Cancel", color = TextSecondary)
+    ScreenThemeScope(AppScreenTarget.DIALOGS) {
+        val theme = LocalMetaTheme.current
+        Dialog(onDismissRequest = onDismiss) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.dialogRadius)),
+                colors = CardDefaults.cardColors(containerColor = theme.dialog),
+                shape = RoundedCornerShape(theme.dialogRadius)
+            ) {
+                Column(modifier = Modifier.padding(theme.dialogPadding), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Bulk Edit & Find/Replace ($selectedCount selected)", color = theme.textPrimary, fontFamily = theme.fontDialog, fontSize = theme.scaledSp(15f), fontWeight = FontWeight.Bold)
+                    OutlinedTextField(value = findText, onValueChange = { findText = it }, label = { Text("Find text or code") }, singleLine = true, colors = darkFieldColors(), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = replaceText, onValueChange = { replaceText = it }, label = { Text("Replace with") }, singleLine = true, colors = darkFieldColors(), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = categoryOverride, onValueChange = { categoryOverride = it }, label = { Text("Override Category (optional)") }, singleLine = true, colors = darkFieldColors(), modifier = Modifier.fillMaxWidth())
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Target Names", color = theme.textSecondary, fontSize = theme.scaledSp(12f))
+                        Switch(checked = targetNames, onCheckedChange = { targetNames = it }, colors = theme.switchColors())
                     }
-                    Button(
-                        onClick = {
-                            onApply(findText, replaceText, targetNames, targetCodes, includeSubFlags, categoryOverride.trim().ifEmpty { null })
-                            onDismiss()
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                    ) {
-                        Text("Apply Edits", fontWeight = FontWeight.Bold)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Target Codes", color = theme.textSecondary, fontSize = theme.scaledSp(12f))
+                        Switch(checked = targetCodes, onCheckedChange = { targetCodes = it }, colors = theme.switchColors())
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Include Subflags", color = theme.textSecondary, fontSize = theme.scaledSp(12f))
+                        Switch(checked = includeSubFlags, onCheckedChange = { includeSubFlags = it }, colors = theme.switchColors())
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f).heightIn(min = theme.minTouchTarget)) {
+                            Text("Cancel", color = theme.textSecondary, fontFamily = theme.fontButton)
+                        }
+                        Button(
+                            onClick = {
+                                onApply(findText, replaceText, targetNames, targetCodes, includeSubFlags, categoryOverride.trim().ifEmpty { null })
+                                onDismiss()
+                            },
+                            colors = theme.primaryButtonColors(),
+                            shape = RoundedCornerShape(theme.buttonRadius),
+                            modifier = Modifier.weight(1f).heightIn(min = theme.minTouchTarget)
+                        ) {
+                            Text("Apply Edits", fontFamily = theme.fontButton, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
@@ -1182,39 +1194,43 @@ fun TransferFilenamePromptDialog(
 ) {
     var fileName by remember(initialFileName) { mutableStateOf(initialFileName) }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, AmoledBorder, RoundedCornerShape(16.dp)),
-            colors = CardDefaults.cardColors(containerColor = AmoledCard),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(title, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Text("Original imported files are never overwritten automatically. Choose a filename for SAF export:", color = TextSecondary, fontSize = 12.sp)
-                OutlinedTextField(
-                    value = fileName,
-                    onValueChange = { fileName = it },
-                    label = { Text("Export Filename (.json)") },
-                    singleLine = true,
-                    colors = darkFieldColors(),
-                    modifier = Modifier.fillMaxWidth().testTag("export_filename_input")
-                )
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                        Text("Cancel", color = TextSecondary)
-                    }
-                    Button(
-                        onClick = {
-                            val clean = fileName.trim().ifEmpty { initialFileName }
-                            val finalName = if (clean.endsWith(".json", ignoreCase = true)) clean else "$clean.json"
-                            onConfirmFileName(finalName)
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("btn_confirm_export_filename")
-                    ) {
-                        Text("Save .json", fontWeight = FontWeight.Bold)
+    ScreenThemeScope(AppScreenTarget.DIALOGS) {
+        val theme = LocalMetaTheme.current
+        Dialog(onDismissRequest = onDismiss) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.dialogRadius)),
+                colors = CardDefaults.cardColors(containerColor = theme.dialog),
+                shape = RoundedCornerShape(theme.dialogRadius)
+            ) {
+                Column(modifier = Modifier.padding(theme.dialogPadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(title, color = theme.textPrimary, fontFamily = theme.fontDialog, fontSize = theme.scaledSp(15f), fontWeight = FontWeight.Bold)
+                    Text("Original imported files are never overwritten automatically. Choose a filename for SAF export:", color = theme.textSecondary, fontSize = theme.scaledSp(12f))
+                    OutlinedTextField(
+                        value = fileName,
+                        onValueChange = { fileName = it },
+                        label = { Text("Export Filename (.json)") },
+                        singleLine = true,
+                        colors = darkFieldColors(),
+                        modifier = Modifier.fillMaxWidth().testTag("export_filename_input")
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f).heightIn(min = theme.minTouchTarget)) {
+                            Text("Cancel", color = theme.textSecondary, fontFamily = theme.fontButton)
+                        }
+                        Button(
+                            onClick = {
+                                val clean = fileName.trim().ifEmpty { initialFileName }
+                                val finalName = if (clean.endsWith(".json", ignoreCase = true)) clean else "$clean.json"
+                                onConfirmFileName(finalName)
+                            },
+                            colors = theme.primaryButtonColors(),
+                            shape = RoundedCornerShape(theme.buttonRadius),
+                            modifier = Modifier.weight(1f).heightIn(min = theme.minTouchTarget).testTag("btn_confirm_export_filename")
+                        ) {
+                            Text("Save .json", fontFamily = theme.fontButton, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }

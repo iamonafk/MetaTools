@@ -267,7 +267,7 @@ data class FontThemeConfig(
     val importedFonts: List<RegisteredFontEntry> = emptyList(),
     val favoriteFontIds: Set<String> = emptySet(),
     val recentFontIds: List<String> = emptyList(),
-    val fontPreviewSample: String = "MetaTools v2.11.97 • ig_android_reels_v2"
+    val fontPreviewSample: String = "MetaTools v2.11.98 • ig_android_reels_v2"
 )
 
 /**

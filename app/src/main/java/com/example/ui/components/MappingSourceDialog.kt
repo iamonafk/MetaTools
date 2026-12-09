@@ -42,18 +42,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.model.AppScreenTarget
 import com.example.model.MappingSource
-import com.example.ui.theme.AccentGreen
-import com.example.ui.theme.AccentGreenContainer
-import com.example.ui.theme.AmoledBackground
-import com.example.ui.theme.AmoledBorder
-import com.example.ui.theme.AmoledBorderHighlight
-import com.example.ui.theme.AmoledCard
-import com.example.ui.theme.AmoledCardHover
 import com.example.ui.theme.LocalMetaTheme
 import com.example.ui.theme.ScreenThemeScope
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
 
 @Composable
 fun MappingSourceDialog(
@@ -100,14 +90,15 @@ fun MappingSourceDialog(
                         Icon(
                             imageVector = Icons.Default.Layers,
                             contentDescription = null,
-                            tint = AccentGreen,
+                            tint = theme.accent,
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = "Mapping Source",
-                            color = TextPrimary,
-                            fontSize = 18.sp,
+                            color = theme.textPrimary,
+                            fontFamily = theme.fontHeading,
+                            fontSize = theme.scaledSp(18f),
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -119,7 +110,7 @@ fun MappingSourceDialog(
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Close",
-                            tint = TextSecondary,
+                            tint = theme.textSecondary,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -132,9 +123,9 @@ fun MappingSourceDialog(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(AmoledBackground)
-                            .border(1.dp, AmoledBorder, RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(theme.cardRadius))
+                            .background(theme.background)
+                            .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
                             .padding(14.dp)
                     ) {
                         Column {
@@ -145,8 +136,9 @@ fun MappingSourceDialog(
                             ) {
                                 Text(
                                     text = "ACTIVE MAPPING",
-                                    color = TextTertiary,
-                                    fontSize = 11.sp,
+                                    color = theme.textTertiary,
+                                    fontFamily = theme.fontCategoryHeader,
+                                    fontSize = theme.scaledSp(11f),
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.5.sp
                                 )
@@ -154,13 +146,14 @@ fun MappingSourceDialog(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(4.dp))
-                                        .background(AccentGreenContainer)
+                                        .background(theme.accentContainer)
                                         .padding(horizontal = 6.dp, vertical = 2.dp)
                                 ) {
                                     Text(
                                         text = if (currentSource.isCustom) "CUSTOM" else "BUILT-IN",
-                                        color = AccentGreen,
-                                        fontSize = 10.sp,
+                                        color = theme.accent,
+                                        fontFamily = theme.fontButton,
+                                        fontSize = theme.scaledSp(10f),
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -170,8 +163,9 @@ fun MappingSourceDialog(
 
                             Text(
                                 text = currentSource.name,
-                                color = TextPrimary,
-                                fontSize = 15.sp,
+                                color = theme.textPrimary,
+                                fontFamily = theme.fontHeading,
+                                fontSize = theme.scaledSp(15f),
                                 fontWeight = FontWeight.SemiBold
                             )
 
@@ -180,14 +174,16 @@ fun MappingSourceDialog(
                             Row {
                                 Text(
                                     text = "${currentSource.totalFlags} universal flags",
-                                    color = AccentGreen,
-                                    fontSize = 12.sp,
+                                    color = theme.accent,
+                                    fontFamily = theme.fontBody,
+                                    fontSize = theme.scaledSp(12f),
                                     fontWeight = FontWeight.Medium
                                 )
                                 Text(
                                     text = " • ${currentSource.totalSubFlags} sub-flags",
-                                    color = TextSecondary,
-                                    fontSize = 12.sp
+                                    color = theme.textSecondary,
+                                    fontFamily = theme.fontBody,
+                                    fontSize = theme.scaledSp(12f)
                                 )
                             }
                         }
@@ -195,7 +191,7 @@ fun MappingSourceDialog(
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
-                HorizontalDivider(color = AmoledBorder)
+                HorizontalDivider(color = theme.divider)
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // Options list
@@ -284,8 +280,9 @@ private fun SourceOptionItem(
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
-    val borderColor = if (isSelected) AccentGreen else AmoledBorder
-    val bg = if (isSelected) AmoledCardHover else AmoledBackground
+    val theme = LocalMetaTheme.current
+    val borderColor = if (isSelected) theme.accent else theme.border
+    val bg = if (isSelected) theme.cardHover else theme.background
 
     Row(
         modifier = Modifier
@@ -300,7 +297,7 @@ private fun SourceOptionItem(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (isSelected) AccentGreen else TextSecondary,
+            tint = if (isSelected) theme.accent else theme.textSecondary,
             modifier = Modifier.size(20.dp)
         )
 
@@ -309,14 +306,16 @@ private fun SourceOptionItem(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                color = if (isSelected) AccentGreen else TextPrimary,
-                fontSize = 14.sp,
+                color = if (isSelected) theme.accent else theme.textPrimary,
+                fontFamily = theme.fontBody,
+                fontSize = theme.scaledSp(14f),
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
             )
             Text(
                 text = subtitle,
-                color = TextSecondary,
-                fontSize = 11.5.sp
+                color = theme.textSecondary,
+                fontFamily = theme.fontBody,
+                fontSize = theme.scaledSp(11.5f)
             )
         }
 
@@ -324,7 +323,7 @@ private fun SourceOptionItem(
             Icon(
                 imageVector = Icons.Default.Check,
                 contentDescription = "Active",
-                tint = AccentGreen,
+                tint = theme.accent,
                 modifier = Modifier.size(18.dp)
             )
         }

@@ -1,5 +1,15 @@
 package com.example.ui.theme
 
+import androidx.compose.material3.ButtonColors
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CheckboxColors
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SliderColors
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SwitchColors
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -34,7 +44,9 @@ data class ResolvedMetaTheme(
     val primary: Color,
     val secondary: Color,
     val accent: Color,
+    val onAccent: Color,
     val accentContainer: Color,
+    val accentBorder: Color,
     val background: Color,
     val surface: Color,
     val card: Color,
@@ -54,12 +66,25 @@ data class ResolvedMetaTheme(
     val buttonBg: Color,
     val buttonContent: Color,
     val switchTrackActive: Color,
+    val switchThumbActive: Color,
+    val switchTrackInactive: Color,
+    val switchThumbInactive: Color,
     val checkboxActive: Color,
     val sliderActive: Color,
     val progressActive: Color,
+    val progressTrack: Color,
     val searchHighlight: Color,
+    val inputBackground: Color,
     val errorColor: Color,
+    val errorContainer: Color,
+    val errorContent: Color,
     val successColor: Color,
+    val warningColor: Color,
+    val warningContainer: Color,
+    val updatedColor: Color,
+    val updatedContainer: Color,
+    val infoColor: Color,
+    val infoContainer: Color,
 
     // Fonts & Typography
     val fontGlobal: FontFamily,
@@ -107,7 +132,11 @@ data class ResolvedMetaTheme(
 ) {
     fun scaledSp(baseSp: Float): TextUnit = (baseSp * effectiveFontScale).coerceIn(8f, 38f).sp
 
-    fun cardContainerColor(): Color = card.copy(alpha = cardAlpha)
+    fun cardContainerColor(): Color {
+        val hasPhoto = !activePhoto.internalFilePath.isNullOrBlank()
+        val a = if (hasPhoto && !config.accessibility.reduceTransparency) minOf(cardAlpha, 0.90f) else cardAlpha
+        return card.copy(alpha = a)
+    }
 
     fun textStyle(
         slot: FontSlot = FontSlot.BODY,
@@ -137,6 +166,74 @@ data class ResolvedMetaTheme(
             color = color
         )
     }
+
+    @Composable
+    fun outlinedFieldColors(
+        container: Color = inputBackground
+    ): TextFieldColors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = container,
+        unfocusedContainerColor = container,
+        disabledContainerColor = container.copy(alpha = 0.6f),
+        focusedBorderColor = accent,
+        unfocusedBorderColor = border,
+        disabledBorderColor = divider,
+        focusedTextColor = textPrimary,
+        unfocusedTextColor = textPrimary,
+        disabledTextColor = textTertiary,
+        focusedLabelColor = accent,
+        unfocusedLabelColor = textSecondary,
+        focusedPlaceholderColor = textTertiary,
+        unfocusedPlaceholderColor = textTertiary,
+        cursorColor = accent
+    )
+
+    @Composable
+    fun switchColors(): SwitchColors = SwitchDefaults.colors(
+        checkedThumbColor = switchThumbActive,
+        checkedTrackColor = switchTrackActive,
+        checkedBorderColor = switchTrackActive,
+        uncheckedThumbColor = switchThumbInactive,
+        uncheckedTrackColor = switchTrackInactive,
+        uncheckedBorderColor = border
+    )
+
+    @Composable
+    fun checkboxColors(): CheckboxColors = CheckboxDefaults.colors(
+        checkedColor = checkboxActive,
+        checkmarkColor = onAccent,
+        uncheckedColor = textSecondary
+    )
+
+    @Composable
+    fun sliderColors(): SliderColors = SliderDefaults.colors(
+        thumbColor = sliderActive,
+        activeTrackColor = sliderActive,
+        inactiveTrackColor = border
+    )
+
+    @Composable
+    fun primaryButtonColors(): ButtonColors = ButtonDefaults.buttonColors(
+        containerColor = accent,
+        contentColor = onAccent,
+        disabledContainerColor = cardHover,
+        disabledContentColor = textTertiary
+    )
+
+    @Composable
+    fun actionButtonColors(): ButtonColors = ButtonDefaults.buttonColors(
+        containerColor = buttonBg,
+        contentColor = buttonContent,
+        disabledContainerColor = cardHover,
+        disabledContentColor = textTertiary
+    )
+
+    @Composable
+    fun dangerButtonColors(): ButtonColors = ButtonDefaults.buttonColors(
+        containerColor = errorColor,
+        contentColor = Color.White,
+        disabledContainerColor = cardHover,
+        disabledContentColor = textTertiary
+    )
 }
 
 fun resolveMetaTheme(
@@ -162,13 +259,23 @@ fun resolveMetaTheme(
     val isLight = ThemeColorMath.isLightColor(bgArgb)
 
     val rawCardArgb = screenOv?.cardColorOverride ?: config.cards.backgroundColorOverride ?: c.cardColor
+    val dialogBgArgb = config.dialogs.backgroundColorOverride ?: c.dialogColor
     val rawAccentArgb = screenOv?.accentOverride ?: c.accentColor
+    val adaptedAccentArgb = ThemeColorMath.ensureContrastOnSurface(rawAccentArgb, rawCardArgb, minRatio = 3.2f)
+    val onAccentArgb = ThemeColorMath.ensureReadableForeground(
+        if (ThemeColorMath.isLightColor(adaptedAccentArgb)) 0xFF0F172AL else 0xFFFFFFFFL,
+        adaptedAccentArgb,
+        4.5f
+    )
+
     val rawPrimaryText = screenOv?.textPrimaryOverride ?: c.primaryTextColor
 
-    // Accessibility high contrast / boost guards
+    // Accessibility / readability contrast guards
     val finalPrimaryText = if (acc.highContrastMode || acc.extraContrastTextBoost) {
         ThemeColorMath.ensureReadableForeground(rawPrimaryText, bgArgb, if (acc.highContrastMode) 7.0f else 4.5f)
-    } else rawPrimaryText
+    } else {
+        ThemeColorMath.ensureReadableForeground(rawPrimaryText, rawCardArgb, 4.5f)
+    }
 
     val finalBorderArgb = when {
         acc.highContrastMode -> if (isLight) 0xFF1F2937L else 0xFFFFFFFFL
@@ -176,15 +283,24 @@ fun resolveMetaTheme(
     }
 
     val rawButtonBg = config.buttons.backgroundColorOverride ?: c.buttonColor
-    val safeButtonBg = if (acc.autoFixLowContrastButtons && ThemeColorMath.computeContrastRatio(rawButtonBg, bgArgb) < 3.0f) {
-        if (isLight) 0xFF111111L else 0xFFFFFFFFL
+    val safeButtonBg = if (acc.autoFixLowContrastButtons && ThemeColorMath.computeContrastRatio(rawButtonBg, bgArgb) < 2.2f) {
+        if (isLight) 0xFF111827L else 0xFFFFFFFFL
     } else rawButtonBg
 
     val rawBtnText = config.buttons.textColorOverride ?: ThemeColorMath.ensureReadableForeground(
-        if (ThemeColorMath.isLightColor(safeButtonBg)) 0xFF000000L else 0xFFFFFFFFL,
+        if (ThemeColorMath.isLightColor(safeButtonBg)) 0xFF0F172AL else 0xFFFFFFFFL,
         safeButtonBg,
         4.5f
     )
+
+    val adaptedErrorArgb = ThemeColorMath.ensureContrastOnSurface(c.errorColor, rawCardArgb, 3.6f)
+    val adaptedSuccessArgb = ThemeColorMath.ensureContrastOnSurface(c.successColor, rawCardArgb, 3.4f)
+    val baseWarningArgb = if (isLight) 0xFFB45309L else 0xFFF59E0BL
+    val adaptedWarningArgb = ThemeColorMath.ensureContrastOnSurface(baseWarningArgb, rawCardArgb, 3.4f)
+    val baseUpdatedArgb = if (isLight) 0xFFC2410CL else 0xFFFF9800L
+    val adaptedUpdatedArgb = ThemeColorMath.ensureContrastOnSurface(baseUpdatedArgb, rawCardArgb, 3.4f)
+    val baseInfoArgb = if (isLight) 0xFF0284C7L else 0xFF38BDF8L
+    val adaptedInfoArgb = ThemeColorMath.ensureContrastOnSurface(baseInfoArgb, rawCardArgb, 3.4f)
 
     val activePhoto = screenOv?.photoOverride?.takeIf { !it.internalFilePath.isNullOrBlank() }
         ?: config.background.screenPhotos[screenTarget]?.takeIf { !it.internalFilePath.isNullOrBlank() }
@@ -228,6 +344,29 @@ fun resolveMetaTheme(
 
     val audit = ThemeColorMath.auditContrast(finalPrimaryText, bgArgb, acc.minimumTargetContrastRatio)
 
+    val cardHoverArgb = ThemeColorMath.lerpArgb(rawCardArgb, if (isLight) 0xFFE2E8F0L else 0xFF262626L, 0.45f)
+    val switchTrackArgb = ThemeColorMath.ensureContrastOnSurface(
+        config.controls.switchActiveTrackOverride ?: c.switchColor,
+        rawCardArgb,
+        2.6f
+    )
+    val switchThumbActiveArgb = config.controls.switchActiveThumbOverride ?: ThemeColorMath.ensureReadableForeground(
+        if (ThemeColorMath.isLightColor(switchTrackArgb)) 0xFF0F172AL else 0xFFFFFFFFL,
+        switchTrackArgb,
+        4.5f
+    )
+    val inputBgArgb = if (isLight) {
+        ThemeColorMath.lerpArgb(bgArgb, rawCardArgb, 0.35f)
+    } else {
+        ThemeColorMath.lerpArgb(bgArgb, rawCardArgb, 0.2f)
+    }
+    val errorContainerArgb = ThemeColorMath.lerpArgb(rawCardArgb, adaptedErrorArgb, if (isLight) 0.12f else 0.18f)
+    val errorContentArgb = ThemeColorMath.ensureReadableForeground(
+        if (isLight) adaptedErrorArgb else ThemeColorMath.lerpArgb(adaptedErrorArgb, 0xFFFFFFFFL, 0.65f),
+        errorContainerArgb,
+        4.5f
+    )
+
     return ResolvedMetaTheme(
         config = config,
         screenTarget = screenTarget,
@@ -235,36 +374,51 @@ fun resolveMetaTheme(
         deviceFonts = deviceFonts,
         primary = Color(c.primaryColor),
         secondary = Color(c.secondaryColor),
-        accent = Color(rawAccentArgb),
-        accentContainer = Color(rawAccentArgb).copy(alpha = if (isLight) 0.14f else 0.16f),
+        accent = Color(adaptedAccentArgb),
+        onAccent = Color(onAccentArgb),
+        accentContainer = Color(adaptedAccentArgb).copy(alpha = if (isLight) 0.12f else 0.16f),
+        accentBorder = Color(adaptedAccentArgb).copy(alpha = if (isLight) 0.45f else 0.55f),
         background = Color(bgArgb),
         surface = Color(c.surfaceColor),
         card = Color(rawCardArgb),
-        cardHover = Color(ThemeColorMath.lerpArgb(rawCardArgb, if (isLight) 0xFFE5E7EBL else 0xFF242424L, 0.35f)),
-        dialog = Color(config.dialogs.backgroundColorOverride ?: c.dialogColor),
+        cardHover = Color(cardHoverArgb),
+        dialog = Color(dialogBgArgb),
         navigationBg = Color(config.bottomNav.backgroundColorOverride ?: c.navigationColor)
             .copy(alpha = if (acc.reduceTransparency) 1f else config.bottomNav.transparency.coerceIn(0.4f, 1f)),
         toolbarBg = Color(config.appBar.backgroundColorOverride ?: c.toolbarColor)
             .copy(alpha = if (acc.reduceTransparency) 1f else config.appBar.transparency.coerceIn(0.4f, 1f)),
-        selectedItem = Color(c.selectedItemColor),
-        unselectedItem = Color(c.unselectedItemColor),
+        selectedItem = Color(ThemeColorMath.ensureContrastOnSurface(c.selectedItemColor, config.bottomNav.backgroundColorOverride ?: c.navigationColor, 3.2f)),
+        unselectedItem = Color(ThemeColorMath.ensureReadableForeground(c.unselectedItemColor, config.bottomNav.backgroundColorOverride ?: c.navigationColor, 3.0f)),
         textPrimary = Color(finalPrimaryText),
-        textSecondary = Color(ThemeColorMath.ensureReadableForeground(c.secondaryTextColor, rawCardArgb, 3.0f)),
-        textTertiary = Color(c.disabledTextColor),
+        textSecondary = Color(ThemeColorMath.ensureReadableForeground(c.secondaryTextColor, rawCardArgb, 3.5f)),
+        textTertiary = Color(ThemeColorMath.ensureReadableForeground(c.disabledTextColor, rawCardArgb, 2.8f)),
         border = Color(finalBorderArgb),
-        borderHighlight = Color(ThemeColorMath.lerpArgb(finalBorderArgb, rawAccentArgb, 0.35f)),
-        divider = Color(c.dividerColor).copy(alpha = layout.dividerOpacity.coerceIn(0.1f, 1f)),
-        iconTint = Color(config.icons.primaryColorOverride ?: c.iconColor)
+        borderHighlight = Color(ThemeColorMath.lerpArgb(finalBorderArgb, adaptedAccentArgb, 0.35f)),
+        divider = Color(c.dividerColor).copy(alpha = layout.dividerOpacity.coerceIn(0.15f, 1f)),
+        iconTint = Color(ThemeColorMath.ensureReadableForeground(config.icons.primaryColorOverride ?: c.iconColor, rawCardArgb, 3.2f))
             .copy(alpha = config.icons.iconAlpha.coerceIn(0.3f, 1f)),
         buttonBg = Color(safeButtonBg).copy(alpha = if (acc.reduceTransparency) 1f else config.buttons.transparency),
         buttonContent = Color(rawBtnText),
-        switchTrackActive = Color(config.controls.switchActiveTrackOverride ?: c.switchColor),
-        checkboxActive = Color(config.controls.checkboxCheckedOverride ?: c.checkboxColor),
-        sliderActive = Color(config.controls.sliderActiveTrackOverride ?: c.sliderColor),
-        progressActive = Color(config.controls.progressActiveOverride ?: c.progressColor),
-        searchHighlight = Color(config.searchUi.highlightColorOverride ?: c.searchHighlightColor),
-        errorColor = Color(c.errorColor),
-        successColor = Color(c.successColor),
+        switchTrackActive = Color(switchTrackArgb),
+        switchThumbActive = Color(switchThumbActiveArgb),
+        switchTrackInactive = Color(config.controls.switchInactiveTrackOverride ?: cardHoverArgb),
+        switchThumbInactive = Color(config.controls.switchInactiveThumbOverride ?: ThemeColorMath.ensureReadableForeground(c.secondaryTextColor, cardHoverArgb, 3.0f)),
+        checkboxActive = Color(ThemeColorMath.ensureContrastOnSurface(config.controls.checkboxCheckedOverride ?: c.checkboxColor, rawCardArgb, 3.0f)),
+        sliderActive = Color(ThemeColorMath.ensureContrastOnSurface(config.controls.sliderActiveTrackOverride ?: c.sliderColor, rawCardArgb, 3.0f)),
+        progressActive = Color(ThemeColorMath.ensureContrastOnSurface(config.controls.progressActiveOverride ?: c.progressColor, rawCardArgb, 3.0f)),
+        progressTrack = Color(cardHoverArgb),
+        searchHighlight = Color(ThemeColorMath.ensureContrastOnSurface(config.searchUi.highlightColorOverride ?: c.searchHighlightColor, rawCardArgb, 3.2f)),
+        inputBackground = Color(inputBgArgb),
+        errorColor = Color(adaptedErrorArgb),
+        errorContainer = Color(errorContainerArgb),
+        errorContent = Color(errorContentArgb),
+        successColor = Color(adaptedSuccessArgb),
+        warningColor = Color(adaptedWarningArgb),
+        warningContainer = Color(adaptedWarningArgb).copy(alpha = if (isLight) 0.13f else 0.16f),
+        updatedColor = Color(adaptedUpdatedArgb),
+        updatedContainer = Color(adaptedUpdatedArgb).copy(alpha = if (isLight) 0.13f else 0.16f),
+        infoColor = Color(adaptedInfoArgb),
+        infoContainer = Color(adaptedInfoArgb).copy(alpha = if (isLight) 0.13f else 0.16f),
         fontGlobal = resolveSlotFont(FontSlot.GLOBAL),
         fontHeading = resolveSlotFont(FontSlot.HEADING),
         fontBody = resolveSlotFont(FontSlot.BODY),

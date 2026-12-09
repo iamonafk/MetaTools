@@ -79,15 +79,6 @@ import com.example.ui.components.MultiFileCompareSetupSection
 import com.example.ui.components.PasteMappingJsonDialog
 import com.example.ui.components.SessionDiffSetupSection
 import com.example.ui.components.OperationProgressBanner
-import com.example.ui.theme.AccentGreen
-import com.example.ui.theme.AccentGreenContainer
-import com.example.ui.theme.AmoledBackground
-import com.example.ui.theme.AmoledBorder
-import com.example.ui.theme.AmoledCard
-import com.example.ui.theme.AmoledCardHover
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
 import com.example.ui.theme.LocalMetaTheme
 import com.example.viewmodel.ActiveToolTab
 import com.example.viewmodel.AppTab
@@ -407,15 +398,15 @@ fun ToolsScreen(
             }
         }
 
-        // Quick Launch Card for JSON Code to Name Converter (New)
+        // Quick Launch Card for JSON Code to Name Converter
         Card(
             onClick = { viewModel.selectToolTab(ActiveToolTab.CODE_TO_NAME_CONVERTER) },
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, AccentGreen.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                .border(theme.cardBorderWidth, theme.accentBorder, RoundedCornerShape(theme.cardRadius))
                 .testTag("card_open_code_to_name"),
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = AmoledCard)
+            shape = RoundedCornerShape(theme.cardRadius),
+            colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor())
         ) {
             Row(
                 modifier = Modifier
@@ -427,13 +418,13 @@ fun ToolsScreen(
                     modifier = Modifier
                         .size(38.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(AccentGreenContainer),
+                        .background(theme.accentContainer),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.AutoFixHigh,
                         contentDescription = null,
-                        tint = AccentGreen,
+                        tint = theme.accent,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -443,14 +434,16 @@ fun ToolsScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "JSON Code to Name Converter",
-                        color = TextPrimary,
-                        fontSize = 14.sp,
+                        color = theme.textPrimary,
+                        fontFamily = theme.fontHeading,
+                        fontSize = theme.scaledSp(14f),
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "Convert numeric-code JSON backups into readable name-based JSON backups with coverage analysis",
-                        color = TextSecondary,
-                        fontSize = 12.sp,
+                        color = theme.textSecondary,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(12f),
                         lineHeight = 15.sp
                     )
                 }
@@ -458,21 +451,21 @@ fun ToolsScreen(
                 Icon(
                     imageVector = Icons.Default.ChevronRight,
                     contentDescription = null,
-                    tint = TextTertiary,
+                    tint = theme.textTertiary,
                     modifier = Modifier.size(20.dp)
                 )
             }
         }
 
-        // Quick Launch Card for Flag Information (New)
+        // Quick Launch Card for Flag Information
         Card(
             onClick = { viewModel.selectToolTab(ActiveToolTab.FLAG_INFORMATION) },
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp))
+                .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
                 .testTag("card_open_flag_information"),
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = AmoledCard)
+            shape = RoundedCornerShape(theme.cardRadius),
+            colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor())
         ) {
             Row(
                 modifier = Modifier
@@ -484,13 +477,13 @@ fun ToolsScreen(
                     modifier = Modifier
                         .size(38.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(AccentGreenContainer),
+                        .background(theme.accentContainer),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Info,
                         contentDescription = null,
-                        tint = AccentGreen,
+                        tint = theme.accent,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -500,14 +493,16 @@ fun ToolsScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Flag Information",
-                        color = TextPrimary,
-                        fontSize = 14.sp,
+                        color = theme.textPrimary,
+                        fontFamily = theme.fontHeading,
+                        fontSize = theme.scaledSp(14f),
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "Paste raw flag info, separate into editable cards, copy fields individually, or copy all",
-                        color = TextSecondary,
-                        fontSize = 12.sp,
+                        color = theme.textSecondary,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(12f),
                         lineHeight = 15.sp
                     )
                 }
@@ -515,7 +510,7 @@ fun ToolsScreen(
                 Icon(
                     imageVector = Icons.Default.ChevronRight,
                     contentDescription = null,
-                    tint = TextTertiary,
+                    tint = theme.textTertiary,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -526,10 +521,10 @@ fun ToolsScreen(
             onClick = { viewModel.selectToolTab(ActiveToolTab.FLAG_ANALYSIS) },
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp))
+                .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
                 .testTag("card_open_flag_analysis"),
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = AmoledCard)
+            shape = RoundedCornerShape(theme.cardRadius),
+            colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor())
         ) {
             Row(
                 modifier = Modifier
@@ -541,13 +536,13 @@ fun ToolsScreen(
                     modifier = Modifier
                         .size(38.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(AccentGreenContainer),
+                        .background(theme.accentContainer),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Search,
                         contentDescription = null,
-                        tint = AccentGreen,
+                        tint = theme.accent,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -557,14 +552,16 @@ fun ToolsScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Flag Analysis",
-                        color = TextPrimary,
-                        fontSize = 14.sp,
+                        color = theme.textPrimary,
+                        fontFamily = theme.fontHeading,
+                        fontSize = theme.scaledSp(14f),
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "Import iBackup/JSON, resolve numeric codes with database, toggle flags, and export",
-                        color = TextSecondary,
-                        fontSize = 12.sp,
+                        color = theme.textSecondary,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(12f),
                         lineHeight = 15.sp
                     )
                 }
@@ -572,7 +569,7 @@ fun ToolsScreen(
                 Icon(
                     imageVector = Icons.Default.ChevronRight,
                     contentDescription = null,
-                    tint = TextTertiary,
+                    tint = theme.textTertiary,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -583,10 +580,10 @@ fun ToolsScreen(
             onClick = { viewModel.selectToolTab(ActiveToolTab.IBACKUP_CONVERTER) },
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp))
+                .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
                 .testTag("card_open_ibackup_converter"),
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = AmoledCard)
+            shape = RoundedCornerShape(theme.cardRadius),
+            colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor())
         ) {
             Row(
                 modifier = Modifier
@@ -598,13 +595,13 @@ fun ToolsScreen(
                     modifier = Modifier
                         .size(38.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF262626)),
+                        .background(theme.infoContainer),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.SwapVert,
                         contentDescription = null,
-                        tint = Color(0xFF64B5F6),
+                        tint = theme.infoColor,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -614,14 +611,16 @@ fun ToolsScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "iBackup ↔ JSON Converter",
-                        color = TextPrimary,
-                        fontSize = 14.sp,
+                        color = theme.textPrimary,
+                        fontFamily = theme.fontHeading,
+                        fontSize = theme.scaledSp(14f),
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "Convert Instagram iBackup to JSON or package JSON into .ibackup",
-                        color = TextSecondary,
-                        fontSize = 12.sp,
+                        color = theme.textSecondary,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(12f),
                         lineHeight = 15.sp
                     )
                 }
@@ -629,7 +628,7 @@ fun ToolsScreen(
                 Icon(
                     imageVector = Icons.Default.ChevronRight,
                     contentDescription = null,
-                    tint = TextTertiary,
+                    tint = theme.textTertiary,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -640,10 +639,10 @@ fun ToolsScreen(
             onClick = { viewModel.selectToolTab(ActiveToolTab.FLAG_TRANSFER_MANAGER) },
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, AccentGreen.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                .border(theme.cardBorderWidth, theme.accentBorder, RoundedCornerShape(theme.cardRadius))
                 .testTag("card_open_flag_transfer"),
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = AmoledCard)
+            shape = RoundedCornerShape(theme.cardRadius),
+            colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor())
         ) {
             Row(
                 modifier = Modifier
@@ -655,13 +654,13 @@ fun ToolsScreen(
                     modifier = Modifier
                         .size(38.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(AccentGreenContainer),
+                        .background(theme.accentContainer),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.DriveFileMove,
                         contentDescription = null,
-                        tint = AccentGreen,
+                        tint = theme.accent,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -671,14 +670,16 @@ fun ToolsScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Flag Transfer Manager",
-                        color = TextPrimary,
-                        fontSize = 14.sp,
+                        color = theme.textPrimary,
+                        fontFamily = theme.fontHeading,
+                        fontSize = theme.scaledSp(14f),
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "Browse File A & B, select & edit individual flags or subflags, resolve conflicts, and export",
-                        color = TextSecondary,
-                        fontSize = 12.sp,
+                        color = theme.textSecondary,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(12f),
                         lineHeight = 15.sp
                     )
                 }
@@ -686,7 +687,7 @@ fun ToolsScreen(
                 Icon(
                     imageVector = Icons.Default.ChevronRight,
                     contentDescription = null,
-                    tint = TextTertiary,
+                    tint = theme.textTertiary,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -697,10 +698,10 @@ fun ToolsScreen(
             onClick = { viewModel.selectToolTab(ActiveToolTab.BACKUP_FILE_MAKER) },
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, AccentGreen.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                .border(theme.cardBorderWidth, theme.accentBorder, RoundedCornerShape(theme.cardRadius))
                 .testTag("card_open_backup_maker"),
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = AmoledCard)
+            shape = RoundedCornerShape(theme.cardRadius),
+            colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor())
         ) {
             Row(
                 modifier = Modifier
@@ -712,13 +713,13 @@ fun ToolsScreen(
                     modifier = Modifier
                         .size(38.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(AccentGreenContainer),
+                        .background(theme.accentContainer),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Build,
                         contentDescription = null,
-                        tint = AccentGreen,
+                        tint = theme.accent,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -728,14 +729,16 @@ fun ToolsScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Backup File Maker",
-                        color = TextPrimary,
-                        fontSize = 14.sp,
+                        color = theme.textPrimary,
+                        fontFamily = theme.fontHeading,
+                        fontSize = theme.scaledSp(14f),
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "Create MetaConfig backups from mapping or scratch; export as iBackup, Standard JSON, InstaAir, or HushGram",
-                        color = TextSecondary,
-                        fontSize = 12.sp,
+                        color = theme.textSecondary,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(12f),
                         lineHeight = 15.sp
                     )
                 }
@@ -743,7 +746,7 @@ fun ToolsScreen(
                 Icon(
                     imageVector = Icons.Default.ChevronRight,
                     contentDescription = null,
-                    tint = TextTertiary,
+                    tint = theme.textTertiary,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -757,16 +760,17 @@ fun ToolsScreen(
         ) {
             Text(
                 text = "MAPPING FILE COMPARE & ANALYZER",
-                color = AccentGreen,
-                fontSize = 11.sp,
+                color = theme.accent,
+                fontFamily = theme.fontCategoryHeader,
+                fontSize = theme.scaledSp(11f),
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.5.sp
             )
             if (compareHistory.isNotEmpty() && report == null) {
                 Text(
                     text = "History (${compareHistory.size})",
-                    color = AccentGreen,
-                    fontSize = 11.sp,
+                    color = theme.accent,
+                    fontSize = theme.scaledSp(11f),
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clickable { viewModel.loadHistorySession(compareHistory.first()) }
                 )
@@ -777,9 +781,9 @@ fun ToolsScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(AmoledCard)
-                .border(1.dp, AmoledBorder, RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(theme.cardRadius))
+                .background(theme.cardContainerColor())
+                .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -810,14 +814,14 @@ fun ToolsScreen(
                             modifier = Modifier
                                 .size(36.dp)
                                 .clip(RoundedCornerShape(18.dp))
-                                .background(AmoledCardHover)
-                                .border(1.dp, AmoledBorder, RoundedCornerShape(18.dp))
+                                .background(theme.cardHover)
+                                .border(1.dp, theme.border, RoundedCornerShape(18.dp))
                                 .testTag("button_swap_sources")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.SwapVert,
                                 contentDescription = "Swap Old and New Mapping",
-                                tint = AccentGreen,
+                                tint = theme.accent,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -839,29 +843,25 @@ fun ToolsScreen(
                     Button(
                         onClick = { viewModel.runComparison() },
                         enabled = !isComparing && newSource != null,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = AccentGreen,
-                            contentColor = Color.Black,
-                            disabledContainerColor = AmoledCardHover,
-                            disabledContentColor = TextTertiary
-                        ),
-                        shape = RoundedCornerShape(10.dp),
+                        colors = theme.primaryButtonColors(),
+                        shape = RoundedCornerShape(theme.buttonRadius),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
+                            .height(theme.buttonHeight)
                             .testTag("button_compare_files")
                     ) {
                         if (isComparing) {
                             CircularProgressIndicator(
-                                color = Color.Black,
+                                color = theme.onAccent,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
                                 text = "Analyzing & Comparing...",
+                                fontFamily = theme.fontButton,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
+                                fontSize = theme.scaledSp(14f)
                             )
                         } else {
                             Icon(
@@ -872,8 +872,9 @@ fun ToolsScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "Compare Files",
+                                fontFamily = theme.fontButton,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
+                                fontSize = theme.scaledSp(14f)
                             )
                         }
                     }
@@ -1049,8 +1050,8 @@ fun ToolsScreen(
         // Section: Other Utilities
         Text(
             text = "OTHER UTILITIES",
-            color = TextTertiary,
-            fontSize = 11.sp,
+            color = theme.textTertiary,
+            fontSize = theme.scaledSp(11f),
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.5.sp,
             modifier = Modifier.padding(top = 8.dp)
@@ -1063,7 +1064,7 @@ fun ToolsScreen(
                 Icon(
                     imageVector = Icons.Default.Layers,
                     contentDescription = null,
-                    tint = AccentGreen,
+                    tint = theme.accent,
                     modifier = Modifier.size(20.dp)
                 )
             },
@@ -1078,7 +1079,7 @@ fun ToolsScreen(
                 Icon(
                     painter = painterResource(id = R.drawable.ic_flags),
                     contentDescription = null,
-                    tint = AccentGreen,
+                    tint = theme.accent,
                     modifier = Modifier.size(20.dp)
                 )
             },
@@ -1093,7 +1094,7 @@ fun ToolsScreen(
                 Icon(
                     painter = painterResource(id = R.drawable.ic_settings),
                     contentDescription = null,
-                    tint = AccentGreen,
+                    tint = theme.accent,
                     modifier = Modifier.size(20.dp)
                 )
             },
@@ -1211,14 +1212,15 @@ private fun UtilityItem(
     onClick: () -> Unit,
     testTag: String
 ) {
+    val theme = LocalMetaTheme.current
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(theme.cardRadius))
+            .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
             .clickable(onClick = onClick)
             .testTag(testTag),
-        colors = CardDefaults.cardColors(containerColor = AmoledCard)
+        colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor())
     ) {
         Row(
             modifier = Modifier
@@ -1230,7 +1232,7 @@ private fun UtilityItem(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(AmoledCardHover),
+                    .background(theme.cardHover),
                 contentAlignment = Alignment.Center
             ) {
                 icon()
@@ -1241,15 +1243,17 @@ private fun UtilityItem(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    color = TextPrimary,
-                    fontSize = 14.sp,
+                    color = theme.textPrimary,
+                    fontFamily = theme.fontHeading,
+                    fontSize = theme.scaledSp(14f),
                     fontWeight = FontWeight.SemiBold
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
-                    color = TextSecondary,
-                    fontSize = 12.sp,
+                    color = theme.textSecondary,
+                    fontFamily = theme.fontBody,
+                    fontSize = theme.scaledSp(12f),
                     lineHeight = 16.sp
                 )
             }
@@ -1257,7 +1261,7 @@ private fun UtilityItem(
             Icon(
                 imageVector = Icons.Default.ChevronRight,
                 contentDescription = null,
-                tint = TextTertiary,
+                tint = theme.textTertiary,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -1273,12 +1277,13 @@ private fun ToolSwitcherTab(
     modifier: Modifier = Modifier,
     testTag: String = ""
 ) {
+    val theme = LocalMetaTheme.current
     val bgColor by animateColorAsState(
-        targetValue = if (isSelected) AccentGreenContainer else Color.Transparent,
+        targetValue = if (isSelected) theme.accentContainer else Color.Transparent,
         label = "shortcutBg"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (isSelected) AccentGreen.copy(alpha = 0.6f) else Color.Transparent,
+        targetValue = if (isSelected) theme.accentBorder else Color.Transparent,
         label = "shortcutBorder"
     )
 
@@ -1297,14 +1302,15 @@ private fun ToolSwitcherTab(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (isSelected) AccentGreen else TextSecondary,
+            tint = if (isSelected) theme.accent else theme.textSecondary,
             modifier = Modifier.size(16.dp)
         )
         Spacer(modifier = Modifier.width(6.dp))
         Text(
             text = title,
-            color = if (isSelected) TextPrimary else TextSecondary,
-            fontSize = 12.5.sp,
+            color = if (isSelected) theme.textPrimary else theme.textSecondary,
+            fontFamily = theme.fontNav,
+            fontSize = theme.scaledSp(12.5f),
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
             softWrap = false

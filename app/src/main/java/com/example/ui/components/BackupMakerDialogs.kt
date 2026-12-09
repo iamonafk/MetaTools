@@ -31,15 +31,12 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,17 +50,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.example.data.BackupFileMakerEngine
-import com.example.data.MetaConfigParser
+import com.example.data.theme.ThemeColorMath
+import com.example.model.AppScreenTarget
 import com.example.model.BackupMakerDraft
 import com.example.model.BackupMakerExportFormat
 import com.example.model.BackupMakerWorkspaceSummary
@@ -74,29 +71,8 @@ import com.example.model.MakerInstaAirMetadata
 import com.example.model.MakerSubFlag
 import com.example.model.MakerUniversalFlag
 import com.example.model.MakerValueType
-import com.example.ui.theme.AccentGreen
-import com.example.ui.theme.AccentGreenContainer
-import com.example.ui.theme.AmoledBackground
-import com.example.ui.theme.AmoledBorder
-import com.example.ui.theme.AmoledCard
-import com.example.ui.theme.DangerRed
-import com.example.ui.theme.InfoBlue
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
-import com.example.ui.theme.UpdatedOrange
-import java.util.UUID
-
-@Composable
-private fun makerFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = AccentGreen,
-    unfocusedBorderColor = AmoledBorder,
-    focusedTextColor = TextPrimary,
-    unfocusedTextColor = TextPrimary,
-    cursorColor = AccentGreen,
-    focusedLabelColor = AccentGreen,
-    unfocusedLabelColor = TextSecondary
-)
+import com.example.ui.theme.LocalMetaTheme
+import com.example.ui.theme.ScreenThemeScope
 
 @Composable
 fun MakerFlagEditDialog(
@@ -141,95 +117,95 @@ fun MakerFlagEditDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth(0.95f)
-                .heightIn(max = 690.dp)
-                .border(1.dp, AmoledBorder, RoundedCornerShape(16.dp))
-                .testTag("maker_flag_edit_dialog"),
-            colors = CardDefaults.cardColors(containerColor = AmoledCard),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Column(
+        ScreenThemeScope(AppScreenTarget.DIALOGS) {
+            val theme = LocalMetaTheme.current
+            val dialogShape = RoundedCornerShape(theme.dialogRadius)
+            val fieldColors = theme.outlinedFieldColors()
+
+            Card(
                 modifier = Modifier
-                    .padding(16.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .fillMaxWidth(0.95f)
+                    .heightIn(max = 690.dp)
+                    .border(theme.cardBorderWidth, theme.border, dialogShape)
+                    .testTag("maker_flag_edit_dialog"),
+                colors = CardDefaults.cardColors(containerColor = theme.dialog),
+                shape = dialogShape
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Edit Flag #${flag.sequenceNumber}", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        Text("${flag.code}:${flag.name}", color = TextTertiary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                    }
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Close editor", tint = TextSecondary)
-                    }
-                }
-
-                validationError?.let { err ->
-                    ValidationNoticeBanner(title = "Invalid Entry", message = err, tone = BannerTone.ERROR)
-                }
-
-                Row(
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(AmoledBackground)
-                        .border(1.dp, AmoledBorder, RoundedCornerShape(10.dp))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(theme.dialogPadding)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Universal Flag Enabled in Backup", color = TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Independent switch (does NOT overwrite subflag values)", color = TextTertiary, fontSize = 10.sp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Edit Flag #${flag.sequenceNumber}", color = theme.textPrimary, fontFamily = theme.fontDialog, fontSize = theme.scaledSp(15f), fontWeight = FontWeight.Bold)
+                            Text("${flag.code}:${flag.name}", color = theme.textTertiary, fontSize = theme.scaledSp(11f), fontFamily = theme.fontFlagCode)
+                        }
+                        IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Default.Close, contentDescription = "Close editor", tint = theme.iconTint)
+                        }
                     }
-                    Switch(
-                        checked = editedEnabled,
-                        onCheckedChange = { editedEnabled = it },
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = AccentGreen)
-                    )
-                }
 
-                OutlinedTextField(
-                    value = editedName,
-                    onValueChange = { editedName = it; validationError = null },
-                    label = { Text("Universal Flag Name") },
-                    singleLine = true,
-                    colors = makerFieldColors(),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                    validationError?.let { err ->
+                        ValidationNoticeBanner(title = "Invalid Entry", message = err, tone = BannerTone.ERROR)
+                    }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(theme.inputBackground)
+                            .border(1.dp, theme.border, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Universal Flag Enabled in Backup", color = theme.textPrimary, fontFamily = theme.fontDialog, fontSize = theme.scaledSp(12.5f), fontWeight = FontWeight.SemiBold)
+                            Text("Independent switch (does NOT overwrite subflag values)", color = theme.textTertiary, fontFamily = theme.fontBody, fontSize = theme.scaledSp(10f))
+                        }
+                        Switch(checked = editedEnabled, onCheckedChange = { editedEnabled = it }, colors = theme.switchColors())
+                    }
+
                     OutlinedTextField(
-                        value = editedCode,
-                        onValueChange = { editedCode = it; validationError = null },
-                        label = { Text("Universal Code") },
+                        value = editedName,
+                        onValueChange = { editedName = it; validationError = null },
+                        label = { Text("Universal Flag Name", fontFamily = theme.fontInput) },
                         singleLine = true,
-                        colors = makerFieldColors(),
-                        modifier = Modifier.weight(1f)
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
-                        value = editedCategory,
-                        onValueChange = { editedCategory = it },
-                        label = { Text("Category") },
-                        singleLine = true,
-                        colors = makerFieldColors(),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("SUBFLAGS (${editedSubs.size})", color = AccentGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = editedCode,
+                            onValueChange = { editedCode = it; validationError = null },
+                            label = { Text("Universal Code", fontFamily = theme.fontInput) },
+                            singleLine = true,
+                            colors = fieldColors,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = editedCategory,
+                            onValueChange = { editedCategory = it },
+                            label = { Text("Category", fontFamily = theme.fontInput) },
+                            singleLine = true,
+                            colors = fieldColors,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("SUBFLAGS (${editedSubs.size})", color = theme.accent, fontFamily = theme.fontCategoryHeader, fontSize = theme.scaledSp(11f), fontWeight = FontWeight.Bold)
                         OutlinedButton(
                             onClick = {
                                 val nextNum = editedSubs.size + 1
@@ -243,266 +219,263 @@ fun MakerFlagEditDialog(
                                     isModified = true
                                 )
                             },
-                            modifier = Modifier.heightIn(min = 38.dp)
+                            shape = RoundedCornerShape(theme.buttonRadius),
+                            modifier = Modifier.heightIn(min = 40.dp)
                         ) {
-                            Icon(Icons.Default.Add, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(14.dp))
+                            Icon(Icons.Default.Add, contentDescription = null, tint = theme.accent, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(3.dp))
-                            Text("Add Subflag", color = TextPrimary, fontSize = 11.sp)
+                            Text("Add Subflag", color = theme.textPrimary, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                         }
                     }
-                }
 
-                // Explicit Subflag Bulk Shortcuts (user must trigger intentionally)
-                if (editedSubs.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                editedSubs = editedSubs.map {
-                                    it.copy(value = "true", valueType = MakerValueType.BOOLEAN, isIncluded = true, isModified = true)
-                                }
-                            },
-                            modifier = Modifier.heightIn(min = 36.dp)
-                        ) { Text("Set All Subs True", color = AccentGreen, fontSize = 10.5.sp) }
-                        OutlinedButton(
-                            onClick = {
-                                editedSubs = editedSubs.map {
-                                    it.copy(value = "false", valueType = MakerValueType.BOOLEAN, isIncluded = true, isModified = true)
-                                }
-                            },
-                            modifier = Modifier.heightIn(min = 36.dp)
-                        ) { Text("Set All Subs False", color = UpdatedOrange, fontSize = 10.5.sp) }
-                    }
-                }
-
-                val visibleSubs = remember(editedSubs, subRenderLimit) {
-                    if (editedSubs.size > subRenderLimit) editedSubs.take(subRenderLimit) else editedSubs
-                }
-                visibleSubs.forEachIndexed { index, sf ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(AmoledBackground)
-                            .border(1.dp, if (sf.isModified) UpdatedOrange.copy(alpha = 0.55f) else AmoledBorder, RoundedCornerShape(10.dp))
-                            .padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
+                    if (editedSubs.isNotEmpty()) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                Checkbox(
-                                    checked = sf.isIncluded,
-                                    onCheckedChange = { chk ->
-                                        editedSubs = editedSubs.mapIndexed { i, item ->
-                                            if (i == index) item.copy(isIncluded = chk, isModified = true) else item
-                                        }
-                                    },
-                                    colors = CheckboxDefaults.colors(checkedColor = AccentGreen, checkmarkColor = Color.Black)
-                                )
-                                Text(
-                                    text = "Subflag #${index + 1} (${sf.valueType.label})",
-                                    color = InfoBlue,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Row {
-                                IconButton(
-                                    enabled = index > 0,
-                                    onClick = {
-                                        val m = editedSubs.toMutableList()
-                                        val tmp = m[index - 1]
-                                        m[index - 1] = m[index]
-                                        m[index] = tmp
-                                        editedSubs = m
-                                    },
-                                    modifier = Modifier.size(30.dp)
-                                ) {
-                                    Icon(Icons.Default.ArrowUpward, contentDescription = "Move up", tint = if (index > 0) TextSecondary else TextTertiary, modifier = Modifier.size(16.dp))
-                                }
-                                IconButton(
-                                    enabled = index < editedSubs.lastIndex,
-                                    onClick = {
-                                        val m = editedSubs.toMutableList()
-                                        val tmp = m[index + 1]
-                                        m[index + 1] = m[index]
-                                        m[index] = tmp
-                                        editedSubs = m
-                                    },
-                                    modifier = Modifier.size(30.dp)
-                                ) {
-                                    Icon(Icons.Default.ArrowDownward, contentDescription = "Move down", tint = if (index < editedSubs.lastIndex) TextSecondary else TextTertiary, modifier = Modifier.size(16.dp))
-                                }
-                                IconButton(
-                                    onClick = { editedSubs = editedSubs.filterIndexed { i, _ -> i != index } },
-                                    modifier = Modifier.size(30.dp)
-                                ) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Remove subflag", tint = DangerRed, modifier = Modifier.size(16.dp))
-                                }
-                            }
-                        }
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedTextField(
-                                value = sf.code,
-                                onValueChange = { nv ->
-                                    editedSubs = editedSubs.mapIndexed { i, item -> if (i == index) item.copy(code = nv, isModified = true) else item }
-                                },
-                                label = { Text("Sub Code") },
-                                singleLine = true,
-                                colors = makerFieldColors(),
-                                modifier = Modifier.weight(0.42f)
-                            )
-                            OutlinedTextField(
-                                value = sf.name,
-                                onValueChange = { nv ->
-                                    editedSubs = editedSubs.mapIndexed { i, item -> if (i == index) item.copy(name = nv, isModified = true) else item }
-                                },
-                                label = { Text("Subflag Name") },
-                                singleLine = true,
-                                colors = makerFieldColors(),
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-
-                        // Value Editor preserving Booleans, Integers ("10", "1"), Decimals, Strings, Empty ("")
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedTextField(
-                                value = sf.value,
-                                onValueChange = { nv ->
-                                    editedSubs = editedSubs.mapIndexed { i, item ->
-                                        if (i == index) item.copy(
-                                            value = nv,
-                                            valueType = BackupFileMakerEngine.inferValueType(nv),
-                                            isModified = true
-                                        ) else item
+                            OutlinedButton(
+                                onClick = {
+                                    editedSubs = editedSubs.map {
+                                        it.copy(value = "true", valueType = MakerValueType.BOOLEAN, isIncluded = true, isModified = true)
                                     }
                                 },
-                                label = { Text("Value (true/false/10/text/empty)") },
-                                singleLine = true,
-                                colors = makerFieldColors(),
-                                modifier = Modifier.weight(1f).testTag("edit_subflag_value_$index")
-                            )
-                            if (sf.valueType == MakerValueType.BOOLEAN) {
-                                Switch(
-                                    checked = sf.value.equals("true", ignoreCase = true),
-                                    onCheckedChange = { chk ->
+                                shape = RoundedCornerShape(theme.buttonRadius),
+                                modifier = Modifier.heightIn(min = 38.dp)
+                            ) { Text("Set All Subs True", color = theme.accent, fontFamily = theme.fontButton, fontSize = theme.scaledSp(10.5f)) }
+                            OutlinedButton(
+                                onClick = {
+                                    editedSubs = editedSubs.map {
+                                        it.copy(value = "false", valueType = MakerValueType.BOOLEAN, isIncluded = true, isModified = true)
+                                    }
+                                },
+                                shape = RoundedCornerShape(theme.buttonRadius),
+                                modifier = Modifier.heightIn(min = 38.dp)
+                            ) { Text("Set All Subs False", color = theme.updatedColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(10.5f)) }
+                        }
+                    }
+
+                    val visibleSubs = remember(editedSubs, subRenderLimit) {
+                        if (editedSubs.size > subRenderLimit) editedSubs.take(subRenderLimit) else editedSubs
+                    }
+                    visibleSubs.forEachIndexed { index, sf ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(theme.inputBackground)
+                                .border(1.dp, if (sf.isModified) theme.updatedColor.copy(alpha = 0.55f) else theme.border, RoundedCornerShape(10.dp))
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                    Checkbox(
+                                        checked = sf.isIncluded,
+                                        onCheckedChange = { chk ->
+                                            editedSubs = editedSubs.mapIndexed { i, item ->
+                                                if (i == index) item.copy(isIncluded = chk, isModified = true) else item
+                                            }
+                                        },
+                                        colors = theme.checkboxColors()
+                                    )
+                                    Text(
+                                        text = "Subflag #${index + 1} (${sf.valueType.label})",
+                                        color = theme.infoColor,
+                                        fontFamily = theme.fontBody,
+                                        fontSize = theme.scaledSp(11f),
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Row {
+                                    IconButton(
+                                        enabled = index > 0,
+                                        onClick = {
+                                            val m = editedSubs.toMutableList()
+                                            val tmp = m[index - 1]
+                                            m[index - 1] = m[index]
+                                            m[index] = tmp
+                                            editedSubs = m
+                                        },
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Icon(Icons.Default.ArrowUpward, contentDescription = "Move up", tint = if (index > 0) theme.textSecondary else theme.textTertiary, modifier = Modifier.size(16.dp))
+                                    }
+                                    IconButton(
+                                        enabled = index < editedSubs.lastIndex,
+                                        onClick = {
+                                            val m = editedSubs.toMutableList()
+                                            val tmp = m[index + 1]
+                                            m[index + 1] = m[index]
+                                            m[index] = tmp
+                                            editedSubs = m
+                                        },
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Icon(Icons.Default.ArrowDownward, contentDescription = "Move down", tint = if (index < editedSubs.lastIndex) theme.textSecondary else theme.textTertiary, modifier = Modifier.size(16.dp))
+                                    }
+                                    IconButton(
+                                        onClick = { editedSubs = editedSubs.filterIndexed { i, _ -> i != index } },
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Icon(Icons.Default.Delete, contentDescription = "Remove subflag", tint = theme.errorColor, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedTextField(
+                                    value = sf.code,
+                                    onValueChange = { nv ->
+                                        editedSubs = editedSubs.mapIndexed { i, item -> if (i == index) item.copy(code = nv, isModified = true) else item }
+                                    },
+                                    label = { Text("Sub Code", fontFamily = theme.fontInput) },
+                                    singleLine = true,
+                                    colors = fieldColors,
+                                    modifier = Modifier.weight(0.42f)
+                                )
+                                OutlinedTextField(
+                                    value = sf.name,
+                                    onValueChange = { nv ->
+                                        editedSubs = editedSubs.mapIndexed { i, item -> if (i == index) item.copy(name = nv, isModified = true) else item }
+                                    },
+                                    label = { Text("Subflag Name", fontFamily = theme.fontInput) },
+                                    singleLine = true,
+                                    colors = fieldColors,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = sf.value,
+                                    onValueChange = { nv ->
                                         editedSubs = editedSubs.mapIndexed { i, item ->
-                                            if (i == index) item.copy(value = chk.toString(), valueType = MakerValueType.BOOLEAN, isModified = true) else item
+                                            if (i == index) item.copy(
+                                                value = nv,
+                                                valueType = BackupFileMakerEngine.inferValueType(nv),
+                                                isModified = true
+                                            ) else item
                                         }
                                     },
-                                    colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = AccentGreen)
+                                    label = { Text("Value (true/false/10/text/empty)", fontFamily = theme.fontInput) },
+                                    singleLine = true,
+                                    colors = fieldColors,
+                                    modifier = Modifier.weight(1f).testTag("edit_subflag_value_$index")
+                                )
+                                if (sf.valueType == MakerValueType.BOOLEAN) {
+                                    Switch(
+                                        checked = sf.value.equals("true", ignoreCase = true),
+                                        onCheckedChange = { chk ->
+                                            editedSubs = editedSubs.mapIndexed { i, item ->
+                                                if (i == index) item.copy(value = chk.toString(), valueType = MakerValueType.BOOLEAN, isModified = true) else item
+                                            }
+                                        },
+                                        colors = theme.switchColors()
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (editedSubs.size > visibleSubs.size) {
+                        OutlinedButton(
+                            onClick = { subRenderLimit += 30 },
+                            shape = RoundedCornerShape(theme.buttonRadius),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 42.dp)
+                        ) {
+                            Text("Show 30 more subflags (${editedSubs.size - visibleSubs.size} remaining)", color = theme.infoColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
+                        }
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(onClick = { showPreview = !showPreview }, shape = RoundedCornerShape(theme.buttonRadius), modifier = Modifier.heightIn(min = 40.dp)) {
+                            Text(if (showPreview) "Hide JSON Preview" else "Preview JSON Entry", color = theme.infoColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
+                        }
+                        OutlinedButton(onClick = { showHistory = !showHistory }, shape = RoundedCornerShape(theme.buttonRadius), modifier = Modifier.heightIn(min = 40.dp)) {
+                            Text("History (${changeHistory.size})", color = theme.textSecondary, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                onRestoreOriginal()
+                                onDismiss()
+                            },
+                            shape = RoundedCornerShape(theme.buttonRadius),
+                            modifier = Modifier.heightIn(min = 40.dp)
+                        ) {
+                            Icon(Icons.Default.Restore, contentDescription = null, tint = theme.updatedColor, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Restore Original", color = theme.updatedColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
+                        }
+                    }
+
+                    if (showPreview) {
+                        val previewJson by produceState(
+                            initialValue = "Generating preview...",
+                            showPreview, editedCode, editedName, editedCategory, editedEnabled, editedSubs
+                        ) {
+                            value = withContext(Dispatchers.Default) {
+                                val cand = buildCandidate()
+                                BackupFileMakerEngine.serializeFormatToString(
+                                    format = BackupMakerExportFormat.STANDARD_JSON,
+                                    flagsToExport = listOf(cand),
+                                    iBackupMeta = iBackupMeta,
+                                    instaAirMeta = instaAirMeta,
+                                    hushGramMeta = hushGramMeta,
+                                    qeOverridesRawJson = "[]",
+                                    pretty = true
                                 )
                             }
                         }
-                    }
-                }
-                if (editedSubs.size > visibleSubs.size) {
-                    OutlinedButton(
-                        onClick = { subRenderLimit += 30 },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
-                    ) {
                         Text(
-                            text = "Show 30 more subflags (${editedSubs.size - visibleSubs.size} remaining)",
-                            color = InfoBlue,
-                            fontSize = 11.sp
+                            text = previewJson,
+                            color = theme.accent,
+                            fontSize = theme.scaledSp(10.5f),
+                            fontFamily = theme.fontFlagCode,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(theme.inputBackground)
+                                .border(1.dp, theme.border, RoundedCornerShape(8.dp))
+                                .padding(10.dp)
                         )
                     }
-                }
 
-                Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = { showPreview = !showPreview }, modifier = Modifier.heightIn(min = 40.dp)) {
-                        Text(if (showPreview) "Hide JSON Preview" else "Preview JSON Entry", color = InfoBlue, fontSize = 11.sp)
-                    }
-                    OutlinedButton(onClick = { showHistory = !showHistory }, modifier = Modifier.heightIn(min = 40.dp)) {
-                        Text("History (${changeHistory.size})", color = TextSecondary, fontSize = 11.sp)
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            onRestoreOriginal()
-                            onDismiss()
-                        },
-                        modifier = Modifier.heightIn(min = 40.dp)
-                    ) {
-                        Icon(Icons.Default.Restore, contentDescription = null, tint = UpdatedOrange, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Restore Original", color = UpdatedOrange, fontSize = 11.sp)
-                    }
-                }
-
-                if (showPreview) {
-                    val previewJson by produceState(
-                        initialValue = "Generating preview...",
-                        showPreview, editedCode, editedName, editedCategory, editedEnabled, editedSubs
-                    ) {
-                        value = withContext(Dispatchers.Default) {
-                            val cand = buildCandidate()
-                            BackupFileMakerEngine.serializeFormatToString(
-                                format = BackupMakerExportFormat.STANDARD_JSON,
-                                flagsToExport = listOf(cand),
-                                iBackupMeta = iBackupMeta,
-                                instaAirMeta = instaAirMeta,
-                                hushGramMeta = hushGramMeta,
-                                qeOverridesRawJson = "[]",
-                                pretty = true
-                            )
-                        }
-                    }
-                    Text(
-                        text = previewJson,
-                        color = AccentGreen,
-                        fontSize = 10.5.sp,
-                        fontFamily = FontFamily.Monospace,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(AmoledBackground)
-                            .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
-                            .padding(10.dp)
-                    )
-                }
-
-                if (showHistory && changeHistory.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        changeHistory.take(10).forEach { rec ->
-                            Text(
-                                text = "• ${rec.fieldChanged}: ${rec.oldValue} -> ${rec.newValue}",
-                                color = TextSecondary,
-                                fontSize = 10.5.sp
-                            )
-                        }
-                    }
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                        Text("Cancel", color = TextSecondary)
-                    }
-                    Button(
-                        onClick = {
-                            if (editedCode.isBlank() && editedName.isBlank()) {
-                                validationError = "Enter at least a universal code or flag name."
-                            } else {
-                                onSaveChanges(buildCandidate())
-                                onDismiss()
+                    if (showHistory && changeHistory.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            changeHistory.take(10).forEach { rec ->
+                                Text("• ${rec.fieldChanged}: ${rec.oldValue} -> ${rec.newValue}", color = theme.textSecondary, fontFamily = theme.fontBody, fontSize = theme.scaledSp(10.5f))
                             }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("btn_save_maker_flag")
-                    ) {
-                        Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text("Save Entry", fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(theme.buttonRadius), modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                            Text("Cancel", color = theme.textSecondary, fontFamily = theme.fontButton)
+                        }
+                        Button(
+                            onClick = {
+                                if (editedCode.isBlank() && editedName.isBlank()) {
+                                    validationError = "Enter at least a universal code or flag name."
+                                } else {
+                                    onSaveChanges(buildCandidate())
+                                    onDismiss()
+                                }
+                            },
+                            colors = theme.primaryButtonColors(),
+                            shape = RoundedCornerShape(theme.buttonRadius),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("btn_save_maker_flag")
+                        ) {
+                            Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text("Save Entry", fontFamily = theme.fontButton, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
@@ -524,58 +497,71 @@ fun MakerAddCustomFlagDialog(
     var subVal by remember { mutableStateOf("true") }
 
     Dialog(onDismissRequest = onDismiss) {
-        Card(
-            modifier = Modifier.fillMaxWidth().border(1.dp, AmoledBorder, RoundedCornerShape(16.dp)),
-            colors = CardDefaults.cardColors(containerColor = AmoledCard),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+        ScreenThemeScope(AppScreenTarget.DIALOGS) {
+            val theme = LocalMetaTheme.current
+            val dialogShape = RoundedCornerShape(theme.dialogRadius)
+            val fieldColors = theme.outlinedFieldColors()
+
+            Card(
+                modifier = Modifier.fillMaxWidth().border(theme.cardBorderWidth, theme.border, dialogShape),
+                colors = CardDefaults.cardColors(containerColor = theme.dialog),
+                shape = dialogShape
             ) {
-                Text("Add Custom Universal Flag", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                OutlinedTextField(value = code, onValueChange = { code = it }, label = { Text("Universal Numeric Code") }, singleLine = true, colors = makerFieldColors(), modifier = Modifier.fillMaxWidth().testTag("input_custom_flag_code"))
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Universal Flag Name") }, singleLine = true, colors = makerFieldColors(), modifier = Modifier.fillMaxWidth().testTag("input_custom_flag_name"))
-                OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("Category") }, singleLine = true, colors = makerFieldColors(), modifier = Modifier.fillMaxWidth())
+                Column(
+                    modifier = Modifier.padding(theme.dialogPadding).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Add Custom Universal Flag",
+                        color = theme.textPrimary,
+                        fontFamily = theme.fontDialog,
+                        fontSize = theme.scaledSp(15f),
+                        fontWeight = FontWeight.Bold
+                    )
+                    OutlinedTextField(value = code, onValueChange = { code = it }, label = { Text("Universal Numeric Code", fontFamily = theme.fontInput) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth().testTag("input_custom_flag_code"))
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Universal Flag Name", fontFamily = theme.fontInput) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth().testTag("input_custom_flag_name"))
+                    OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("Category", fontFamily = theme.fontInput) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
 
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                    Text("Include/Enable in Backup", color = TextPrimary, fontSize = 12.sp)
-                    Switch(checked = enabled, onCheckedChange = { enabled = it }, colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = AccentGreen))
-                }
-
-                HorizontalDivider(color = AmoledBorder)
-                Text("Initial Subflag (optional)", color = InfoBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(value = subCode, onValueChange = { subCode = it }, label = { Text("Sub Code") }, singleLine = true, colors = makerFieldColors(), modifier = Modifier.weight(0.4f))
-                    OutlinedTextField(value = subName, onValueChange = { subName = it }, label = { Text("Sub Name") }, singleLine = true, colors = makerFieldColors(), modifier = Modifier.weight(1f))
-                }
-                OutlinedTextField(value = subVal, onValueChange = { subVal = it }, label = { Text("Sub Value (true/false/10/text/empty)") }, singleLine = true, colors = makerFieldColors(), modifier = Modifier.fillMaxWidth())
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                        Text("Cancel", color = TextSecondary)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                        Text("Include/Enable in Backup", color = theme.textPrimary, fontFamily = theme.fontDialog, fontSize = theme.scaledSp(12f))
+                        Switch(checked = enabled, onCheckedChange = { enabled = it }, colors = theme.switchColors())
                     }
-                    Button(
-                        onClick = {
-                            val subs = if (subCode.isNotBlank() || subName.isNotBlank() || subVal.isNotBlank()) {
-                                listOf(
-                                    MakerSubFlag(
-                                        number = 1,
-                                        code = subCode.trim(),
-                                        name = subName.trim().ifEmpty { "param_0" },
-                                        value = subVal,
-                                        valueType = BackupFileMakerEngine.inferValueType(subVal),
-                                        isIncluded = true,
-                                        isModified = true
+
+                    HorizontalDivider(color = theme.divider)
+                    Text("Initial Subflag (optional)", color = theme.infoColor, fontFamily = theme.fontCategoryHeader, fontSize = theme.scaledSp(11f), fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(value = subCode, onValueChange = { subCode = it }, label = { Text("Sub Code", fontFamily = theme.fontInput) }, singleLine = true, colors = fieldColors, modifier = Modifier.weight(0.4f))
+                        OutlinedTextField(value = subName, onValueChange = { subName = it }, label = { Text("Sub Name", fontFamily = theme.fontInput) }, singleLine = true, colors = fieldColors, modifier = Modifier.weight(1f))
+                    }
+                    OutlinedTextField(value = subVal, onValueChange = { subVal = it }, label = { Text("Sub Value (true/false/10/text/empty)", fontFamily = theme.fontInput) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(theme.buttonRadius), modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                            Text("Cancel", color = theme.textSecondary, fontFamily = theme.fontButton)
+                        }
+                        Button(
+                            onClick = {
+                                val subs = if (subCode.isNotBlank() || subName.isNotBlank() || subVal.isNotBlank()) {
+                                    listOf(
+                                        MakerSubFlag(
+                                            number = 1,
+                                            code = subCode.trim(),
+                                            name = subName.trim().ifEmpty { "param_0" },
+                                            value = subVal,
+                                            valueType = BackupFileMakerEngine.inferValueType(subVal),
+                                            isIncluded = true,
+                                            isModified = true
+                                        )
                                     )
-                                )
-                            } else emptyList()
-                            onAddFlag(code, name, category, enabled, subs)
-                            onDismiss()
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("btn_confirm_add_custom_flag")
-                    ) { Text("Add Flag", fontWeight = FontWeight.Bold) }
+                                } else emptyList()
+                                onAddFlag(code, name, category, enabled, subs)
+                                onDismiss()
+                            },
+                            colors = theme.primaryButtonColors(),
+                            shape = RoundedCornerShape(theme.buttonRadius),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("btn_confirm_add_custom_flag")
+                        ) { Text("Add Flag", fontFamily = theme.fontButton, fontWeight = FontWeight.Bold) }
+                    }
                 }
             }
         }
@@ -607,88 +593,108 @@ fun MakerBulkToolsDialog(
     var inSubs by remember { mutableStateOf(true) }
 
     Dialog(onDismissRequest = onDismiss) {
-        Card(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 640.dp).border(1.dp, AmoledBorder, RoundedCornerShape(16.dp)),
-            colors = CardDefaults.cardColors(containerColor = AmoledCard),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+        ScreenThemeScope(AppScreenTarget.DIALOGS) {
+            val theme = LocalMetaTheme.current
+            val dialogShape = RoundedCornerShape(theme.dialogRadius)
+            val fieldColors = theme.outlinedFieldColors()
+            val onInfo = remember(theme.infoColor) {
+                Color(ThemeColorMath.ensureReadableForeground(0xFF0F172AL, theme.infoColor.toArgb().toLong(), 4.5f))
+            }
+
+            Card(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 640.dp).border(theme.cardBorderWidth, theme.border, dialogShape),
+                colors = CardDefaults.cardColors(containerColor = theme.dialog),
+                shape = dialogShape
             ) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Bulk Selection & Value Tools ($selectedCount sel)", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, contentDescription = "Close", tint = TextSecondary) }
-                }
-
-                Text("Select by Flag Number Range", color = AccentGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(value = fromNum, onValueChange = { fromNum = it }, label = { Text("From") }, singleLine = true, colors = makerFieldColors(), modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = toNum, onValueChange = { toNum = it }, label = { Text("To") }, singleLine = true, colors = makerFieldColors(), modifier = Modifier.weight(1f))
-                    Button(
-                        onClick = {
-                            onSelectRange(fromNum.toIntOrNull() ?: 1, toNum.toIntOrNull() ?: 100, applyCat, replaceSel)
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) { Text("Select") }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = applyCat, onCheckedChange = { applyCat = it }, colors = CheckboxDefaults.colors(checkedColor = AccentGreen, checkmarkColor = Color.Black))
-                    Text("Apply category filter ($activeCategoryFilter)", color = TextSecondary, fontSize = 11.sp)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = replaceSel, onCheckedChange = { replaceSel = it }, colors = CheckboxDefaults.colors(checkedColor = AccentGreen, checkmarkColor = Color.Black))
-                    Text("Replace existing selection", color = TextSecondary, fontSize = 11.sp)
-                }
-
-                HorizontalDivider(color = AmoledBorder)
-                Text("Bulk Switches on Selected Flags", color = InfoBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(onClick = { onBulkSetUniversalEnabled(true) }, modifier = Modifier.weight(1f).heightIn(min = 42.dp)) {
-                        Text("Enable Universals", color = AccentGreen, fontSize = 11.sp)
-                    }
-                    OutlinedButton(onClick = { onBulkSetUniversalEnabled(false) }, modifier = Modifier.weight(1f).heightIn(min = 42.dp)) {
-                        Text("Disable Universals", color = UpdatedOrange, fontSize = 11.sp)
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(value = customSubVal, onValueChange = { customSubVal = it }, label = { Text("Set Subflags Value") }, singleLine = true, colors = makerFieldColors(), modifier = Modifier.weight(1f))
-                    Button(
-                        onClick = { onBulkSetSubFlagValue(customSubVal) },
-                        colors = ButtonDefaults.buttonColors(containerColor = InfoBlue, contentColor = Color.Black),
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) { Text("Apply") }
-                }
-
-                HorizontalDivider(color = AmoledBorder)
-                Text("Find & Replace", color = AccentGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                OutlinedTextField(value = findText, onValueChange = { findText = it }, label = { Text("Find text") }, singleLine = true, colors = makerFieldColors(), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = replaceText, onValueChange = { replaceText = it }, label = { Text("Replace with") }, singleLine = true, colors = makerFieldColors(), modifier = Modifier.fillMaxWidth())
-                Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = onlySel, onCheckedChange = { onlySel = it }); Text("Selected Only", color = TextSecondary, fontSize = 11.sp) }
-                    Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = inNames, onCheckedChange = { inNames = it }); Text("Names", color = TextSecondary, fontSize = 11.sp) }
-                    Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = inCodes, onCheckedChange = { inCodes = it }); Text("Codes", color = TextSecondary, fontSize = 11.sp) }
-                    Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = inVals, onCheckedChange = { inVals = it }); Text("Values", color = TextSecondary, fontSize = 11.sp) }
-                    Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = inSubs, onCheckedChange = { inSubs = it }); Text("Subflags", color = TextSecondary, fontSize = 11.sp) }
-                }
-                Button(
-                    onClick = { onFindAndReplace(findText, replaceText, onlySel, inNames, inCodes, inVals, inSubs) },
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
-                ) { Text("Run Find & Replace", fontWeight = FontWeight.Bold) }
-
-                HorizontalDivider(color = AmoledBorder)
-                OutlinedButton(
-                    onClick = {
-                        onRestoreAllModified()
-                        onDismiss()
-                    },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                Column(
+                    modifier = Modifier.padding(theme.dialogPadding).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(Icons.Default.Restore, contentDescription = null, tint = DangerRed, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Restore All Modified Entries to Original", color = DangerRed, fontSize = 11.5.sp)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "Bulk Selection & Value Tools ($selectedCount sel)",
+                            color = theme.textPrimary,
+                            fontFamily = theme.fontDialog,
+                            fontSize = theme.scaledSp(15f),
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Default.Close, contentDescription = "Close", tint = theme.iconTint)
+                        }
+                    }
+
+                    Text("Select by Flag Number Range", color = theme.accent, fontFamily = theme.fontCategoryHeader, fontSize = theme.scaledSp(11f), fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(value = fromNum, onValueChange = { fromNum = it }, label = { Text("From", fontFamily = theme.fontInput) }, singleLine = true, colors = fieldColors, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = toNum, onValueChange = { toNum = it }, label = { Text("To", fontFamily = theme.fontInput) }, singleLine = true, colors = fieldColors, modifier = Modifier.weight(1f))
+                        Button(
+                            onClick = { onSelectRange(fromNum.toIntOrNull() ?: 1, toNum.toIntOrNull() ?: 100, applyCat, replaceSel) },
+                            colors = theme.primaryButtonColors(),
+                            shape = RoundedCornerShape(theme.buttonRadius),
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) { Text("Select", fontFamily = theme.fontButton, fontWeight = FontWeight.Bold) }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = applyCat, onCheckedChange = { applyCat = it }, colors = theme.checkboxColors())
+                        Text("Apply category filter ($activeCategoryFilter)", color = theme.textSecondary, fontFamily = theme.fontBody, fontSize = theme.scaledSp(11f))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = replaceSel, onCheckedChange = { replaceSel = it }, colors = theme.checkboxColors())
+                        Text("Replace existing selection", color = theme.textSecondary, fontFamily = theme.fontBody, fontSize = theme.scaledSp(11f))
+                    }
+
+                    HorizontalDivider(color = theme.divider)
+                    Text("Bulk Switches on Selected Flags", color = theme.infoColor, fontFamily = theme.fontCategoryHeader, fontSize = theme.scaledSp(11f), fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(onClick = { onBulkSetUniversalEnabled(true) }, shape = RoundedCornerShape(theme.buttonRadius), modifier = Modifier.weight(1f).heightIn(min = 44.dp)) {
+                            Text("Enable Universals", color = theme.accent, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
+                        }
+                        OutlinedButton(onClick = { onBulkSetUniversalEnabled(false) }, shape = RoundedCornerShape(theme.buttonRadius), modifier = Modifier.weight(1f).heightIn(min = 44.dp)) {
+                            Text("Disable Universals", color = theme.updatedColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(value = customSubVal, onValueChange = { customSubVal = it }, label = { Text("Set Subflags Value", fontFamily = theme.fontInput) }, singleLine = true, colors = fieldColors, modifier = Modifier.weight(1f))
+                        Button(
+                            onClick = { onBulkSetSubFlagValue(customSubVal) },
+                            colors = ButtonDefaults.buttonColors(containerColor = theme.infoColor, contentColor = onInfo),
+                            shape = RoundedCornerShape(theme.buttonRadius),
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) { Text("Apply", fontFamily = theme.fontButton, fontWeight = FontWeight.Bold) }
+                    }
+
+                    HorizontalDivider(color = theme.divider)
+                    Text("Find & Replace", color = theme.accent, fontFamily = theme.fontCategoryHeader, fontSize = theme.scaledSp(11f), fontWeight = FontWeight.Bold)
+                    OutlinedTextField(value = findText, onValueChange = { findText = it }, label = { Text("Find text", fontFamily = theme.fontInput) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = replaceText, onValueChange = { replaceText = it }, label = { Text("Replace with", fontFamily = theme.fontInput) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+                    Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = onlySel, onCheckedChange = { onlySel = it }, colors = theme.checkboxColors()); Text("Selected Only", color = theme.textSecondary, fontFamily = theme.fontBody, fontSize = theme.scaledSp(11f)) }
+                        Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = inNames, onCheckedChange = { inNames = it }, colors = theme.checkboxColors()); Text("Names", color = theme.textSecondary, fontFamily = theme.fontBody, fontSize = theme.scaledSp(11f)) }
+                        Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = inCodes, onCheckedChange = { inCodes = it }, colors = theme.checkboxColors()); Text("Codes", color = theme.textSecondary, fontFamily = theme.fontBody, fontSize = theme.scaledSp(11f)) }
+                        Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = inVals, onCheckedChange = { inVals = it }, colors = theme.checkboxColors()); Text("Values", color = theme.textSecondary, fontFamily = theme.fontBody, fontSize = theme.scaledSp(11f)) }
+                        Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = inSubs, onCheckedChange = { inSubs = it }, colors = theme.checkboxColors()); Text("Subflags", color = theme.textSecondary, fontFamily = theme.fontBody, fontSize = theme.scaledSp(11f)) }
+                    }
+                    Button(
+                        onClick = { onFindAndReplace(findText, replaceText, onlySel, inNames, inCodes, inVals, inSubs) },
+                        colors = theme.primaryButtonColors(),
+                        shape = RoundedCornerShape(theme.buttonRadius),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) { Text("Run Find & Replace", fontFamily = theme.fontButton, fontWeight = FontWeight.Bold) }
+
+                    HorizontalDivider(color = theme.divider)
+                    OutlinedButton(
+                        onClick = {
+                            onRestoreAllModified()
+                            onDismiss()
+                        },
+                        shape = RoundedCornerShape(theme.buttonRadius),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
+                        Icon(Icons.Default.Restore, contentDescription = null, tint = theme.errorColor, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Restore All Modified Entries to Original", color = theme.errorColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11.5f))
+                    }
                 }
             }
         }
@@ -716,94 +722,107 @@ fun MakerWorkspacesAndDraftsDialog(
     var draftName by remember { mutableStateOf("") }
 
     Dialog(onDismissRequest = onDismiss) {
-        Card(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 640.dp).border(1.dp, AmoledBorder, RoundedCornerShape(16.dp)),
-            colors = CardDefaults.cardColors(containerColor = AmoledCard),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+        ScreenThemeScope(AppScreenTarget.DIALOGS) {
+            val theme = LocalMetaTheme.current
+            val dialogShape = RoundedCornerShape(theme.dialogRadius)
+            val fieldColors = theme.outlinedFieldColors()
+            val onInfo = remember(theme.infoColor) {
+                Color(ThemeColorMath.ensureReadableForeground(0xFF0F172AL, theme.infoColor.toArgb().toLong(), 4.5f))
+            }
+
+            Card(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 640.dp).border(theme.cardBorderWidth, theme.border, dialogShape),
+                colors = CardDefaults.cardColors(containerColor = theme.dialog),
+                shape = dialogShape
             ) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Workspaces & Drafts", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, contentDescription = "Close", tint = TextSecondary) }
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                    Text("Auto-save active workspace ($activeWorkspaceName)", color = TextSecondary, fontSize = 11.5.sp, modifier = Modifier.weight(1f))
-                    Switch(checked = autoSaveEnabled, onCheckedChange = onToggleAutoSave, colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = AccentGreen))
-                }
-                OutlinedButton(onClick = onManualSave, modifier = Modifier.fillMaxWidth().heightIn(min = 42.dp)) {
-                    Icon(Icons.Default.Save, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Save Current Workspace Now", color = AccentGreen, fontSize = 12.sp)
-                }
-
-                HorizontalDivider(color = AmoledBorder)
-                Text("WORKSPACES (${workspaces.size})", color = AccentGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(value = wsName, onValueChange = { wsName = it }, label = { Text("New workspace name") }, singleLine = true, colors = makerFieldColors(), modifier = Modifier.weight(1f))
-                    Button(
-                        onClick = { onCreateWorkspace(wsName); wsName = "" },
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) { Text("Create") }
-                }
-                workspaces.forEach { ws ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (ws.id == activeWorkspaceId) AccentGreenContainer else AmoledBackground)
-                            .border(1.dp, if (ws.id == activeWorkspaceId) AccentGreen else AmoledBorder, RoundedCornerShape(8.dp))
-                            .clickable { onSwitchWorkspace(ws.id); onDismiss() }
-                            .padding(10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(ws.name, color = TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                            Text("${ws.universalCount} flags • ${ws.enabledCount} enabled • ${ws.modifiedCount} modified", color = TextTertiary, fontSize = 10.sp)
+                Column(
+                    modifier = Modifier.padding(theme.dialogPadding).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Workspaces & Drafts", color = theme.textPrimary, fontFamily = theme.fontDialog, fontSize = theme.scaledSp(15f), fontWeight = FontWeight.Bold)
+                        IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Default.Close, contentDescription = "Close", tint = theme.iconTint)
                         }
-                        if (ws.id != activeWorkspaceId) {
-                            IconButton(onClick = { onDeleteWorkspace(ws.id) }, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Default.Delete, contentDescription = "Delete workspace", tint = DangerRed, modifier = Modifier.size(16.dp))
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                        Text("Auto-save active workspace ($activeWorkspaceName)", color = theme.textSecondary, fontFamily = theme.fontBody, fontSize = theme.scaledSp(11.5f), modifier = Modifier.weight(1f))
+                        Switch(checked = autoSaveEnabled, onCheckedChange = onToggleAutoSave, colors = theme.switchColors())
+                    }
+                    OutlinedButton(onClick = onManualSave, shape = RoundedCornerShape(theme.buttonRadius), modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
+                        Icon(Icons.Default.Save, contentDescription = null, tint = theme.accent, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Save Current Workspace Now", color = theme.accent, fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f))
+                    }
+
+                    HorizontalDivider(color = theme.divider)
+                    Text("WORKSPACES (${workspaces.size})", color = theme.accent, fontFamily = theme.fontCategoryHeader, fontSize = theme.scaledSp(11f), fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(value = wsName, onValueChange = { wsName = it }, label = { Text("New workspace name", fontFamily = theme.fontInput) }, singleLine = true, colors = fieldColors, modifier = Modifier.weight(1f))
+                        Button(
+                            onClick = { onCreateWorkspace(wsName); wsName = "" },
+                            colors = theme.primaryButtonColors(),
+                            shape = RoundedCornerShape(theme.buttonRadius),
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) { Text("Create", fontFamily = theme.fontButton, fontWeight = FontWeight.Bold) }
+                    }
+                    workspaces.forEach { ws ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (ws.id == activeWorkspaceId) theme.accentContainer else theme.inputBackground)
+                                .border(1.dp, if (ws.id == activeWorkspaceId) theme.accent else theme.border, RoundedCornerShape(8.dp))
+                                .clickable { onSwitchWorkspace(ws.id); onDismiss() }
+                                .padding(10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(ws.name, color = theme.textPrimary, fontFamily = theme.fontBody, fontSize = theme.scaledSp(12.5f), fontWeight = FontWeight.SemiBold)
+                                Text("${ws.universalCount} flags • ${ws.enabledCount} enabled • ${ws.modifiedCount} modified", color = theme.textTertiary, fontFamily = theme.fontBody, fontSize = theme.scaledSp(10f))
+                            }
+                            if (ws.id != activeWorkspaceId) {
+                                IconButton(onClick = { onDeleteWorkspace(ws.id) }, modifier = Modifier.size(48.dp)) {
+                                    Icon(Icons.Default.Delete, contentDescription = "Delete workspace", tint = theme.errorColor, modifier = Modifier.size(18.dp))
+                                }
                             }
                         }
                     }
-                }
 
-                HorizontalDivider(color = AmoledBorder)
-                Text("SAVED DRAFTS (${drafts.size})", color = InfoBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(value = draftName, onValueChange = { draftName = it }, label = { Text("Draft snapshot name") }, singleLine = true, colors = makerFieldColors(), modifier = Modifier.weight(1f))
-                    Button(
-                        onClick = { onSaveDraft(draftName); draftName = "" },
-                        colors = ButtonDefaults.buttonColors(containerColor = InfoBlue, contentColor = Color.Black),
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) { Text("Save") }
-                }
-                drafts.forEach { d ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(AmoledBackground)
-                            .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
-                            .padding(8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(d.name, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            Text("${d.universalCount} flags • ${d.enabledCount} enabled", color = TextTertiary, fontSize = 10.sp)
-                        }
-                        TextButton(onClick = { onRestoreDraft(d); onDismiss() }) {
-                            Text("Restore", color = AccentGreen, fontSize = 11.sp)
-                        }
-                        IconButton(onClick = { onDeleteDraft(d.id) }, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete draft", tint = DangerRed, modifier = Modifier.size(16.dp))
+                    HorizontalDivider(color = theme.divider)
+                    Text("SAVED DRAFTS (${drafts.size})", color = theme.infoColor, fontFamily = theme.fontCategoryHeader, fontSize = theme.scaledSp(11f), fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(value = draftName, onValueChange = { draftName = it }, label = { Text("Draft snapshot name", fontFamily = theme.fontInput) }, singleLine = true, colors = fieldColors, modifier = Modifier.weight(1f))
+                        Button(
+                            onClick = { onSaveDraft(draftName); draftName = "" },
+                            colors = ButtonDefaults.buttonColors(containerColor = theme.infoColor, contentColor = onInfo),
+                            shape = RoundedCornerShape(theme.buttonRadius),
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) { Text("Save", fontFamily = theme.fontButton, fontWeight = FontWeight.Bold) }
+                    }
+                    drafts.forEach { d ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(theme.inputBackground)
+                                .border(1.dp, theme.border, RoundedCornerShape(8.dp))
+                                .padding(8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(d.name, color = theme.textPrimary, fontFamily = theme.fontBody, fontSize = theme.scaledSp(12f), fontWeight = FontWeight.SemiBold)
+                                Text("${d.universalCount} flags • ${d.enabledCount} enabled", color = theme.textTertiary, fontFamily = theme.fontBody, fontSize = theme.scaledSp(10f))
+                            }
+                            TextButton(onClick = { onRestoreDraft(d); onDismiss() }) {
+                                Text("Restore", color = theme.accent, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
+                            }
+                            IconButton(onClick = { onDeleteDraft(d.id) }, modifier = Modifier.size(48.dp)) {
+                                Icon(Icons.Default.Delete, contentDescription = "Delete draft", tint = theme.errorColor, modifier = Modifier.size(18.dp))
+                            }
                         }
                     }
                 }

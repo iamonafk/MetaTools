@@ -66,16 +66,6 @@ import com.example.model.SubFlag
 import com.example.model.UniversalFlag
 import com.example.ui.components.CategoryHeaderCard
 import com.example.ui.components.FlagCard
-import com.example.ui.theme.AccentGreen
-import com.example.ui.theme.AccentGreenContainer
-import com.example.ui.theme.AmoledBackground
-import com.example.ui.theme.AmoledBorder
-import com.example.ui.theme.AmoledBorderHighlight
-import com.example.ui.theme.AmoledCard
-import com.example.ui.theme.AmoledCardHover
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
 import com.example.ui.theme.LocalMetaTheme
 import com.example.viewmodel.MetaToolsViewModel
 
@@ -334,15 +324,16 @@ fun FlagsScreen(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator(
-                        color = AccentGreen,
+                        color = theme.progressActive,
                         modifier = Modifier.size(40.dp),
                         strokeWidth = 3.dp
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
                         text = "Loading and indexing MetaConfigs...",
-                        color = TextSecondary,
-                        fontSize = 13.sp
+                        color = theme.textSecondary,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(13f)
                     )
                 }
             }
@@ -446,10 +437,11 @@ private fun CategoriesListView(
 
                 if (visibleSlice.size < allFlags.size) {
                     item(key = "cat_more_${category.id}") {
+                        val catTheme = LocalMetaTheme.current
                         OutlinedButton(
                             onClick = { onLoadMoreCategory(category.id) },
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentGreen),
-                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = catTheme.accent),
+                            shape = RoundedCornerShape(catTheme.buttonRadius),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 6.dp)
@@ -457,7 +449,8 @@ private fun CategoriesListView(
                         ) {
                             Text(
                                 text = "Show more (${visibleSlice.size} of ${allFlags.size})",
-                                fontSize = 12.5.sp,
+                                fontFamily = catTheme.fontButton,
+                                fontSize = catTheme.scaledSp(12.5f),
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -483,6 +476,7 @@ private fun SearchResultsView(
     onShareSubFlag: (SubFlag) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val theme = LocalMetaTheme.current
     Column(modifier = modifier.fillMaxSize()) {
         // Result summary header
         Row(
@@ -494,8 +488,9 @@ private fun SearchResultsView(
         ) {
             Text(
                 text = "SEARCH RESULTS",
-                color = TextTertiary,
-                fontSize = 11.sp,
+                color = theme.textTertiary,
+                fontFamily = theme.fontCategoryHeader,
+                fontSize = theme.scaledSp(11f),
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.5.sp
             )
@@ -503,7 +498,7 @@ private fun SearchResultsView(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (isSearching) {
                     CircularProgressIndicator(
-                        color = AccentGreen,
+                        color = theme.progressActive,
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(12.dp)
                     )
@@ -511,8 +506,9 @@ private fun SearchResultsView(
                 }
                 Text(
                     text = "${results.size} match${if (results.size == 1) "" else "es"}",
-                    color = AccentGreen,
-                    fontSize = 12.sp,
+                    color = theme.accent,
+                    fontFamily = theme.fontBody,
+                    fontSize = theme.scaledSp(12f),
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -529,21 +525,23 @@ private fun SearchResultsView(
                     Icon(
                         imageVector = Icons.Default.SearchOff,
                         contentDescription = null,
-                        tint = TextTertiary,
+                        tint = theme.textTertiary,
                         modifier = Modifier.size(48.dp)
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
                         text = "No flags match \"$query\"",
-                        color = TextPrimary,
-                        fontSize = 15.sp,
+                        color = theme.textPrimary,
+                        fontFamily = theme.fontHeading,
+                        fontSize = theme.scaledSp(15f),
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = "Try searching by universal flag code, sub-flag name, or token words in any order",
-                        color = TextSecondary,
-                        fontSize = 12.sp,
+                        color = theme.textSecondary,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(12f),
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
                 }
@@ -582,14 +580,15 @@ private fun SearchResultsView(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(4.dp))
-                                    .background(AmoledCardHover)
-                                    .border(1.dp, AmoledBorder, RoundedCornerShape(4.dp))
+                                    .background(theme.cardHover)
+                                    .border(1.dp, theme.border, RoundedCornerShape(4.dp))
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
                                 Text(
                                     text = flag.category,
-                                    color = TextSecondary,
-                                    fontSize = 10.5.sp,
+                                    color = theme.textSecondary,
+                                    fontFamily = theme.fontBody,
+                                    fontSize = theme.scaledSp(10.5f),
                                     fontWeight = FontWeight.Medium
                                 )
                             }
@@ -598,8 +597,9 @@ private fun SearchResultsView(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "Matched Sub-Flag",
-                                    color = AccentGreen,
-                                    fontSize = 10.5.sp,
+                                    color = theme.accent,
+                                    fontFamily = theme.fontBody,
+                                    fontSize = theme.scaledSp(10.5f),
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -624,15 +624,16 @@ private fun SearchResultsView(
                     item(key = "sr_load_more") {
                         OutlinedButton(
                             onClick = { searchVisibleLimit += 60 },
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentGreen),
-                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.accent),
+                            shape = RoundedCornerShape(theme.buttonRadius),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("search_load_more")
                         ) {
                             Text(
                                 text = "Show 60 more results (${visibleResults.size} of ${results.size})",
-                                fontSize = 12.5.sp,
+                                fontFamily = theme.fontButton,
+                                fontSize = theme.scaledSp(12.5f),
                                 fontWeight = FontWeight.Bold
                             )
                         }

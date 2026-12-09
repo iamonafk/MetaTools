@@ -43,17 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.SubFlag
 import com.example.model.UniversalFlag
-import com.example.ui.theme.AccentGreen
-import com.example.ui.theme.AccentGreenContainer
-import com.example.ui.theme.AmoledBackground
-import com.example.ui.theme.AmoledBorder
-import com.example.ui.theme.AmoledBorderHighlight
-import com.example.ui.theme.AmoledCard
-import com.example.ui.theme.AmoledCardHover
 import com.example.ui.theme.LocalMetaTheme
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
 
 @Composable
 fun FlagCard(
@@ -142,14 +132,15 @@ fun FlagCard(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(AmoledCardHover)
-                                .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp))
+                                .background(theme.cardHover)
+                                .border(1.dp, theme.border, RoundedCornerShape(12.dp))
                                 .padding(horizontal = 8.dp, vertical = 3.dp)
                         ) {
                             Text(
                                 text = "${flag.subFlags.size} sub-flag${if (flag.subFlags.size > 1) "s" else ""}",
-                                color = TextSecondary,
-                                fontSize = 11.sp
+                                color = theme.textSecondary,
+                                fontFamily = theme.fontBody,
+                                fontSize = theme.scaledSp(11f)
                             )
                         }
                     }
@@ -241,16 +232,17 @@ fun FlagCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(AmoledCard)
+                    .background(theme.cardContainerColor())
                     .padding(horizontal = 10.dp, vertical = 8.dp)
             ) {
-                HorizontalDivider(color = AmoledBorder, thickness = 1.dp)
+                HorizontalDivider(color = theme.divider, thickness = 1.dp)
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
                     text = "ASSOCIATED SUB-FLAGS (${flag.subFlags.size})",
-                    color = TextTertiary,
-                    fontSize = 10.sp,
+                    color = theme.textTertiary,
+                    fontFamily = theme.fontCategoryHeader,
+                    fontSize = theme.scaledSp(10f),
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.5.sp,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)

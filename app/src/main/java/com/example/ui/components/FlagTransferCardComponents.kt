@@ -55,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontFamily
@@ -62,25 +63,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.theme.ThemeColorMath
 import com.example.data.MetaToolsSharedUtils
 import com.example.model.TransferDashboardStats
 import com.example.model.TransferFileMetadata
 import com.example.model.TransferFileSide
 import com.example.model.TransferSubFlag
 import com.example.model.TransferUniversalFlag
-import com.example.ui.theme.AccentGreen
-import com.example.ui.theme.AccentGreenBorder
-import com.example.ui.theme.AccentGreenContainer
-import com.example.ui.theme.AmoledBackground
-import com.example.ui.theme.AmoledBorder
-import com.example.ui.theme.AmoledCard
-import com.example.ui.theme.AmoledCardHover
-import com.example.ui.theme.DangerRed
-import com.example.ui.theme.InfoBlue
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
-import com.example.ui.theme.UpdatedOrange
+import com.example.ui.theme.LocalMetaTheme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -90,13 +80,14 @@ fun TransferDashboardCard(
     stats: TransferDashboardStats,
     modifier: Modifier = Modifier
 ) {
+    val theme = LocalMetaTheme.current
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .border(1.dp, AmoledBorder, RoundedCornerShape(14.dp))
+            .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
             .testTag("transfer_dashboard_card"),
-        colors = CardDefaults.cardColors(containerColor = AmoledCard),
-        shape = RoundedCornerShape(14.dp)
+        colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+        shape = RoundedCornerShape(theme.cardRadius)
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
@@ -104,8 +95,9 @@ fun TransferDashboardCard(
         ) {
             Text(
                 text = "TRANSFER DASHBOARD",
-                color = AccentGreen,
-                fontSize = 11.sp,
+                color = theme.accent,
+                fontFamily = theme.fontCategoryHeader,
+                fontSize = theme.scaledSp(11f),
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.6.sp
             )
@@ -113,19 +105,19 @@ fun TransferDashboardCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                DashboardMetricBox("File A Flags", stats.fileATotalFlags.toString(), InfoBlue, Modifier.weight(1f))
-                DashboardMetricBox("File B Flags", stats.fileBTotalFlags.toString(), AccentGreen, Modifier.weight(1f))
-                DashboardMetricBox("Sel Flags", stats.selectedFlagsCount.toString(), AccentGreen, Modifier.weight(1f))
-                DashboardMetricBox("Sel Subs", stats.selectedSubFlagsCount.toString(), AccentGreen, Modifier.weight(1f))
+                DashboardMetricBox("File A Flags", stats.fileATotalFlags.toString(), theme.infoColor, Modifier.weight(1f))
+                DashboardMetricBox("File B Flags", stats.fileBTotalFlags.toString(), theme.accent, Modifier.weight(1f))
+                DashboardMetricBox("Sel Flags", stats.selectedFlagsCount.toString(), theme.accent, Modifier.weight(1f))
+                DashboardMetricBox("Sel Subs", stats.selectedSubFlagsCount.toString(), theme.accent, Modifier.weight(1f))
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                DashboardMetricBox("Copied", stats.successfullyCopiedCount.toString(), AccentGreen, Modifier.weight(1f))
-                DashboardMetricBox("Skipped", stats.skippedDuplicatesCount.toString(), UpdatedOrange, Modifier.weight(1f))
-                DashboardMetricBox("Modified", stats.modifiedFlagsCount.toString(), InfoBlue, Modifier.weight(1f))
-                DashboardMetricBox("Errors", stats.transferErrorsCount.toString(), if (stats.transferErrorsCount > 0) DangerRed else TextTertiary, Modifier.weight(1f))
+                DashboardMetricBox("Copied", stats.successfullyCopiedCount.toString(), theme.successColor, Modifier.weight(1f))
+                DashboardMetricBox("Skipped", stats.skippedDuplicatesCount.toString(), theme.updatedColor, Modifier.weight(1f))
+                DashboardMetricBox("Modified", stats.modifiedFlagsCount.toString(), theme.infoColor, Modifier.weight(1f))
+                DashboardMetricBox("Errors", stats.transferErrorsCount.toString(), if (stats.transferErrorsCount > 0) theme.errorColor else theme.textTertiary, Modifier.weight(1f))
             }
         }
     }
@@ -138,25 +130,26 @@ private fun DashboardMetricBox(
     accent: Color,
     modifier: Modifier = Modifier
 ) {
+    val theme = LocalMetaTheme.current
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(AmoledBackground)
-            .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+            .background(theme.background)
+            .border(1.dp, theme.border, RoundedCornerShape(8.dp))
             .padding(horizontal = 6.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
             text = value,
             color = accent,
-            fontSize = 14.sp,
+            fontSize = theme.scaledSp(14f),
             fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace
+            fontFamily = theme.fontFlagCode
         )
         Text(
             text = label,
-            color = TextTertiary,
-            fontSize = 9.5.sp,
+            color = theme.textTertiary,
+            fontSize = theme.scaledSp(9.5f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -174,8 +167,9 @@ fun TransferFilePanelCard(
     onCreateBlankFileB: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val theme = LocalMetaTheme.current
     val isFileA = side == TransferFileSide.FILE_A
-    val accent = if (isFileA) InfoBlue else AccentGreen
+    val accent = if (isFileA) theme.infoColor else theme.accent
     val tagPrefix = if (isFileA) "file_a" else "file_b"
     val fmt = SimpleDateFormat("MMM dd, HH:mm", Locale.US)
 
@@ -183,13 +177,13 @@ fun TransferFilePanelCard(
         modifier = modifier
             .fillMaxWidth()
             .border(
-                1.dp,
-                if (metadata != null) accent.copy(alpha = 0.45f) else AmoledBorder,
-                RoundedCornerShape(14.dp)
+                theme.cardBorderWidth,
+                if (metadata != null) accent.copy(alpha = 0.45f) else theme.border,
+                RoundedCornerShape(theme.cardRadius)
             )
             .testTag("${tagPrefix}_panel"),
-        colors = CardDefaults.cardColors(containerColor = AmoledCard),
-        shape = RoundedCornerShape(14.dp)
+        colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+        shape = RoundedCornerShape(theme.cardRadius)
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
@@ -214,7 +208,7 @@ fun TransferFilePanelCard(
                         Text(
                             text = if (isFileA) "FILE A • SOURCE" else "FILE B • DESTINATION",
                             color = accent,
-                            fontSize = 10.sp,
+                            fontSize = theme.scaledSp(10f),
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -226,13 +220,13 @@ fun TransferFilePanelCard(
                             Icon(
                                 imageVector = if (metadata.isValid) Icons.Default.CheckCircle else Icons.Default.ErrorOutline,
                                 contentDescription = metadata.validationSummary,
-                                tint = if (metadata.isValid) AccentGreen else DangerRed,
+                                tint = if (metadata.isValid) theme.successColor else theme.errorColor,
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
                                 text = if (metadata.isValid) "Valid" else "Invalid",
-                                color = if (metadata.isValid) AccentGreen else DangerRed,
-                                fontSize = 10.5.sp,
+                                color = if (metadata.isValid) theme.successColor else theme.errorColor,
+                                fontSize = theme.scaledSp(10.5f),
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
@@ -249,7 +243,7 @@ fun TransferFilePanelCard(
                     Icon(
                         imageVector = Icons.Default.Refresh,
                         contentDescription = "Refresh ${side.label}",
-                        tint = if (metadata != null) TextSecondary else TextTertiary,
+                        tint = if (metadata != null) theme.textSecondary else theme.textTertiary,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -258,17 +252,18 @@ fun TransferFilePanelCard(
             if (metadata == null) {
                 Text(
                     text = if (isFileA) "No source file imported yet." else "No destination file imported yet.",
-                    color = TextSecondary,
-                    fontSize = 12.5.sp
+                    color = theme.textSecondary,
+                    fontSize = theme.scaledSp(12.5f)
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    val onFileAAccent = Color(ThemeColorMath.ensureReadableForeground(0xFFFFFFFFL, accent.toArgb().toLong()))
                     Button(
                         onClick = onImportOrReplace,
-                        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.Black),
-                        shape = RoundedCornerShape(10.dp),
+                        colors = if (isFileA) ButtonDefaults.buttonColors(containerColor = accent, contentColor = onFileAAccent) else theme.primaryButtonColors(),
+                        shape = RoundedCornerShape(theme.buttonRadius),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
@@ -278,13 +273,14 @@ fun TransferFilePanelCard(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = if (isFileA) "Import File A" else "Import File B",
-                            fontSize = 12.5.sp,
+                            fontFamily = theme.fontButton,
+                            fontSize = theme.scaledSp(12.5f),
                             fontWeight = FontWeight.Bold
                         )
                     }
                     OutlinedButton(
                         onClick = onCreateBlankFileB ?: onLoadActiveMapping,
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(theme.buttonRadius),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
@@ -292,8 +288,9 @@ fun TransferFilePanelCard(
                     ) {
                         Text(
                             text = if (onCreateBlankFileB != null) "New Empty File B" else "Active Mapping",
-                            color = TextPrimary,
-                            fontSize = 12.sp,
+                            color = theme.textPrimary,
+                            fontFamily = theme.fontButton,
+                            fontSize = theme.scaledSp(12f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -303,7 +300,7 @@ fun TransferFilePanelCard(
                     Text(
                         text = "Or use current active mapping in Tools",
                         color = accent,
-                        fontSize = 11.sp,
+                        fontSize = theme.scaledSp(11f),
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
                             .clickable(onClick = onLoadActiveMapping)
@@ -313,8 +310,9 @@ fun TransferFilePanelCard(
             } else {
                 Text(
                     text = metadata.fileName,
-                    color = TextPrimary,
-                    fontSize = 13.5.sp,
+                    color = theme.textPrimary,
+                    fontFamily = theme.fontHeading,
+                    fontSize = theme.scaledSp(13.5f),
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -322,13 +320,13 @@ fun TransferFilePanelCard(
                 val modText = metadata.lastModifiedMillis?.let { " • Modified ${fmt.format(Date(it))}" }.orEmpty()
                 Text(
                     text = "${MetaToolsSharedUtils.formatBytes(metadata.fileSizeBytes)} • ${metadata.totalUniversalFlags} flags • ${metadata.totalSubFlags} subflags$modText",
-                    color = TextSecondary,
-                    fontSize = 11.5.sp
+                    color = theme.textSecondary,
+                    fontSize = theme.scaledSp(11.5f)
                 )
                 Text(
                     text = metadata.validationSummary,
-                    color = TextTertiary,
-                    fontSize = 10.5.sp,
+                    color = theme.textTertiary,
+                    fontSize = theme.scaledSp(10.5f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -340,32 +338,32 @@ fun TransferFilePanelCard(
                 ) {
                     OutlinedButton(
                         onClick = onImportOrReplace,
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(theme.buttonRadius),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("${tagPrefix}_replace_btn")
                     ) {
                         Icon(Icons.Default.FileOpen, contentDescription = null, tint = accent, modifier = Modifier.size(15.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (isFileA) "Replace File A" else "Replace File B", color = TextPrimary, fontSize = 12.sp)
+                        Text(if (isFileA) "Replace File A" else "Replace File B", color = theme.textPrimary, fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f))
                     }
                     OutlinedButton(
                         onClick = onViewFlags,
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(theme.buttonRadius),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("${tagPrefix}_view_flags_btn")
                     ) {
                         Icon(Icons.Default.Visibility, contentDescription = null, tint = accent, modifier = Modifier.size(15.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("View Flags (${metadata.totalUniversalFlags})", color = TextPrimary, fontSize = 12.sp)
+                        Text("View Flags (${metadata.totalUniversalFlags})", color = theme.textPrimary, fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f))
                     }
                     OutlinedButton(
                         onClick = onLoadActiveMapping,
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(theme.buttonRadius),
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) {
-                        Text("Active DB", color = TextSecondary, fontSize = 12.sp)
+                        Text("Active DB", color = theme.textSecondary, fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f))
                     }
                 }
             }
@@ -399,6 +397,7 @@ fun TransferUniversalFlagCard(
     onCopyAllSubFlagsInParent: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val theme = LocalMetaTheme.current
     val toggleState = when {
         flag.subFlags.isEmpty() -> if (isSelected) ToggleableState.On else ToggleableState.Off
         selectedSubFlagIds.size == flag.subFlags.size -> ToggleableState.On
@@ -407,22 +406,22 @@ fun TransferUniversalFlagCard(
         else -> ToggleableState.Off
     }
     val borderColor = when {
-        toggleState == ToggleableState.On -> AccentGreen
-        toggleState == ToggleableState.Indeterminate -> InfoBlue
-        flag.isUnknown -> UpdatedOrange.copy(alpha = 0.7f)
-        flag.isModified -> InfoBlue.copy(alpha = 0.65f)
-        else -> AmoledBorder
+        toggleState == ToggleableState.On -> theme.accent
+        toggleState == ToggleableState.Indeterminate -> theme.infoColor
+        flag.isUnknown -> theme.updatedColor.copy(alpha = 0.7f)
+        flag.isModified -> theme.infoColor.copy(alpha = 0.65f)
+        else -> theme.border
     }
 
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
+            .border(theme.cardBorderWidth, borderColor, RoundedCornerShape(theme.cardRadius))
             .testTag("transfer_flag_card_${side.name}_${flag.sequenceNumber}"),
         colors = CardDefaults.cardColors(
-            containerColor = if (toggleState != ToggleableState.Off) AccentGreenContainer.copy(alpha = 0.35f) else AmoledCard
+            containerColor = if (toggleState != ToggleableState.Off) theme.accentContainer else theme.cardContainerColor()
         ),
-        shape = RoundedCornerShape(12.dp)
+        shape = RoundedCornerShape(theme.cardRadius)
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
@@ -435,11 +434,7 @@ fun TransferUniversalFlagCard(
                 TriStateCheckbox(
                     state = toggleState,
                     onClick = onToggleSelect,
-                    colors = CheckboxDefaults.colors(
-                        checkedColor = AccentGreen,
-                        uncheckedColor = TextTertiary,
-                        checkmarkColor = Color.Black
-                    ),
+                    colors = theme.checkboxColors(),
                     modifier = Modifier.testTag("checkbox_flag_${side.name}_${flag.sequenceNumber}")
                 )
 
@@ -456,44 +451,45 @@ fun TransferUniversalFlagCard(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(5.dp))
-                                .background(AmoledCardHover)
+                                .background(theme.cardHover)
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
                                 text = "Flag #${flag.sequenceNumber}",
-                                color = if (isSelected) AccentGreen else TextSecondary,
-                                fontSize = 10.5.sp,
-                                fontFamily = FontFamily.Monospace,
+                                color = if (isSelected) theme.accent else theme.textSecondary,
+                                fontSize = theme.scaledSp(10.5f),
+                                fontFamily = theme.fontFlagCode,
                                 fontWeight = FontWeight.Bold
                             )
                         }
                         if (flag.code.isNotBlank()) {
                             Text(
                                 text = flag.code,
-                                color = InfoBlue,
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
+                                color = theme.infoColor,
+                                fontSize = theme.scaledSp(11f),
+                                fontFamily = theme.fontFlagCode,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
                         if (flag.isUnknown) {
-                            SmallStatusTag("UNKNOWN", UpdatedOrange)
+                            SmallStatusTag("UNKNOWN", theme.updatedColor)
                         }
                         if (flag.isModified) {
-                            SmallStatusTag("EDITED", InfoBlue)
+                            SmallStatusTag("EDITED", theme.infoColor)
                         }
                         if (flag.isDraft) {
-                            SmallStatusTag("DRAFT", UpdatedOrange)
+                            SmallStatusTag("DRAFT", theme.updatedColor)
                         }
                         if (isAlreadyInPeer) {
-                            SmallStatusTag(if (side == TransferFileSide.FILE_A) "IN B" else "IN A", AccentGreen)
+                            SmallStatusTag(if (side == TransferFileSide.FILE_A) "IN B" else "IN A", theme.accent)
                         }
                     }
 
                     Text(
                         text = flag.name,
-                        color = if (flag.isUnknown) UpdatedOrange else TextPrimary,
-                        fontSize = 13.5.sp,
+                        color = if (flag.isUnknown) theme.updatedColor else theme.textPrimary,
+                        fontFamily = theme.fontFlagName,
+                        fontSize = theme.scaledSp(13.5f),
                         fontWeight = FontWeight.Bold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -505,22 +501,22 @@ fun TransferUniversalFlagCard(
                     ) {
                         Text(
                             text = "${flag.category} • ${flag.subFlags.size} subflag${if (flag.subFlags.size == 1) "" else "s"}",
-                            color = TextSecondary,
-                            fontSize = 11.sp
+                            color = theme.textSecondary,
+                            fontSize = theme.scaledSp(11f)
                         )
                         if (flag.subFlags.isNotEmpty()) {
                             Text(
                                 text = "${flag.enabledSubFlagsCount} ON/${flag.disabledSubFlagsCount} OFF",
-                                color = if (flag.disabledSubFlagsCount > 0) UpdatedOrange else AccentGreen,
-                                fontSize = 10.5.sp,
+                                color = if (flag.disabledSubFlagsCount > 0) theme.updatedColor else theme.successColor,
+                                fontSize = theme.scaledSp(10.5f),
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
                         if (selectedSubFlagIds.isNotEmpty()) {
                             Text(
                                 text = "${selectedSubFlagIds.size}/${flag.subFlags.size} sel",
-                                color = AccentGreen,
-                                fontSize = 10.5.sp,
+                                color = theme.accent,
+                                fontSize = theme.scaledSp(10.5f),
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -535,7 +531,7 @@ fun TransferUniversalFlagCard(
                         Icon(
                             imageVector = if (flag.isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
                             contentDescription = if (flag.isPinned) "Unpin flag" else "Pin flag",
-                            tint = if (flag.isPinned) AccentGreen else TextTertiary,
+                            tint = if (flag.isPinned) theme.accent else theme.textTertiary,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -546,7 +542,7 @@ fun TransferUniversalFlagCard(
                         Icon(
                             imageVector = if (flag.isBookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
                             contentDescription = if (flag.isBookmarked) "Remove bookmark" else "Bookmark flag",
-                            tint = if (flag.isBookmarked) UpdatedOrange else TextTertiary,
+                            tint = if (flag.isBookmarked) theme.updatedColor else theme.textTertiary,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -563,20 +559,20 @@ fun TransferUniversalFlagCard(
             ) {
                 OutlinedButton(
                     onClick = onEdit,
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(theme.buttonRadius),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("btn_edit_flag_${flag.sequenceNumber}")
                 ) {
-                    Icon(Icons.Default.Edit, contentDescription = null, tint = InfoBlue, modifier = Modifier.size(15.dp))
+                    Icon(Icons.Default.Edit, contentDescription = null, tint = theme.infoColor, modifier = Modifier.size(15.dp))
                     Spacer(modifier = Modifier.width(5.dp))
-                    Text("Edit", color = TextPrimary, fontSize = 12.sp)
+                    Text("Edit", color = theme.textPrimary, fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f))
                 }
 
                 Button(
                     onClick = onPrimaryTransfer,
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
-                    shape = RoundedCornerShape(8.dp),
+                    colors = theme.primaryButtonColors(),
+                    shape = RoundedCornerShape(theme.buttonRadius),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("btn_copy_flag_${side.name}_${flag.sequenceNumber}")
@@ -589,7 +585,8 @@ fun TransferUniversalFlagCard(
                     Spacer(modifier = Modifier.width(5.dp))
                     Text(
                         text = if (side == TransferFileSide.FILE_A) "Copy to B" else "Copy to A",
-                        fontSize = 12.sp,
+                        fontFamily = theme.fontButton,
+                        fontSize = theme.scaledSp(12f),
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -597,20 +594,20 @@ fun TransferUniversalFlagCard(
                 if (onDelete != null) {
                     OutlinedButton(
                         onClick = onDelete,
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(theme.buttonRadius),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("btn_delete_file_b_${flag.sequenceNumber}")
                     ) {
-                        Icon(Icons.Default.Delete, contentDescription = null, tint = DangerRed, modifier = Modifier.size(15.dp))
+                        Icon(Icons.Default.Delete, contentDescription = null, tint = theme.errorColor, modifier = Modifier.size(15.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Delete", color = DangerRed, fontSize = 12.sp)
+                        Text("Delete", color = theme.errorColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f))
                     }
                 }
 
                 OutlinedButton(
                     onClick = onToggleExpand,
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(theme.buttonRadius),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("btn_expand_flag_${flag.sequenceNumber}")
@@ -618,40 +615,40 @@ fun TransferUniversalFlagCard(
                     Icon(
                         imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                         contentDescription = if (isExpanded) "Collapse subflags" else "Expand subflags",
-                        tint = TextSecondary,
+                        tint = theme.textSecondary,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Subflags (${flag.subFlags.size})", color = TextSecondary, fontSize = 12.sp)
+                    Text("Subflags (${flag.subFlags.size})", color = theme.textSecondary, fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f))
                 }
 
                 OutlinedButton(
                     onClick = onCopyAsJson,
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(theme.buttonRadius),
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(14.dp))
+                    Icon(Icons.Default.ContentCopy, contentDescription = null, tint = theme.textSecondary, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("JSON", color = TextSecondary, fontSize = 11.5.sp)
+                    Text("JSON", color = theme.textSecondary, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11.5f))
                 }
 
                 OutlinedButton(
                     onClick = onDuplicateDraft,
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(theme.buttonRadius),
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(14.dp))
+                    Icon(Icons.Default.Add, contentDescription = null, tint = theme.textSecondary, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Draft", color = TextSecondary, fontSize = 11.5.sp)
+                    Text("Draft", color = theme.textSecondary, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11.5f))
                 }
 
                 if (flag.isModified) {
                     OutlinedButton(
                         onClick = onResetFlag,
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(theme.buttonRadius),
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) {
-                        Text("Reset", color = UpdatedOrange, fontSize = 11.5.sp)
+                        Text("Reset", color = theme.updatedColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11.5f))
                     }
                 }
             }
@@ -662,8 +659,8 @@ fun TransferUniversalFlagCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(AmoledBackground)
-                        .border(1.dp, AmoledBorder, RoundedCornerShape(10.dp))
+                        .background(theme.background)
+                        .border(1.dp, theme.border, RoundedCornerShape(10.dp))
                         .padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -674,8 +671,8 @@ fun TransferUniversalFlagCard(
                     ) {
                         Text(
                             text = "SUBFLAGS (${flag.subFlags.size})",
-                            color = AccentGreen,
-                            fontSize = 10.5.sp,
+                            color = theme.accent,
+                            fontSize = theme.scaledSp(10.5f),
                             fontWeight = FontWeight.Bold
                         )
                         if (flag.subFlags.isNotEmpty()) {
@@ -685,8 +682,8 @@ fun TransferUniversalFlagCard(
                             ) {
                                 Text(
                                     text = "All ON",
-                                    color = AccentGreen,
-                                    fontSize = 11.sp,
+                                    color = theme.successColor,
+                                    fontSize = theme.scaledSp(11f),
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier
                                         .clickable { onSetAllSubFlagsEnabledInParent(true) }
@@ -694,8 +691,8 @@ fun TransferUniversalFlagCard(
                                 )
                                 Text(
                                     text = "All OFF",
-                                    color = UpdatedOrange,
-                                    fontSize = 11.sp,
+                                    color = theme.updatedColor,
+                                    fontSize = theme.scaledSp(11f),
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier
                                         .clickable { onSetAllSubFlagsEnabledInParent(false) }
@@ -705,16 +702,16 @@ fun TransferUniversalFlagCard(
                                     if (selectedSubFlagIds.isNotEmpty()) {
                                         Text(
                                             text = "Copy Sel (${selectedSubFlagIds.size})",
-                                            color = AccentGreen,
-                                            fontSize = 11.sp,
+                                            color = theme.accent,
+                                            fontSize = theme.scaledSp(11f),
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier.clickable(onClick = onCopySelectedSubFlagsInParent)
                                         )
                                     }
                                     Text(
                                         text = "Copy All",
-                                        color = InfoBlue,
-                                        fontSize = 11.sp,
+                                        color = theme.infoColor,
+                                        fontSize = theme.scaledSp(11f),
                                         fontWeight = FontWeight.SemiBold,
                                         modifier = Modifier.clickable(onClick = onCopyAllSubFlagsInParent)
                                     )
@@ -726,8 +723,8 @@ fun TransferUniversalFlagCard(
                     if (flag.subFlags.isEmpty()) {
                         Text(
                             text = "No subflags attached. Tap Edit to add subflags.",
-                            color = TextTertiary,
-                            fontSize = 11.5.sp
+                            color = theme.textTertiary,
+                            fontSize = theme.scaledSp(11.5f)
                         )
                     } else {
                         flag.subFlags.forEach { sub ->
@@ -736,10 +733,10 @@ fun TransferUniversalFlagCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(if (subSelected) AccentGreenContainer.copy(alpha = 0.4f) else AmoledCard)
+                                    .background(if (subSelected) theme.accentContainer else theme.cardContainerColor())
                                     .border(
                                         1.dp,
-                                        if (subSelected) AccentGreenBorder else AmoledBorder,
+                                        if (subSelected) theme.accentBorder else theme.border,
                                         RoundedCornerShape(8.dp)
                                     )
                                     .padding(horizontal = 8.dp, vertical = 6.dp),
@@ -749,11 +746,7 @@ fun TransferUniversalFlagCard(
                                 Checkbox(
                                     checked = subSelected,
                                     onCheckedChange = { onToggleSubFlagSelect(sub.id) },
-                                    colors = CheckboxDefaults.colors(
-                                        checkedColor = AccentGreen,
-                                        uncheckedColor = TextTertiary,
-                                        checkmarkColor = Color.Black
-                                    ),
+                                    colors = theme.checkboxColors(),
                                     modifier = Modifier.testTag("checkbox_subflag_${side.name}_${flag.sequenceNumber}_${sub.number}")
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
@@ -763,36 +756,37 @@ fun TransferUniversalFlagCard(
                                     ) {
                                         Text(
                                             text = "#${sub.number}",
-                                            color = TextTertiary,
-                                            fontSize = 10.sp,
-                                            fontFamily = FontFamily.Monospace
+                                            color = theme.textTertiary,
+                                            fontSize = theme.scaledSp(10f),
+                                            fontFamily = theme.fontFlagCode
                                         )
                                         if (sub.code.isNotBlank()) {
                                             Text(
                                                 text = "Code ${sub.code}",
-                                                color = InfoBlue,
-                                                fontSize = 10.5.sp,
-                                                fontFamily = FontFamily.Monospace
+                                                color = theme.infoColor,
+                                                fontSize = theme.scaledSp(10.5f),
+                                                fontFamily = theme.fontFlagCode
                                             )
                                         }
                                         if (sub.isBooleanValue) {
                                             SmallStatusTag(
                                                 label = if (sub.isEnabled) "ON" else "OFF",
-                                                accent = if (sub.isEnabled) AccentGreen else DangerRed
+                                                accent = if (sub.isEnabled) theme.successColor else theme.errorColor
                                             )
                                         } else {
                                             SmallStatusTag(
                                                 label = sub.rawValueSuffix?.removePrefix(":")?.trim()?.take(18) ?: "VALUE",
-                                                accent = InfoBlue
+                                                accent = theme.infoColor
                                             )
                                         }
-                                        if (sub.isUnknown) SmallStatusTag("UNKNOWN", UpdatedOrange)
-                                        if (sub.isModified) SmallStatusTag("EDITED", InfoBlue)
+                                        if (sub.isUnknown) SmallStatusTag("UNKNOWN", theme.updatedColor)
+                                        if (sub.isModified) SmallStatusTag("EDITED", theme.infoColor)
                                     }
                                     Text(
                                         text = sub.name,
-                                        color = if (sub.isUnknown) UpdatedOrange else TextPrimary,
-                                        fontSize = 12.sp,
+                                        color = if (sub.isUnknown) theme.updatedColor else theme.textPrimary,
+                                        fontFamily = theme.fontFlagName,
+                                        fontSize = theme.scaledSp(12f),
                                         fontWeight = FontWeight.Medium
                                     )
                                 }
@@ -800,12 +794,7 @@ fun TransferUniversalFlagCard(
                                     Switch(
                                         checked = sub.isEnabled,
                                         onCheckedChange = { enabledNow -> onToggleSubFlagEnabled(sub.id, enabledNow) },
-                                        colors = SwitchDefaults.colors(
-                                            checkedThumbColor = Color.Black,
-                                            checkedTrackColor = AccentGreen,
-                                            uncheckedThumbColor = TextSecondary,
-                                            uncheckedTrackColor = AmoledBackground
-                                        ),
+                                        colors = theme.switchColors(),
                                         modifier = Modifier.testTag("switch_subflag_${side.name}_${flag.sequenceNumber}_${sub.number}")
                                     )
                                 }
@@ -813,7 +802,7 @@ fun TransferUniversalFlagCard(
                                     onClick = onEdit,
                                     modifier = Modifier.size(36.dp)
                                 ) {
-                                    Icon(Icons.Default.Edit, contentDescription = "Edit subflag", tint = TextSecondary, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Edit, contentDescription = "Edit subflag", tint = theme.textSecondary, modifier = Modifier.size(16.dp))
                                 }
                                 if (side == TransferFileSide.FILE_A) {
                                     IconButton(
@@ -825,7 +814,7 @@ fun TransferUniversalFlagCard(
                                         Icon(
                                             Icons.AutoMirrored.Filled.ArrowForward,
                                             contentDescription = "Copy subflag to B",
-                                            tint = AccentGreen,
+                                            tint = theme.accent,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -833,12 +822,12 @@ fun TransferUniversalFlagCard(
                             }
                         }
                     }
-                    HorizontalDivider(color = AmoledBorder)
+                    HorizontalDivider(color = theme.divider)
                     Text(
                         text = "Original entry: ${flag.rawEntryString.take(140)}",
-                        color = TextTertiary,
-                        fontSize = 10.sp,
-                        fontFamily = FontFamily.Monospace,
+                        color = theme.textTertiary,
+                        fontSize = theme.scaledSp(10f),
+                        fontFamily = theme.fontFlagCode,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -853,6 +842,7 @@ fun SmallStatusTag(
     label: String,
     accent: Color
 ) {
+    val theme = LocalMetaTheme.current
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(4.dp))
@@ -862,7 +852,7 @@ fun SmallStatusTag(
         Text(
             text = label,
             color = accent,
-            fontSize = 9.sp,
+            fontSize = theme.scaledSp(9f),
             fontWeight = FontWeight.Bold
         )
     }

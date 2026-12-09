@@ -50,17 +50,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.MetaToolsSharedUtils
 import com.example.data.perf.PerformanceDiagnosticsManager
-import com.example.ui.theme.AccentGreen
-import com.example.ui.theme.AccentGreenContainer
-import com.example.ui.theme.AmoledBackground
-import com.example.ui.theme.AmoledBorder
-import com.example.ui.theme.AmoledCard
-import com.example.ui.theme.DangerRed
-import com.example.ui.theme.InfoBlue
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
-import com.example.ui.theme.WarningYellow
+import com.example.ui.theme.LocalMetaTheme
 import com.example.viewmodel.MetaToolsViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -73,6 +63,7 @@ fun PerformanceDiagnosticsScreen(
     modifier: Modifier = Modifier
 ) {
     val snapshot by PerformanceDiagnosticsManager.snapshot.collectAsStateWithLifecycle()
+    val theme = LocalMetaTheme.current
 
     BackHandler {
         onBack()
@@ -85,10 +76,12 @@ fun PerformanceDiagnosticsScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(AmoledBackground)
             .testTag("performance_diagnostics_screen"),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(
+            horizontal = theme.screenHorizontalPadding,
+            vertical = theme.screenVerticalPadding
+        ),
+        verticalArrangement = Arrangement.spacedBy(theme.sectionSpacing)
     ) {
         item(key = "diag_header") {
             Row(
@@ -107,20 +100,22 @@ fun PerformanceDiagnosticsScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
-                            tint = TextPrimary
+                            tint = theme.textPrimary
                         )
                     }
                     Column {
                         Text(
                             text = "Performance Diagnostics",
-                            color = TextPrimary,
-                            fontSize = 18.sp,
+                            color = theme.textPrimary,
+                            fontFamily = theme.fontHeading,
+                            fontSize = theme.scaledSp(18f),
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = "Developer telemetry, memory headroom, cache & jobs",
-                            color = TextSecondary,
-                            fontSize = 11.5.sp
+                            color = theme.textSecondary,
+                            fontFamily = theme.fontBody,
+                            fontSize = theme.scaledSp(11.5f)
                         )
                     }
                 }
@@ -132,7 +127,7 @@ fun PerformanceDiagnosticsScreen(
                     Icon(
                         imageVector = Icons.Default.Refresh,
                         contentDescription = "Refresh metrics",
-                        tint = AccentGreen
+                        tint = theme.accent
                     )
                 }
             }
@@ -149,28 +144,28 @@ fun PerformanceDiagnosticsScreen(
                         val report = PerformanceDiagnosticsManager.exportSanitizedReport()
                         viewModel.shareText(report, "MetaTools Performance Diagnostics")
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
-                    shape = RoundedCornerShape(10.dp),
+                    colors = theme.primaryButtonColors(),
+                    shape = RoundedCornerShape(theme.buttonRadius),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("button_diagnostics_export_report")
                 ) {
                     Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Export Sanitized Report", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("Export Sanitized Report", fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f), fontWeight = FontWeight.Bold)
                 }
 
                 OutlinedButton(
                     onClick = { viewModel.clearRoomCacheAndMetrics() },
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = WarningYellow),
-                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.warningColor),
+                    shape = RoundedCornerShape(theme.buttonRadius),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("button_diagnostics_clear_cache")
                 ) {
                     Icon(Icons.Default.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Clear Cache & Metrics", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("Clear Cache & Metrics", fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f), fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -180,18 +175,19 @@ fun PerformanceDiagnosticsScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp)),
-                colors = CardDefaults.cardColors(containerColor = AmoledCard),
-                shape = RoundedCornerShape(12.dp)
+                    .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius)),
+                colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+                shape = RoundedCornerShape(theme.cardRadius)
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier.padding(theme.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         text = "MEMORY TELEMETRY",
-                        color = TextTertiary,
-                        fontSize = 11.sp,
+                        color = theme.textTertiary,
+                        fontFamily = theme.fontCategoryHeader,
+                        fontSize = theme.scaledSp(11f),
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.5.sp
                     )
@@ -201,22 +197,22 @@ fun PerformanceDiagnosticsScreen(
                     ) {
                         Text(
                             text = "JVM Heap: ${MetaToolsSharedUtils.formatBytes(snapshot.usedHeapBytes)} / ${MetaToolsSharedUtils.formatBytes(snapshot.maxHeapBytes)}",
-                            color = TextPrimary,
-                            fontSize = 13.sp,
+                            color = theme.textPrimary,
+                            fontSize = theme.scaledSp(13f),
                             fontWeight = FontWeight.SemiBold,
-                            fontFamily = FontFamily.Monospace
+                            fontFamily = theme.fontFlagCode
                         )
                         Text(
                             text = String.format(Locale.US, "%.1f%%", snapshot.usedHeapPercent),
-                            color = if (snapshot.usedHeapPercent > 80f) DangerRed else AccentGreen,
-                            fontSize = 12.5.sp,
+                            color = if (snapshot.usedHeapPercent > 80f) theme.errorColor else theme.accent,
+                            fontSize = theme.scaledSp(12.5f),
                             fontWeight = FontWeight.Bold
                         )
                     }
                     LinearProgressIndicator(
                         progress = { (snapshot.usedHeapPercent / 100f).coerceIn(0f, 1f) },
-                        color = if (snapshot.usedHeapPercent > 80f) DangerRed else AccentGreen,
-                        trackColor = Color(0xFF222222),
+                        color = if (snapshot.usedHeapPercent > 80f) theme.errorColor else theme.progressActive,
+                        trackColor = theme.progressTrack,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(6.dp)
@@ -229,19 +225,19 @@ fun PerformanceDiagnosticsScreen(
                         DiagStatTile(
                             label = "Peak Heap",
                             value = MetaToolsSharedUtils.formatBytes(snapshot.peakMemoryBytes),
-                            color = InfoBlue,
+                            color = theme.infoColor,
                             modifier = Modifier.weight(1f)
                         )
                         DiagStatTile(
                             label = "Native Heap",
                             value = MetaToolsSharedUtils.formatBytes(snapshot.nativeHeapBytes),
-                            color = TextPrimary,
+                            color = theme.textPrimary,
                             modifier = Modifier.weight(1f)
                         )
                         DiagStatTile(
                             label = "Free Headroom",
                             value = MetaToolsSharedUtils.formatBytes(snapshot.freeHeapBytes),
-                            color = AccentGreen,
+                            color = theme.accent,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -254,18 +250,19 @@ fun PerformanceDiagnosticsScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp)),
-                colors = CardDefaults.cardColors(containerColor = AmoledCard),
-                shape = RoundedCornerShape(12.dp)
+                    .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius)),
+                colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+                shape = RoundedCornerShape(theme.cardRadius)
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier.padding(theme.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         text = "MAPPING INDEX & DATASET METRICS",
-                        color = TextTertiary,
-                        fontSize = 11.sp,
+                        color = theme.textTertiary,
+                        fontFamily = theme.fontCategoryHeader,
+                        fontSize = theme.scaledSp(11f),
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.5.sp
                     )
@@ -276,19 +273,19 @@ fun PerformanceDiagnosticsScreen(
                         DiagStatTile(
                             label = "Last File",
                             value = MetaToolsSharedUtils.formatBytes(snapshot.lastLoadedFileSizeBytes),
-                            color = TextPrimary,
+                            color = theme.textPrimary,
                             modifier = Modifier.weight(1f)
                         )
                         DiagStatTile(
                             label = "Universal",
                             value = snapshot.lastUniversalFlagCount.toString(),
-                            color = AccentGreen,
+                            color = theme.accent,
                             modifier = Modifier.weight(1f)
                         )
                         DiagStatTile(
                             label = "Sub-Flags",
                             value = snapshot.lastSubFlagCount.toString(),
-                            color = InfoBlue,
+                            color = theme.infoColor,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -299,34 +296,34 @@ fun PerformanceDiagnosticsScreen(
                         DiagStatTile(
                             label = "Cache Hits",
                             value = snapshot.cacheHitCount.toString(),
-                            color = AccentGreen,
+                            color = theme.accent,
                             modifier = Modifier.weight(1f)
                         )
                         DiagStatTile(
                             label = "Cache Misses",
                             value = snapshot.cacheMissCount.toString(),
-                            color = WarningYellow,
+                            color = theme.warningColor,
                             modifier = Modifier.weight(1f)
                         )
                         DiagStatTile(
                             label = "Completed",
                             value = snapshot.completedOperationsCount.toString(),
-                            color = TextPrimary,
+                            color = theme.textPrimary,
                             modifier = Modifier.weight(1f)
                         )
                         DiagStatTile(
                             label = "Failed / Canc",
                             value = "${snapshot.failedOperationsCount}/${snapshot.cancelledOperationsCount}",
-                            color = if (snapshot.failedOperationsCount > 0) DangerRed else TextSecondary,
+                            color = if (snapshot.failedOperationsCount > 0) theme.errorColor else theme.textSecondary,
                             modifier = Modifier.weight(1f)
                         )
                     }
                     if (snapshot.activeMappingSourceName.isNotBlank()) {
                         Text(
                             text = "Source: ${snapshot.activeMappingSourceName} (${snapshot.activeMappingFingerprint.take(12)})",
-                            color = TextSecondary,
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace
+                            color = theme.textSecondary,
+                            fontSize = theme.scaledSp(11f),
+                            fontFamily = theme.fontFlagCode
                         )
                     }
                 }
@@ -340,9 +337,9 @@ fun PerformanceDiagnosticsScreen(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, DangerRed.copy(alpha = 0.55f), RoundedCornerShape(12.dp)),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF1F1111)),
-                    shape = RoundedCornerShape(12.dp)
+                        .border(1.dp, theme.errorColor.copy(alpha = 0.55f), RoundedCornerShape(theme.cardRadius)),
+                    colors = CardDefaults.cardColors(containerColor = theme.errorContainer),
+                    shape = RoundedCornerShape(theme.cardRadius)
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
@@ -350,14 +347,14 @@ fun PerformanceDiagnosticsScreen(
                     ) {
                         Text(
                             text = "LAST RECORDED ERROR • ${err.toolId} (${err.stage.label})",
-                            color = DangerRed,
-                            fontSize = 11.sp,
+                            color = theme.errorColor,
+                            fontSize = theme.scaledSp(11f),
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = "${err.errorType}: ${err.message}",
-                            color = Color(0xFFFFCCCC),
-                            fontSize = 12.sp
+                            color = theme.errorContent,
+                            fontSize = theme.scaledSp(12f)
                         )
                     }
                 }
@@ -373,19 +370,20 @@ fun PerformanceDiagnosticsScreen(
             ) {
                 Text(
                     text = "ACTIVE BACKGROUND JOBS (${snapshot.activeJobs.size})",
-                    color = TextTertiary,
-                    fontSize = 11.sp,
+                    color = theme.textTertiary,
+                    fontFamily = theme.fontCategoryHeader,
+                    fontSize = theme.scaledSp(11f),
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.5.sp
                 )
                 if (snapshot.activeJobs.isNotEmpty()) {
                     OutlinedButton(
                         onClick = { PerformanceDiagnosticsManager.cancelAllJobs() },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = DangerRed),
-                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.errorColor),
+                        shape = RoundedCornerShape(theme.buttonRadius),
                         modifier = Modifier.testTag("button_diagnostics_cancel_all")
                     ) {
-                        Text("Cancel All", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("Cancel All", fontSize = theme.scaledSp(11f), fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -396,15 +394,16 @@ fun PerformanceDiagnosticsScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(AmoledCard)
-                        .border(1.dp, AmoledBorder, RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(theme.cardRadius))
+                        .background(theme.cardContainerColor())
+                        .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
                         .padding(14.dp)
                 ) {
                     Text(
                         text = "No active background jobs running.",
-                        color = TextSecondary,
-                        fontSize = 12.sp
+                        color = theme.textSecondary,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(12f)
                     )
                 }
             }
@@ -416,9 +415,9 @@ fun PerformanceDiagnosticsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(AmoledCard)
-                        .border(1.dp, AccentGreen.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(theme.cardRadius))
+                        .background(theme.cardContainerColor())
+                        .border(1.dp, theme.accentBorder, RoundedCornerShape(theme.cardRadius))
                         .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -426,17 +425,18 @@ fun PerformanceDiagnosticsScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "${job.title} • ${job.stage.label}",
-                            color = TextPrimary,
-                            fontSize = 12.5.sp,
+                            color = theme.textPrimary,
+                            fontFamily = theme.fontHeading,
+                            fontSize = theme.scaledSp(12.5f),
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "${job.toolId} • ${job.processedCount}/${job.totalCount}",
-                            color = AccentGreen,
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace
+                            color = theme.accent,
+                            fontSize = theme.scaledSp(11f),
+                            fontFamily = theme.fontFlagCode
                         )
                     }
                     IconButton(
@@ -446,7 +446,7 @@ fun PerformanceDiagnosticsScreen(
                         Icon(
                             imageVector = Icons.Default.Cancel,
                             contentDescription = "Cancel job",
-                            tint = DangerRed
+                            tint = theme.errorColor
                         )
                     }
                 }
@@ -457,8 +457,9 @@ fun PerformanceDiagnosticsScreen(
         item(key = "diag_timings_hdr") {
             Text(
                 text = "RECENT STAGE TIMINGS (${snapshot.recentTimings.size})",
-                color = TextTertiary,
-                fontSize = 11.sp,
+                color = theme.textTertiary,
+                fontFamily = theme.fontCategoryHeader,
+                fontSize = theme.scaledSp(11f),
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.5.sp,
                 modifier = Modifier.padding(top = 4.dp)
@@ -469,8 +470,9 @@ fun PerformanceDiagnosticsScreen(
             item(key = "diag_no_timings") {
                 Text(
                     text = "No stage timings recorded yet. Import, analyze, or compare files to capture telemetry.",
-                    color = TextSecondary,
-                    fontSize = 12.sp
+                    color = theme.textSecondary,
+                    fontFamily = theme.fontBody,
+                    fontSize = theme.scaledSp(12f)
                 )
             }
         } else {
@@ -482,8 +484,8 @@ fun PerformanceDiagnosticsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(AmoledCard)
-                        .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+                        .background(theme.cardContainerColor())
+                        .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(8.dp))
                         .padding(horizontal = 12.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -491,8 +493,9 @@ fun PerformanceDiagnosticsScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "${rec.toolId} • ${rec.stage.label}",
-                            color = if (rec.success) TextPrimary else DangerRed,
-                            fontSize = 12.sp,
+                            color = if (rec.success) theme.textPrimary else theme.errorColor,
+                            fontFamily = theme.fontBody,
+                            fontSize = theme.scaledSp(12f),
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -504,22 +507,23 @@ fun PerformanceDiagnosticsScreen(
                         }
                         Text(
                             text = metaParts.joinToString(" • "),
-                            color = TextTertiary,
-                            fontSize = 10.5.sp
+                            color = theme.textTertiary,
+                            fontFamily = theme.fontBody,
+                            fontSize = theme.scaledSp(10.5f)
                         )
                     }
 
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .background(if (rec.success) AccentGreenContainer else Color(0xFF331414))
+                            .background(if (rec.success) theme.accentContainer else theme.errorContainer)
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         Text(
                             text = "${rec.durationMs} ms",
-                            color = if (rec.success) AccentGreen else DangerRed,
-                            fontSize = 11.5.sp,
-                            fontFamily = FontFamily.Monospace,
+                            color = if (rec.success) theme.accent else theme.errorColor,
+                            fontSize = theme.scaledSp(11.5f),
+                            fontFamily = theme.fontFlagCode,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -536,31 +540,33 @@ private fun DiagStatTile(
     color: Color,
     modifier: Modifier = Modifier
 ) {
+    val theme = LocalMetaTheme.current
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(AmoledBackground)
-            .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+            .background(theme.background)
+            .border(1.dp, theme.border, RoundedCornerShape(8.dp))
             .padding(vertical = 8.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
             text = value,
             color = color,
-            fontSize = 12.sp,
+            fontSize = theme.scaledSp(12f),
             fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace,
+            fontFamily = theme.fontFlagCode,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         HorizontalDivider(
-            color = AmoledBorder,
+            color = theme.divider,
             modifier = Modifier.padding(vertical = 3.dp)
         )
         Text(
             text = label,
-            color = TextTertiary,
-            fontSize = 10.sp,
+            color = theme.textTertiary,
+            fontFamily = theme.fontBody,
+            fontSize = theme.scaledSp(10f),
             maxLines = 1
         )
     }

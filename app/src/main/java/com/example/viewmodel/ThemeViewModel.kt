@@ -198,15 +198,17 @@ object ThemeEngineController {
         ) {
             prev.background.globalPhoto.internalFilePath?.let { ThemeBitmapCache.evictPath(it) }
         }
-        scheduleDiskPersist(next)
+        scheduleDiskPersist(next, immediate = true)
         refreshDiagnostics()
     }
 
-    private fun scheduleDiskPersist(config: MetaThemeConfig) {
+    private fun scheduleDiskPersist(config: MetaThemeConfig, immediate: Boolean = false) {
         if (!::appContext.isInitialized) return
         diskSaveJob?.cancel()
         diskSaveJob = scope.launch {
-            delay(config.performance.debounceDiskPersistMs.coerceIn(50L, 1500L))
+            if (!immediate) {
+                delay(config.performance.debounceDiskPersistMs.coerceIn(50L, 1500L))
+            }
             ThemeStorageRepository.saveActiveTheme(appContext, config)
         }
     }
@@ -236,6 +238,7 @@ object ThemeEngineController {
     fun restoreHistoryEntry(entryId: String) {
         val target = _historyEntries.value.firstOrNull { it.id == entryId } ?: return
         _draftConfig.value = target.config
+        syncDerivedFlows()
         _statusBanner.value = "Loaded history snapshot (${target.label}) into preview"
         refreshDiagnostics()
     }
@@ -486,6 +489,7 @@ object ThemeEngineController {
                 commitAppliedConfig(imported, "Imported JSON Theme")
             } else {
                 _draftConfig.value = imported
+                syncDerivedFlows()
             }
             _statusBanner.value = "Imported theme \"${imported.themeName}\""
         }.onFailure { err ->
@@ -493,6 +497,14 @@ object ThemeEngineController {
         }
         refreshDiagnostics()
         return res
+    }
+
+    suspend fun reloadFromDisk(context: Context) {
+        val loaded = ThemeStorageRepository.loadActiveTheme(context.applicationContext)
+        _appliedConfig.value = loaded
+        _draftConfig.value = null
+        syncDerivedFlows()
+        refreshDiagnostics()
     }
 
     fun syncAutomaticScheduleIfNeeded(isSystemDark: Boolean) {

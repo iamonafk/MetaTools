@@ -37,18 +37,7 @@ import com.example.data.MappingIntelligenceAnalyzer
 import com.example.model.CatalogFlagItem
 import com.example.model.CategoryAnalyticsItem
 import com.example.model.ComparisonReport
-import com.example.ui.theme.AccentGreen
-import com.example.ui.theme.AccentGreenContainer
-import com.example.ui.theme.AmoledBackground
-import com.example.ui.theme.AmoledBorder
-import com.example.ui.theme.AmoledCard
-import com.example.ui.theme.DangerRed
-import com.example.ui.theme.InfoBlue
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
-import com.example.ui.theme.UpdatedOrange
-import com.example.ui.theme.WarningYellow
+import com.example.ui.theme.LocalMetaTheme
 import java.util.Locale
 
 @Composable
@@ -61,6 +50,7 @@ fun MappingAnalyticsSection(
     onFilterByNamespace: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val theme = LocalMetaTheme.current
     var categoryQuery by remember { mutableStateOf("") }
 
     val nonEmptyCategories = remember(report.categoryAnalytics, categoryQuery) {
@@ -99,15 +89,15 @@ fun MappingAnalyticsSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(AmoledCard)
-                .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(theme.cardRadius))
+                .background(theme.cardContainerColor())
+                .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
                 text = "VOLUME, GROWTH & STRUCTURE RATIO",
-                color = TextTertiary,
+                color = theme.textTertiary,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -120,21 +110,21 @@ fun MappingAnalyticsSection(
                     title = "Flag Growth",
                     value = MappingIntelligenceAnalyzer.formatGrowthPercent(report.summary.mappingGrowthPercent),
                     subtitle = "${if (deltaUniversal >= 0) "+" else ""}$deltaUniversal flags",
-                    color = if (deltaUniversal >= 0) AccentGreen else DangerRed,
+                    color = if (deltaUniversal >= 0) theme.successColor else theme.errorColor,
                     modifier = Modifier.weight(1f)
                 )
                 AnalyticsMetricBox(
                     title = "Subflag Growth",
                     value = MappingIntelligenceAnalyzer.formatGrowthPercent(report.summary.subflagGrowthPercent),
                     subtitle = "${if (deltaSubs >= 0) "+" else ""}$deltaSubs subs",
-                    color = if (deltaSubs >= 0) AccentGreen else DangerRed,
+                    color = if (deltaSubs >= 0) theme.successColor else theme.errorColor,
                     modifier = Modifier.weight(1f)
                 )
                 AnalyticsMetricBox(
                     title = "Sub / Flag Ratio",
                     value = subToUniversalRatio,
                     subtitle = "${report.summary.threadsP92FlagsCount} P92/Threads",
-                    color = InfoBlue,
+                    color = theme.infoColor,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -142,7 +132,7 @@ fun MappingAnalyticsSection(
             if (report.summary.oldByteSize > 0L || report.summary.newByteSize > 0L) {
                 Text(
                     text = "Size: ${MappingDiagnosticsParser.formatBytes(report.summary.oldByteSize)} → ${MappingDiagnosticsParser.formatBytes(report.summary.newByteSize)} • Active Categories: ${report.categoryAnalytics.count { it.totalUniqueFlags > 0 }}/65",
-                    color = TextSecondary,
+                    color = theme.textSecondary,
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace
                 )
@@ -154,9 +144,9 @@ fun MappingAnalyticsSection(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(AmoledCard)
-                    .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(theme.cardRadius))
+                    .background(theme.cardContainerColor())
+                    .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -167,13 +157,13 @@ fun MappingAnalyticsSection(
                 ) {
                     Text(
                         text = "NAMESPACE & THREADS / P92 ANALYSIS",
-                        color = TextTertiary,
+                        color = theme.textTertiary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "Tap prefix to filter",
-                        color = AccentGreen,
+                        color = theme.accent,
                         fontSize = 10.sp
                     )
                 }
@@ -184,7 +174,7 @@ fun MappingAnalyticsSection(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(AmoledBackground)
+                            .background(theme.inputBackground)
                             .clickable { onFilterByNamespace(ns.prefix) }
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -197,7 +187,7 @@ fun MappingAnalyticsSection(
                         ) {
                             Text(
                                 text = ns.prefix,
-                                color = TextPrimary,
+                                color = theme.textPrimary,
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = FontFamily.Monospace
@@ -206,12 +196,12 @@ fun MappingAnalyticsSection(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(4.dp))
-                                        .background(InfoBlue.copy(alpha = 0.16f))
+                                        .background(theme.infoContainer)
                                         .padding(horizontal = 5.dp, vertical = 2.dp)
                                 ) {
                                     Text(
                                         text = "THREADS / P92",
-                                        color = InfoBlue,
+                                        color = theme.infoColor,
                                         fontSize = 8.5.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -221,7 +211,7 @@ fun MappingAnalyticsSection(
 
                         Text(
                             text = "${ns.oldCount} → ${ns.newCount} ($growthStr)",
-                            color = if (ns.growthPercent >= 0f) AccentGreen else DangerRed,
+                            color = if (ns.growthPercent >= 0f) theme.successColor else theme.errorColor,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = FontFamily.Monospace
@@ -236,15 +226,15 @@ fun MappingAnalyticsSection(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(AmoledCard)
-                    .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(theme.cardRadius))
+                    .background(theme.cardContainerColor())
+                    .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
                     text = "MOST CHANGED CATEGORIES",
-                    color = TextTertiary,
+                    color = theme.textTertiary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -254,7 +244,7 @@ fun MappingAnalyticsSection(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(AmoledBackground)
+                            .background(theme.inputBackground)
                             .clickable { onSelectCategoryInCatalog(cat.categoryName) }
                             .padding(10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -263,19 +253,19 @@ fun MappingAnalyticsSection(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = cat.categoryName,
-                                color = TextPrimary,
+                                color = theme.textPrimary,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
                                 text = "+${cat.newFlagsCount} new • -${cat.removedFlagsCount} rem • ~${cat.updatedFlagsCount} upd",
-                                color = TextSecondary,
+                                color = theme.textSecondary,
                                 fontSize = 11.sp
                             )
                         }
                         Text(
                             text = "$changes changes",
-                            color = UpdatedOrange,
+                            color = theme.updatedColor,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace
@@ -290,15 +280,15 @@ fun MappingAnalyticsSection(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(AmoledCard)
-                    .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(theme.cardRadius))
+                    .background(theme.cardContainerColor())
+                    .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
                     text = "FLAGS WITH HIGHEST SUBFLAG COUNT",
-                    color = TextTertiary,
+                    color = theme.textTertiary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -307,7 +297,7 @@ fun MappingAnalyticsSection(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(AmoledBackground)
+                            .background(theme.inputBackground)
                             .clickable { onOpenFlagDetail(flag) }
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -316,21 +306,21 @@ fun MappingAnalyticsSection(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = flag.name,
-                                color = TextPrimary,
+                                color = theme.textPrimary,
                                 fontSize = 12.sp,
                                 fontFamily = FontFamily.Monospace,
                                 maxLines = 1
                             )
                             Text(
                                 text = flag.category,
-                                color = InfoBlue,
+                                color = theme.infoColor,
                                 fontSize = 10.sp
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "${flag.totalDistinctSubFlags} subs",
-                            color = AccentGreen,
+                            color = theme.accent,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace
@@ -343,7 +333,7 @@ fun MappingAnalyticsSection(
         // 5. Category Analytics Breakdown (with Copy All & Export Category)
         Text(
             text = "CATEGORY ANALYTICS BREAKDOWN (${nonEmptyCategories.size} ACTIVE)",
-            color = TextTertiary,
+            color = theme.textTertiary,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold
         )
@@ -367,17 +357,18 @@ private fun AnalyticsMetricBox(
     color: Color,
     modifier: Modifier = Modifier
 ) {
+    val theme = LocalMetaTheme.current
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(AmoledBackground)
-            .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+            .background(theme.inputBackground)
+            .border(1.dp, theme.border, RoundedCornerShape(8.dp))
             .padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(text = value, color = color, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-        Text(text = title, color = TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-        Text(text = subtitle, color = TextTertiary, fontSize = 9.5.sp, maxLines = 1)
+        Text(text = title, color = theme.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(text = subtitle, color = theme.textTertiary, fontSize = 9.5.sp, maxLines = 1)
     }
 }
 
@@ -388,6 +379,7 @@ private fun CategoryAnalyticsRowCard(
     onCopyCategory: () -> Unit,
     onExportCategory: () -> Unit
 ) {
+    val theme = LocalMetaTheme.current
     val total = item.totalUniqueFlags.coerceAtLeast(1).toFloat()
     val newFrac = item.newFlagsCount / total
     val updFrac = item.updatedFlagsCount / total
@@ -400,8 +392,8 @@ private fun CategoryAnalyticsRowCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(AmoledCard)
-            .border(1.dp, AmoledBorder, RoundedCornerShape(10.dp))
+            .background(theme.cardContainerColor())
+            .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -413,14 +405,14 @@ private fun CategoryAnalyticsRowCard(
         ) {
             Text(
                 text = item.categoryName,
-                color = TextPrimary,
+                color = theme.textPrimary,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f)
             )
             Text(
                 text = "${item.totalUniqueFlags} flags ($flagGrowthStr)",
-                color = if (item.flagGrowthPercent >= 0f) AccentGreen else DangerRed,
+                color = if (item.flagGrowthPercent >= 0f) theme.successColor else theme.errorColor,
                 fontSize = 11.sp,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold
@@ -433,19 +425,19 @@ private fun CategoryAnalyticsRowCard(
                 .fillMaxWidth()
                 .height(6.dp)
                 .clip(RoundedCornerShape(3.dp))
-                .background(AmoledBackground)
+                .background(theme.progressTrack)
         ) {
             if (newFrac > 0f) {
-                Box(modifier = Modifier.weight(newFrac).height(6.dp).background(AccentGreen))
+                Box(modifier = Modifier.weight(newFrac).height(6.dp).background(theme.successColor))
             }
             if (updFrac > 0f) {
-                Box(modifier = Modifier.weight(updFrac).height(6.dp).background(UpdatedOrange))
+                Box(modifier = Modifier.weight(updFrac).height(6.dp).background(theme.updatedColor))
             }
             if (remFrac > 0f) {
-                Box(modifier = Modifier.weight(remFrac).height(6.dp).background(DangerRed))
+                Box(modifier = Modifier.weight(remFrac).height(6.dp).background(theme.errorColor))
             }
             if (uncFrac > 0f) {
-                Box(modifier = Modifier.weight(uncFrac).height(6.dp).background(TextTertiary.copy(alpha = 0.45f)))
+                Box(modifier = Modifier.weight(uncFrac).height(6.dp).background(theme.textTertiary.copy(alpha = 0.45f)))
             }
         }
 
@@ -455,12 +447,12 @@ private fun CategoryAnalyticsRowCard(
         ) {
             Text(
                 text = "Old ${item.oldCount} → New ${item.newCount} • ${item.totalSubFlags} subs ($subGrowthStr)",
-                color = TextTertiary,
+                color = theme.textTertiary,
                 fontSize = 10.sp
             )
             Text(
                 text = "+${item.newFlagsCount}  -${item.removedFlagsCount}  ~${item.updatedFlagsCount}",
-                color = TextSecondary,
+                color = theme.textSecondary,
                 fontSize = 10.5.sp,
                 fontFamily = FontFamily.Monospace
             )
@@ -475,34 +467,33 @@ private fun CategoryAnalyticsRowCard(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(AmoledBackground)
-                    .border(1.dp, AmoledBorder, RoundedCornerShape(6.dp))
+                    .background(theme.inputBackground)
+                    .border(1.dp, theme.border, RoundedCornerShape(6.dp))
                     .clickable(onClick = onCopyCategory)
                     .padding(vertical = 6.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.ContentCopy, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(13.dp))
+                Icon(Icons.Default.ContentCopy, contentDescription = null, tint = theme.accent, modifier = Modifier.size(13.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Copy All Flags", color = AccentGreen, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                Text("Copy All Flags", color = theme.accent, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
             }
 
             Row(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(AmoledBackground)
-                    .border(1.dp, AmoledBorder, RoundedCornerShape(6.dp))
+                    .background(theme.inputBackground)
+                    .border(1.dp, theme.border, RoundedCornerShape(6.dp))
                     .clickable(onClick = onExportCategory)
                     .padding(vertical = 6.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.Download, contentDescription = null, tint = InfoBlue, modifier = Modifier.size(13.dp))
+                Icon(Icons.Default.Download, contentDescription = null, tint = theme.infoColor, modifier = Modifier.size(13.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Export Category", color = InfoBlue, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                Text("Export Category", color = theme.infoColor, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
 }
-

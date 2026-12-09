@@ -56,16 +56,13 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -83,18 +80,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.MetaToolsSharedUtils
+import com.example.data.theme.ThemeColorMath
 import com.example.model.BackupMakerExportFormat
 import com.example.model.BackupMakerMappingChoice
 import com.example.model.BackupMakerSection
@@ -122,17 +119,7 @@ import com.example.ui.components.OperationProgressBanner
 import com.example.ui.components.QuickTextExportModal
 import com.example.ui.components.TransferFilenamePromptDialog
 import com.example.ui.components.ValidationNoticeBanner
-import com.example.ui.theme.AccentGreen
-import com.example.ui.theme.AccentGreenContainer
-import com.example.ui.theme.AmoledBackground
-import com.example.ui.theme.AmoledBorder
-import com.example.ui.theme.AmoledCard
-import com.example.ui.theme.DangerRed
-import com.example.ui.theme.InfoBlue
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
-import com.example.ui.theme.UpdatedOrange
+import com.example.ui.theme.LocalMetaTheme
 import com.example.viewmodel.BackupFileMakerViewModel
 import com.example.viewmodel.BackupMakerUiEvent
 import com.example.viewmodel.MetaToolsViewModel
@@ -146,6 +133,16 @@ fun BackupFileMakerScreen(
     makerViewModel: BackupFileMakerViewModel = viewModel()
 ) {
     BackHandler { onBack() }
+
+    val theme = LocalMetaTheme.current
+    val hasPhoto = !theme.activePhoto.internalFilePath.isNullOrBlank()
+    val cardBg = theme.cardContainerColor()
+    val cardShape = RoundedCornerShape(theme.cardRadius)
+    val chipShape = RoundedCornerShape(theme.buttonRadius)
+    val fieldColors = theme.outlinedFieldColors()
+    val onInfo = remember(theme.infoColor) {
+        Color(ThemeColorMath.ensureReadableForeground(0xFF0F172AL, theme.infoColor.toArgb().toLong(), 4.5f))
+    }
 
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -318,14 +315,14 @@ fun BackupFileMakerScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(AmoledBackground)
+            .background(if (hasPhoto) Color.Transparent else theme.background)
             .testTag("backup_file_maker_screen")
     ) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(horizontal = theme.screenHorizontalPadding, vertical = theme.screenVerticalPadding),
+            verticalArrangement = Arrangement.spacedBy(theme.sectionSpacing)
         ) {
             // Sticky Header Controls
             item(key = "maker_header") {
@@ -336,20 +333,33 @@ fun BackupFileMakerScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                            IconButton(onClick = onBack, modifier = Modifier.testTag("btn_maker_back")) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Tools", tint = TextPrimary)
+                            IconButton(onClick = onBack, modifier = Modifier.size(48.dp).testTag("btn_maker_back")) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Tools", tint = theme.textPrimary)
                             }
                             Column {
-                                Text("Backup File Maker", color = TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                                Text(sourceLabel, color = TextSecondary, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    text = "Backup File Maker",
+                                    color = theme.textPrimary,
+                                    fontFamily = theme.fontHeading,
+                                    fontSize = theme.scaledSp(19f),
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = sourceLabel,
+                                    color = theme.textSecondary,
+                                    fontFamily = theme.fontBody,
+                                    fontSize = theme.scaledSp(11.5f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(enabled = canUndo, onClick = { makerViewModel.undo() }) {
-                                Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo", tint = if (canUndo) UpdatedOrange else TextTertiary)
+                            IconButton(enabled = canUndo, onClick = { makerViewModel.undo() }, modifier = Modifier.size(48.dp)) {
+                                Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo", tint = if (canUndo) theme.updatedColor else theme.textTertiary)
                             }
-                            IconButton(enabled = canRedo, onClick = { makerViewModel.redo() }) {
-                                Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Redo", tint = if (canRedo) InfoBlue else TextTertiary)
+                            IconButton(enabled = canRedo, onClick = { makerViewModel.redo() }, modifier = Modifier.size(48.dp)) {
+                                Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Redo", tint = if (canRedo) theme.infoColor else theme.textTertiary)
                             }
                         }
                     }
@@ -358,20 +368,20 @@ fun BackupFileMakerScreen(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedButton(onClick = { showWorkspacesDialog = true }, modifier = Modifier.heightIn(min = 42.dp)) {
-                            Icon(Icons.Default.FolderOpen, contentDescription = null, tint = InfoBlue, modifier = Modifier.size(15.dp))
+                        OutlinedButton(onClick = { showWorkspacesDialog = true }, shape = chipShape, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Icon(Icons.Default.FolderOpen, contentDescription = null, tint = theme.infoColor, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Workspaces ($workspaceName)", color = InfoBlue, fontSize = 11.sp)
+                            Text("Workspaces ($workspaceName)", color = theme.infoColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                         }
-                        OutlinedButton(onClick = { showAddCustomDialog = true }, modifier = Modifier.heightIn(min = 42.dp).testTag("btn_add_custom_flag")) {
-                            Icon(Icons.Default.Add, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(15.dp))
+                        OutlinedButton(onClick = { showAddCustomDialog = true }, shape = chipShape, modifier = Modifier.heightIn(min = 48.dp).testTag("btn_add_custom_flag")) {
+                            Icon(Icons.Default.Add, contentDescription = null, tint = theme.accent, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Add Custom Flag", color = AccentGreen, fontSize = 11.sp)
+                            Text("Add Custom Flag", color = theme.accent, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                         }
-                        OutlinedButton(onClick = { showBulkToolsDialog = true }, modifier = Modifier.heightIn(min = 42.dp)) {
-                            Icon(Icons.Default.SelectAll, contentDescription = null, tint = UpdatedOrange, modifier = Modifier.size(15.dp))
+                        OutlinedButton(onClick = { showBulkToolsDialog = true }, shape = chipShape, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Icon(Icons.Default.SelectAll, contentDescription = null, tint = theme.updatedColor, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Range & Bulk Tools", color = UpdatedOrange, fontSize = 11.sp)
+                            Text("Range & Bulk Tools", color = theme.updatedColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                         }
                     }
                 }
@@ -420,17 +430,18 @@ fun BackupFileMakerScreen(
                         val selected = sec == activeSection
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (selected) AccentGreenContainer else AmoledCard)
-                                .border(1.dp, if (selected) AccentGreen else AmoledBorder, RoundedCornerShape(10.dp))
+                                .clip(chipShape)
+                                .background(if (selected) theme.accentContainer else cardBg)
+                                .border(1.dp, if (selected) theme.accent else theme.border, chipShape)
                                 .clickable { makerViewModel.setSection(sec) }
-                                .padding(horizontal = 12.dp, vertical = 9.dp)
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
                                 .testTag("maker_tab_${sec.name}")
                         ) {
                             Text(
                                 text = sec.title,
-                                color = if (selected) AccentGreen else TextSecondary,
-                                fontSize = 12.sp,
+                                color = if (selected) theme.accent else theme.textSecondary,
+                                fontFamily = theme.fontButton,
+                                fontSize = theme.scaledSp(12f),
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 maxLines = 1,
                                 softWrap = false
@@ -443,46 +454,46 @@ fun BackupFileMakerScreen(
             when (activeSection) {
                 BackupMakerSection.DETAILS -> {
                     item(key = "section_details") {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(theme.cardSpacing)) {
                             // 1. iBackup Metadata Card
                             Card(
-                                modifier = Modifier.fillMaxWidth().border(1.dp, AccentGreen.copy(alpha = 0.5f), RoundedCornerShape(12.dp)),
-                                colors = CardDefaults.cardColors(containerColor = AmoledCard),
-                                shape = RoundedCornerShape(12.dp)
+                                modifier = Modifier.fillMaxWidth().border(theme.cardBorderWidth, theme.accentBorder, cardShape),
+                                colors = CardDefaults.cardColors(containerColor = cardBg),
+                                shape = cardShape
                             ) {
-                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(modifier = Modifier.padding(theme.cardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                        Text("iBackup METADATA (.ibackup • manifest v2)", color = AccentGreen, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                        Text("iBackup METADATA (.ibackup • manifest v2)", color = theme.accent, fontFamily = theme.fontCategoryHeader, fontSize = theme.scaledSp(11.5f), fontWeight = FontWeight.Bold)
                                         TextButton(onClick = {
                                             pendingMetadataImportFormat = BackupMakerExportFormat.IBACKUP
                                             importMetadataTemplateLauncher.launch(arrayOf("*/*"))
                                         }) {
-                                            Text("Import .ibackup Meta", color = InfoBlue, fontSize = 10.5.sp)
+                                            Text("Import .ibackup Meta", color = theme.infoColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(10.5f))
                                         }
                                     }
                                     OutlinedTextField(
                                         value = iBackupMeta.name,
                                         onValueChange = { makerViewModel.updateIBackupMeta(iBackupMeta.copy(name = it)) },
-                                        label = { Text("Backup Name") },
+                                        label = { Text("Backup Name", fontFamily = theme.fontInput) },
                                         singleLine = true,
-                                        colors = makerDarkColors(),
+                                        colors = fieldColors,
                                         modifier = Modifier.fillMaxWidth().testTag("input_ibackup_name")
                                     )
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         OutlinedTextField(
                                             value = iBackupMeta.author,
                                             onValueChange = { makerViewModel.updateIBackupMeta(iBackupMeta.copy(author = it)) },
-                                            label = { Text("Author Name") },
+                                            label = { Text("Author Name", fontFamily = theme.fontInput) },
                                             singleLine = true,
-                                            colors = makerDarkColors(),
+                                            colors = fieldColors,
                                             modifier = Modifier.weight(1f)
                                         )
                                         OutlinedTextField(
                                             value = iBackupMeta.version,
                                             onValueChange = { makerViewModel.updateIBackupMeta(iBackupMeta.copy(version = it)) },
-                                            label = { Text("Version") },
+                                            label = { Text("Version", fontFamily = theme.fontInput) },
                                             singleLine = true,
-                                            colors = makerDarkColors(),
+                                            colors = fieldColors,
                                             modifier = Modifier.weight(0.55f)
                                         )
                                     }
@@ -490,9 +501,9 @@ fun BackupFileMakerScreen(
                                         OutlinedTextField(
                                             value = iBackupMeta.authorId,
                                             onValueChange = { makerViewModel.updateIBackupMeta(iBackupMeta.copy(authorId = it)) },
-                                            label = { Text("Author ID (Optional)") },
+                                            label = { Text("Author ID (Optional)", fontFamily = theme.fontInput) },
                                             singleLine = true,
-                                            colors = makerDarkColors(),
+                                            colors = fieldColors,
                                             modifier = Modifier.weight(1f)
                                         )
                                         OutlinedTextField(
@@ -500,33 +511,33 @@ fun BackupFileMakerScreen(
                                             onValueChange = { v ->
                                                 v.toLongOrNull()?.let { makerViewModel.updateIBackupMeta(iBackupMeta.copy(id = it)) }
                                             },
-                                            label = { Text("Backup ID") },
+                                            label = { Text("Backup ID", fontFamily = theme.fontInput) },
                                             singleLine = true,
-                                            colors = makerDarkColors(),
+                                            colors = fieldColors,
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
                                     OutlinedTextField(
                                         value = iBackupMeta.changelog,
                                         onValueChange = { makerViewModel.updateIBackupMeta(iBackupMeta.copy(changelog = it)) },
-                                        label = { Text("Changelog / Notes") },
-                                        colors = makerDarkColors(),
+                                        label = { Text("Changelog / Notes", fontFamily = theme.fontInput) },
+                                        colors = fieldColors,
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                     Text(
                                         text = "UUID: ${iBackupMeta.releaseId} • UTC: ${iBackupMeta.releaseDate}",
-                                        color = TextTertiary,
-                                        fontSize = 10.sp,
-                                        fontFamily = FontFamily.Monospace
+                                        color = theme.textTertiary,
+                                        fontSize = theme.scaledSp(10f),
+                                        fontFamily = theme.fontFlagCode
                                     )
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        OutlinedButton(onClick = { makerViewModel.regenerateIBackupReleaseInfo() }, modifier = Modifier.weight(1f).heightIn(min = 40.dp)) {
-                                            Icon(Icons.Default.Refresh, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(14.dp))
+                                        OutlinedButton(onClick = { makerViewModel.regenerateIBackupReleaseInfo() }, shape = chipShape, modifier = Modifier.weight(1f).heightIn(min = 42.dp)) {
+                                            Icon(Icons.Default.Refresh, contentDescription = null, tint = theme.accent, modifier = Modifier.size(14.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text("New UUID & UTC", color = AccentGreen, fontSize = 11.sp)
+                                            Text("New UUID & UTC", color = theme.accent, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                                         }
-                                        OutlinedButton(onClick = { makerViewModel.saveMetadataPreset(presetTitleInput, BackupMakerExportFormat.IBACKUP) }, modifier = Modifier.weight(1f).heightIn(min = 40.dp)) {
-                                            Text("Save as Preset", color = InfoBlue, fontSize = 11.sp)
+                                        OutlinedButton(onClick = { makerViewModel.saveMetadataPreset(presetTitleInput, BackupMakerExportFormat.IBACKUP) }, shape = chipShape, modifier = Modifier.weight(1f).heightIn(min = 42.dp)) {
+                                            Text("Save as Preset", color = theme.infoColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                                         }
                                     }
                                 }
@@ -534,164 +545,166 @@ fun BackupFileMakerScreen(
 
                             // 2. Strictly Isolated InstaAir Metadata Card
                             Card(
-                                modifier = Modifier.fillMaxWidth().border(1.dp, InfoBlue.copy(alpha = 0.55f), RoundedCornerShape(12.dp)),
-                                colors = CardDefaults.cardColors(containerColor = AmoledCard),
-                                shape = RoundedCornerShape(12.dp)
+                                modifier = Modifier.fillMaxWidth().border(theme.cardBorderWidth, theme.infoColor.copy(alpha = 0.55f), cardShape),
+                                colors = CardDefaults.cardColors(containerColor = cardBg),
+                                shape = cardShape
                             ) {
-                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(modifier = Modifier.padding(theme.cardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                        Text("INSTAAIR METADATA (Strictly Isolated)", color = InfoBlue, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                        Text("INSTAAIR METADATA (Strictly Isolated)", color = theme.infoColor, fontFamily = theme.fontCategoryHeader, fontSize = theme.scaledSp(11.5f), fontWeight = FontWeight.Bold)
                                         TextButton(onClick = {
                                             pendingMetadataImportFormat = BackupMakerExportFormat.INSTA_AIR
                                             importMetadataTemplateLauncher.launch(arrayOf("application/json", "*/*"))
                                         }) {
-                                            Text("Import InstaAir Meta", color = AccentGreen, fontSize = 10.5.sp)
+                                            Text("Import InstaAir Meta", color = theme.accent, fontFamily = theme.fontButton, fontSize = theme.scaledSp(10.5f))
                                         }
                                     }
                                     Text(
                                         text = "Genuine host & schema metadata required for InstaAir exports. Never auto-faked or shared with HushGram.",
-                                        color = TextTertiary,
-                                        fontSize = 10.5.sp
+                                        color = theme.textTertiary,
+                                        fontFamily = theme.fontBody,
+                                        fontSize = theme.scaledSp(10.5f)
                                     )
                                     OutlinedTextField(
                                         value = instaAirMeta.hostPackage,
                                         onValueChange = { makerViewModel.updateInstaAirMeta(instaAirMeta.copy(hostPackage = it)) },
-                                        label = { Text("Host Package Name") },
+                                        label = { Text("Host Package Name", fontFamily = theme.fontInput) },
                                         singleLine = true,
-                                        colors = makerDarkColors(),
+                                        colors = fieldColors,
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         OutlinedTextField(
                                             value = instaAirMeta.hostVersion,
                                             onValueChange = { makerViewModel.updateInstaAirMeta(instaAirMeta.copy(hostVersion = it)) },
-                                            label = { Text("Host App Version (e.g. 429.0.0.51.114)") },
+                                            label = { Text("Host App Version (e.g. 429.0.0.51.114)", fontFamily = theme.fontInput) },
                                             singleLine = true,
-                                            colors = makerDarkColors(),
+                                            colors = fieldColors,
                                             modifier = Modifier.weight(1.2f).testTag("input_instaair_host_version")
                                         )
                                         OutlinedTextField(
                                             value = instaAirMeta.hostCodeText,
                                             onValueChange = { makerViewModel.updateInstaAirMeta(instaAirMeta.copy(hostCodeText = it)) },
-                                            label = { Text("Host Build Code") },
+                                            label = { Text("Host Build Code", fontFamily = theme.fontInput) },
                                             singleLine = true,
-                                            colors = makerDarkColors(),
+                                            colors = fieldColors,
                                             modifier = Modifier.weight(0.8f).testTag("input_instaair_host_code")
                                         )
                                     }
                                     OutlinedTextField(
                                         value = instaAirMeta.schemaSha256,
                                         onValueChange = { makerViewModel.updateInstaAirMeta(instaAirMeta.copy(schemaSha256 = it)) },
-                                        label = { Text("Schema SHA-256 (64-char hex)") },
+                                        label = { Text("Schema SHA-256 (64-char hex)", fontFamily = theme.fontInput) },
                                         singleLine = true,
-                                        colors = makerDarkColors(),
+                                        colors = fieldColors,
                                         modifier = Modifier.fillMaxWidth().testTag("input_instaair_sha256")
                                     )
                                     OutlinedTextField(
                                         value = instaAirMeta.schemaParametersText,
                                         onValueChange = { makerViewModel.updateInstaAirMeta(instaAirMeta.copy(schemaParametersText = it)) },
-                                        label = { Text("Schema Parameters Count") },
+                                        label = { Text("Schema Parameters Count", fontFamily = theme.fontInput) },
                                         singleLine = true,
-                                        colors = makerDarkColors(),
+                                        colors = fieldColors,
                                         modifier = Modifier.fillMaxWidth().testTag("input_instaair_params")
                                     )
-                                    OutlinedButton(onClick = { makerViewModel.saveMetadataPreset(presetTitleInput, BackupMakerExportFormat.INSTA_AIR) }, modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)) {
-                                        Text("Save InstaAir Metadata Preset", color = InfoBlue, fontSize = 11.sp)
+                                    OutlinedButton(onClick = { makerViewModel.saveMetadataPreset(presetTitleInput, BackupMakerExportFormat.INSTA_AIR) }, shape = chipShape, modifier = Modifier.fillMaxWidth().heightIn(min = 42.dp)) {
+                                        Text("Save InstaAir Metadata Preset", color = theme.infoColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                                     }
                                 }
                             }
 
                             // 3. Strictly Isolated HushGram Metadata Card
                             Card(
-                                modifier = Modifier.fillMaxWidth().border(1.dp, UpdatedOrange.copy(alpha = 0.55f), RoundedCornerShape(12.dp)),
-                                colors = CardDefaults.cardColors(containerColor = AmoledCard),
-                                shape = RoundedCornerShape(12.dp)
+                                modifier = Modifier.fillMaxWidth().border(theme.cardBorderWidth, theme.updatedColor.copy(alpha = 0.55f), cardShape),
+                                colors = CardDefaults.cardColors(containerColor = cardBg),
+                                shape = cardShape
                             ) {
-                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(modifier = Modifier.padding(theme.cardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                        Text("HUSHGRAM METADATA (Strictly Isolated)", color = UpdatedOrange, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                        Text("HUSHGRAM METADATA (Strictly Isolated)", color = theme.updatedColor, fontFamily = theme.fontCategoryHeader, fontSize = theme.scaledSp(11.5f), fontWeight = FontWeight.Bold)
                                         TextButton(onClick = {
                                             pendingMetadataImportFormat = BackupMakerExportFormat.HUSH_GRAM
                                             importMetadataTemplateLauncher.launch(arrayOf("application/json", "*/*"))
                                         }) {
-                                            Text("Import HushGram Meta", color = AccentGreen, fontSize = 10.5.sp)
+                                            Text("Import HushGram Meta", color = theme.accent, fontFamily = theme.fontButton, fontSize = theme.scaledSp(10.5f))
                                         }
                                     }
                                     Text(
                                         text = "Independent HushGram-overrides container. Editing InstaAir never modifies HushGram.",
-                                        color = TextTertiary,
-                                        fontSize = 10.5.sp
+                                        color = theme.textTertiary,
+                                        fontFamily = theme.fontBody,
+                                        fontSize = theme.scaledSp(10.5f)
                                     )
                                     OutlinedTextField(
                                         value = hushGramMeta.hostPackage,
                                         onValueChange = { makerViewModel.updateHushGramMeta(hushGramMeta.copy(hostPackage = it)) },
-                                        label = { Text("Host Package Name") },
+                                        label = { Text("Host Package Name", fontFamily = theme.fontInput) },
                                         singleLine = true,
-                                        colors = makerDarkColors(),
+                                        colors = fieldColors,
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         OutlinedTextField(
                                             value = hushGramMeta.hostVersion,
                                             onValueChange = { makerViewModel.updateHushGramMeta(hushGramMeta.copy(hostVersion = it)) },
-                                            label = { Text("Host App Version") },
+                                            label = { Text("Host App Version", fontFamily = theme.fontInput) },
                                             singleLine = true,
-                                            colors = makerDarkColors(),
+                                            colors = fieldColors,
                                             modifier = Modifier.weight(1.2f).testTag("input_hushgram_host_version")
                                         )
                                         OutlinedTextField(
                                             value = hushGramMeta.hostCodeText,
                                             onValueChange = { makerViewModel.updateHushGramMeta(hushGramMeta.copy(hostCodeText = it)) },
-                                            label = { Text("Host Build Code") },
+                                            label = { Text("Host Build Code", fontFamily = theme.fontInput) },
                                             singleLine = true,
-                                            colors = makerDarkColors(),
+                                            colors = fieldColors,
                                             modifier = Modifier.weight(0.8f).testTag("input_hushgram_host_code")
                                         )
                                     }
                                     OutlinedTextField(
                                         value = hushGramMeta.schemaSha256,
                                         onValueChange = { makerViewModel.updateHushGramMeta(hushGramMeta.copy(schemaSha256 = it)) },
-                                        label = { Text("Schema SHA-256 (64-char hex)") },
+                                        label = { Text("Schema SHA-256 (64-char hex)", fontFamily = theme.fontInput) },
                                         singleLine = true,
-                                        colors = makerDarkColors(),
+                                        colors = fieldColors,
                                         modifier = Modifier.fillMaxWidth().testTag("input_hushgram_sha256")
                                     )
                                     OutlinedTextField(
                                         value = hushGramMeta.schemaParametersText,
                                         onValueChange = { makerViewModel.updateHushGramMeta(hushGramMeta.copy(schemaParametersText = it)) },
-                                        label = { Text("Schema Parameters Count") },
+                                        label = { Text("Schema Parameters Count", fontFamily = theme.fontInput) },
                                         singleLine = true,
-                                        colors = makerDarkColors(),
+                                        colors = fieldColors,
                                         modifier = Modifier.fillMaxWidth().testTag("input_hushgram_params")
                                     )
-                                    OutlinedButton(onClick = { makerViewModel.saveMetadataPreset(presetTitleInput, BackupMakerExportFormat.HUSH_GRAM) }, modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)) {
-                                        Text("Save HushGram Metadata Preset", color = UpdatedOrange, fontSize = 11.sp)
+                                    OutlinedButton(onClick = { makerViewModel.saveMetadataPreset(presetTitleInput, BackupMakerExportFormat.HUSH_GRAM) }, shape = chipShape, modifier = Modifier.fillMaxWidth().heightIn(min = 42.dp)) {
+                                        Text("Save HushGram Metadata Preset", color = theme.updatedColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                                     }
                                 }
                             }
 
                             // 4. Saved Metadata Presets
                             Card(
-                                modifier = Modifier.fillMaxWidth().border(1.dp, AmoledBorder, RoundedCornerShape(12.dp)),
-                                colors = CardDefaults.cardColors(containerColor = AmoledCard),
-                                shape = RoundedCornerShape(12.dp)
+                                modifier = Modifier.fillMaxWidth().border(theme.cardBorderWidth, theme.border, cardShape),
+                                colors = CardDefaults.cardColors(containerColor = cardBg),
+                                shape = cardShape
                             ) {
-                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("METADATA PRESETS (${presets.size})", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Column(modifier = Modifier.padding(theme.cardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("METADATA PRESETS (${presets.size})", color = theme.textPrimary, fontFamily = theme.fontCategoryHeader, fontSize = theme.scaledSp(12f), fontWeight = FontWeight.Bold)
                                     OutlinedTextField(
                                         value = presetTitleInput,
                                         onValueChange = { presetTitleInput = it },
-                                        label = { Text("Preset name (used when saving above)") },
+                                        label = { Text("Preset name (used when saving above)", fontFamily = theme.fontInput) },
                                         singleLine = true,
-                                        colors = makerDarkColors(),
+                                        colors = fieldColors,
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        OutlinedButton(onClick = { exportPresetsLauncher.launch("metatools_presets.json") }, modifier = Modifier.weight(1f).heightIn(min = 40.dp)) {
-                                            Text("Export Presets", color = InfoBlue, fontSize = 11.sp)
+                                        OutlinedButton(onClick = { exportPresetsLauncher.launch("metatools_presets.json") }, shape = chipShape, modifier = Modifier.weight(1f).heightIn(min = 42.dp)) {
+                                            Text("Export Presets", color = theme.infoColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                                         }
-                                        OutlinedButton(onClick = { importPresetsLauncher.launch(arrayOf("application/json", "*/*")) }, modifier = Modifier.weight(1f).heightIn(min = 40.dp)) {
-                                            Text("Import Presets", color = AccentGreen, fontSize = 11.sp)
+                                        OutlinedButton(onClick = { importPresetsLauncher.launch(arrayOf("application/json", "*/*")) }, shape = chipShape, modifier = Modifier.weight(1f).heightIn(min = 42.dp)) {
+                                            Text("Import Presets", color = theme.accent, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                                         }
                                     }
                                     presets.forEach { preset ->
@@ -699,21 +712,21 @@ fun BackupFileMakerScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clip(RoundedCornerShape(8.dp))
-                                                .background(AmoledBackground)
-                                                .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+                                                .background(theme.inputBackground)
+                                                .border(1.dp, theme.border, RoundedCornerShape(8.dp))
                                                 .padding(8.dp),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
-                                                Text(preset.title, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                                Text(preset.targetFormat.title, color = TextTertiary, fontSize = 10.sp)
+                                                Text(preset.title, color = theme.textPrimary, fontFamily = theme.fontBody, fontSize = theme.scaledSp(12f), fontWeight = FontWeight.SemiBold)
+                                                Text(preset.targetFormat.title, color = theme.textTertiary, fontFamily = theme.fontBody, fontSize = theme.scaledSp(10f))
                                             }
                                             TextButton(onClick = { makerViewModel.applyMetadataPreset(preset) }) {
-                                                Text("Apply", color = AccentGreen, fontSize = 11.sp)
+                                                Text("Apply", color = theme.accent, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                                             }
-                                            IconButton(onClick = { makerViewModel.deleteMetadataPreset(preset.id) }, modifier = Modifier.size(30.dp)) {
-                                                Icon(Icons.Default.Delete, contentDescription = "Delete preset", tint = DangerRed, modifier = Modifier.size(15.dp))
+                                            IconButton(onClick = { makerViewModel.deleteMetadataPreset(preset.id) }, modifier = Modifier.size(48.dp)) {
+                                                Icon(Icons.Default.Delete, contentDescription = "Delete preset", tint = theme.errorColor, modifier = Modifier.size(18.dp))
                                             }
                                         }
                                     }
@@ -726,16 +739,17 @@ fun BackupFileMakerScreen(
                 BackupMakerSection.MAPPING_SOURCE -> {
                     item(key = "section_mapping_source") {
                         Card(
-                            modifier = Modifier.fillMaxWidth().border(1.dp, AccentGreen.copy(alpha = 0.5f), RoundedCornerShape(12.dp)),
-                            colors = CardDefaults.cardColors(containerColor = AmoledCard),
-                            shape = RoundedCornerShape(12.dp)
+                            modifier = Modifier.fillMaxWidth().border(theme.cardBorderWidth, theme.accentBorder, cardShape),
+                            colors = CardDefaults.cardColors(containerColor = cardBg),
+                            shape = cardShape
                         ) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("CHOOSE MAPPING OR BACKUP TEMPLATE SOURCE", color = AccentGreen, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            Column(modifier = Modifier.padding(theme.cardPadding), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("CHOOSE MAPPING OR BACKUP TEMPLATE SOURCE", color = theme.accent, fontFamily = theme.fontCategoryHeader, fontSize = theme.scaledSp(11.5f), fontWeight = FontWeight.Bold)
                                 Text(
                                     text = "Current: ${mappingChoice.label} • $sourceLabel (${allFlags.size} universal flags)",
-                                    color = TextSecondary,
-                                    fontSize = 12.sp
+                                    color = theme.textSecondary,
+                                    fontFamily = theme.fontBody,
+                                    fontSize = theme.scaledSp(12f)
                                 )
                                 Button(
                                     onClick = {
@@ -743,24 +757,27 @@ fun BackupFileMakerScreen(
                                         makerViewModel.setSection(BackupMakerSection.UNIVERSAL_FLAGS)
                                     },
                                     enabled = !isBusy,
-                                    colors = ButtonDefaults.buttonColors(containerColor = InfoBlue, contentColor = Color.Black),
+                                    colors = ButtonDefaults.buttonColors(containerColor = theme.infoColor, contentColor = onInfo, disabledContainerColor = theme.cardHover, disabledContentColor = theme.textTertiary),
+                                    shape = chipShape,
                                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("btn_create_empty_backup")
                                 ) {
-                                    Text("Create Empty Backup (From Scratch)", fontWeight = FontWeight.Bold)
+                                    Text("Create Empty Backup (From Scratch)", fontFamily = theme.fontButton, fontWeight = FontWeight.Bold)
                                 }
                                 OutlinedButton(
                                     onClick = { makerViewModel.loadBuiltInMapping(silent = false) },
                                     enabled = !isBusy,
+                                    shape = chipShape,
                                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                 ) {
-                                    Text("Use Built-in Mapping (Askxtylishh.json)", color = AccentGreen, fontWeight = FontWeight.SemiBold)
+                                    Text("Use Built-in Mapping (Askxtylishh.json)", color = theme.accent, fontFamily = theme.fontButton, fontWeight = FontWeight.SemiBold)
                                 }
                                 OutlinedButton(
                                     onClick = { makerViewModel.loadCustomActiveMapping() },
                                     enabled = !isBusy,
+                                    shape = chipShape,
                                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                 ) {
-                                    Text("Use Active Custom Mapping", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                                    Text("Use Active Custom Mapping", color = theme.textPrimary, fontFamily = theme.fontButton, fontWeight = FontWeight.SemiBold)
                                 }
                                 OutlinedButton(
                                     onClick = {
@@ -768,11 +785,12 @@ fun BackupFileMakerScreen(
                                         importMappingOrTemplateLauncher.launch(arrayOf("application/json", "*/*"))
                                     },
                                     enabled = !isBusy,
+                                    shape = chipShape,
                                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                 ) {
-                                    Icon(Icons.Default.FileOpen, contentDescription = null, tint = InfoBlue, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.FileOpen, contentDescription = null, tint = theme.infoColor, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Import Another Mapping JSON File", color = InfoBlue, fontWeight = FontWeight.SemiBold)
+                                    Text("Import Another Mapping JSON File", color = theme.infoColor, fontFamily = theme.fontButton, fontWeight = FontWeight.SemiBold)
                                 }
                                 OutlinedButton(
                                     onClick = {
@@ -780,11 +798,12 @@ fun BackupFileMakerScreen(
                                         importMappingOrTemplateLauncher.launch(arrayOf("application/json", "*/*"))
                                     },
                                     enabled = !isBusy,
+                                    shape = chipShape,
                                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("btn_import_compatible_template")
                                 ) {
-                                    Icon(Icons.Default.FileOpen, contentDescription = null, tint = UpdatedOrange, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.FileOpen, contentDescription = null, tint = theme.updatedColor, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Import Backup Template (.json / .ibackup / InstaAir / HushGram)", color = UpdatedOrange, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Import Backup Template (.json / .ibackup / InstaAir / HushGram)", color = theme.updatedColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11.5f), fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -801,9 +820,9 @@ fun BackupFileMakerScreen(
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .border(1.dp, if (isCatSelected) AccentGreen else AmoledBorder, RoundedCornerShape(10.dp)),
-                            colors = CardDefaults.cardColors(containerColor = AmoledCard),
-                            shape = RoundedCornerShape(10.dp)
+                                .border(theme.cardBorderWidth, if (isCatSelected) theme.accent else theme.border, cardShape),
+                            colors = CardDefaults.cardColors(containerColor = cardBg),
+                            shape = cardShape
                         ) {
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 Row(
@@ -820,20 +839,22 @@ fun BackupFileMakerScreen(
                                         Checkbox(
                                             checked = isCatSelected,
                                             onCheckedChange = { makerViewModel.toggleCategorySelection(stat.categoryName) },
-                                            colors = CheckboxDefaults.colors(checkedColor = AccentGreen, checkmarkColor = Color.Black)
+                                            colors = theme.checkboxColors()
                                         )
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = "${stat.categoryName} (${stat.universalCount} Flags)",
-                                            color = if (stat.universalCount > 0) TextPrimary else TextTertiary,
-                                            fontSize = 13.sp,
+                                            color = if (stat.universalCount > 0) theme.textPrimary else theme.textTertiary,
+                                            fontFamily = theme.fontCategoryHeader,
+                                            fontSize = theme.scaledSp(13f),
                                             fontWeight = FontWeight.SemiBold
                                         )
                                         Text(
                                             text = "${stat.subFlagCount} subflags • ${stat.enabledCount} enabled • ${stat.modifiedCount} modified",
-                                            color = TextSecondary,
-                                            fontSize = 10.5.sp
+                                            color = theme.textSecondary,
+                                            fontFamily = theme.fontBody,
+                                            fontSize = theme.scaledSp(10.5f)
                                         )
                                     }
                                     if (stat.universalCount > 0 && stat.categoryName != "See All Flags") {
@@ -841,34 +862,34 @@ fun BackupFileMakerScreen(
                                             onClick = { makerViewModel.setCategoryEnabled(stat.categoryName, enabled = true) },
                                             modifier = Modifier.testTag("btn_cat_enable_${stat.categoryName}")
                                         ) {
-                                            Text("On", color = AccentGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            Text("On", color = theme.accent, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f), fontWeight = FontWeight.Bold)
                                         }
                                         TextButton(
                                             onClick = { makerViewModel.setCategoryEnabled(stat.categoryName, enabled = false) },
                                             modifier = Modifier.testTag("btn_cat_disable_${stat.categoryName}")
                                         ) {
-                                            Text("Off", color = UpdatedOrange, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            Text("Off", color = theme.updatedColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f), fontWeight = FontWeight.Bold)
                                         }
                                         TextButton(onClick = { makerViewModel.selectCategoryFlags(stat.categoryName, includeSubFlags = false) }) {
-                                            Text("Sel", color = InfoBlue, fontSize = 11.sp)
+                                            Text("Sel", color = theme.infoColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                                         }
                                     }
                                     if (stat.universalCount > 0) {
                                         IconButton(
                                             onClick = { makerViewModel.toggleCategoryExpanded(stat.categoryName) },
-                                            modifier = Modifier.size(34.dp)
+                                            modifier = Modifier.size(48.dp)
                                         ) {
                                             Icon(
                                                 imageVector = if (isCatExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                                                 contentDescription = if (isCatExpanded) "Collapse category preview" else "Expand category preview",
-                                                tint = InfoBlue
+                                                tint = theme.infoColor
                                             )
                                         }
                                     }
                                 }
 
                                 if (isCatExpanded && stat.universalCount > 0) {
-                                    HorizontalDivider(color = AmoledBorder)
+                                    HorizontalDivider(color = theme.divider)
                                     val previewSlice = remember(catFlagsAll, catLimit) { catFlagsAll.take(catLimit) }
                                     Column(
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -879,8 +900,8 @@ fun BackupFileMakerScreen(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .clip(RoundedCornerShape(8.dp))
-                                                    .background(AmoledBackground)
-                                                    .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+                                                    .background(theme.inputBackground)
+                                                    .border(1.dp, theme.border, RoundedCornerShape(8.dp))
                                                     .clickable { editingFlag = flag }
                                                     .padding(horizontal = 8.dp, vertical = 6.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
@@ -889,23 +910,24 @@ fun BackupFileMakerScreen(
                                                 Column(modifier = Modifier.weight(1f)) {
                                                     Text(
                                                         text = "#${flag.sequenceNumber} • ${flag.name}",
-                                                        color = TextPrimary,
-                                                        fontSize = 11.5.sp,
+                                                        color = theme.textPrimary,
+                                                        fontFamily = theme.fontFlagName,
+                                                        fontSize = theme.scaledSp(11.5f),
                                                         fontWeight = FontWeight.Medium,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
                                                     Text(
                                                         text = "Code ${flag.code} • ${flag.subFlags.size} subflags",
-                                                        color = TextTertiary,
-                                                        fontSize = 10.sp,
-                                                        fontFamily = FontFamily.Monospace
+                                                        color = theme.textTertiary,
+                                                        fontSize = theme.scaledSp(10f),
+                                                        fontFamily = theme.fontFlagCode
                                                     )
                                                 }
                                                 Switch(
                                                     checked = flag.isEnabled,
                                                     onCheckedChange = { makerViewModel.toggleUniversalSwitch(flag.id) },
-                                                    colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = AccentGreen)
+                                                    colors = theme.switchColors()
                                                 )
                                             }
                                         }
@@ -916,12 +938,14 @@ fun BackupFileMakerScreen(
                                             if (catFlagsAll.size > previewSlice.size) {
                                                 OutlinedButton(
                                                     onClick = { makerViewModel.loadMoreInCategory(stat.categoryName) },
-                                                    modifier = Modifier.weight(1f).heightIn(min = 38.dp)
+                                                    shape = chipShape,
+                                                    modifier = Modifier.weight(1f).heightIn(min = 42.dp)
                                                 ) {
                                                     Text(
                                                         text = "Show more (${catFlagsAll.size - previewSlice.size})",
-                                                        color = InfoBlue,
-                                                        fontSize = 11.sp
+                                                        color = theme.infoColor,
+                                                        fontFamily = theme.fontButton,
+                                                        fontSize = theme.scaledSp(11f)
                                                     )
                                                 }
                                             }
@@ -930,9 +954,10 @@ fun BackupFileMakerScreen(
                                                     makerViewModel.setCategoryFilter(stat.categoryName)
                                                     makerViewModel.setSection(BackupMakerSection.UNIVERSAL_FLAGS)
                                                 },
-                                                modifier = Modifier.weight(1f).heightIn(min = 38.dp)
+                                                shape = chipShape,
+                                                modifier = Modifier.weight(1f).heightIn(min = 42.dp)
                                             ) {
-                                                Text("Open All", color = AccentGreen, fontSize = 11.sp)
+                                                Text("Open All", color = theme.accent, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                                             }
                                         }
                                     }
@@ -950,22 +975,33 @@ fun BackupFileMakerScreen(
                             OutlinedTextField(
                                 value = searchQuery,
                                 onValueChange = { makerViewModel.updateSearchQuery(it) },
-                                placeholder = { Text("Search code, name, subflag, value, or #number...", color = TextTertiary, fontSize = 12.sp) },
-                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = AccentGreen) },
+                                placeholder = {
+                                    Text(
+                                        text = "Search code, name, subflag, value, or #number...",
+                                        color = theme.textTertiary,
+                                        fontFamily = theme.fontInput,
+                                        fontSize = theme.scaledSp(12f)
+                                    )
+                                },
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = theme.accent) },
                                 trailingIcon = {
                                     if (searchQuery.isNotEmpty()) {
-                                        IconButton(onClick = {
-                                            makerViewModel.commitSearchToHistory()
-                                            makerViewModel.updateSearchQuery("")
-                                        }) {
-                                            Icon(Icons.Default.Close, contentDescription = "Clear", tint = TextSecondary)
+                                        IconButton(
+                                            onClick = {
+                                                makerViewModel.commitSearchToHistory()
+                                                makerViewModel.updateSearchQuery("")
+                                            },
+                                            modifier = Modifier.size(48.dp)
+                                        ) {
+                                            Icon(Icons.Default.Close, contentDescription = "Clear", tint = theme.textSecondary)
                                         }
                                     }
                                 },
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                                 keyboardActions = KeyboardActions(onSearch = { makerViewModel.commitSearchToHistory() }),
                                 singleLine = true,
-                                colors = makerDarkColors(),
+                                shape = RoundedCornerShape(theme.searchRadius),
+                                colors = fieldColors,
                                 modifier = Modifier.fillMaxWidth().testTag("search_maker_flags_input")
                             )
 
@@ -975,19 +1011,19 @@ fun BackupFileMakerScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("Recent:", color = TextTertiary, fontSize = 10.sp)
+                                    Text("Recent:", color = theme.textTertiary, fontFamily = theme.fontBody, fontSize = theme.scaledSp(10f))
                                     searchHistory.forEach { term ->
                                         MakerPill(
                                             label = term,
                                             selected = searchQuery.equals(term, ignoreCase = true),
-                                            accent = AccentGreen
+                                            accent = theme.accent
                                         ) { makerViewModel.updateSearchQuery(term) }
                                     }
                                     TextButton(
                                         onClick = { makerViewModel.clearSearchHistory() },
-                                        modifier = Modifier.heightIn(min = 32.dp).testTag("btn_maker_clear_search_history")
+                                        modifier = Modifier.heightIn(min = 36.dp).testTag("btn_maker_clear_search_history")
                                     ) {
-                                        Text("Clear", color = DangerRed, fontSize = 10.sp)
+                                        Text("Clear", color = theme.errorColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(10f))
                                     }
                                 }
                             }
@@ -998,7 +1034,7 @@ fun BackupFileMakerScreen(
                                     MakerPill(
                                         label = "Target: ${target.label}",
                                         selected = searchTarget == target,
-                                        accent = InfoBlue
+                                        accent = theme.infoColor
                                     ) { makerViewModel.setSearchTarget(target) }
                                 }
                             }
@@ -1009,7 +1045,7 @@ fun BackupFileMakerScreen(
                                     MakerPill(
                                         label = opt.label,
                                         selected = filterOption == opt,
-                                        accent = AccentGreen
+                                        accent = theme.accent
                                     ) { makerViewModel.setFilterOption(opt) }
                                 }
                             }
@@ -1020,60 +1056,62 @@ fun BackupFileMakerScreen(
                                     MakerPill(
                                         label = "Sort: ${ord.label}",
                                         selected = sortOrder == ord,
-                                        accent = UpdatedOrange
+                                        accent = theme.updatedColor
                                     ) { makerViewModel.setSortOrder(ord) }
                                 }
                                 listOf(50, 100).forEach { ps ->
                                     MakerPill(
                                         label = "Page $ps",
                                         selected = pageSize == ps,
-                                        accent = InfoBlue
+                                        accent = theme.infoColor
                                     ) { makerViewModel.setPageSize(ps) }
                                 }
                             }
 
                             if (categoryFilter != "See All Flags") {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("Category: $categoryFilter", color = AccentGreen, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                    Text("Category: $categoryFilter", color = theme.accent, fontFamily = theme.fontCategoryHeader, fontSize = theme.scaledSp(11.5f), fontWeight = FontWeight.Bold)
                                     TextButton(onClick = { makerViewModel.setCategoryFilter("See All Flags") }) {
-                                        Text("Reset", color = TextSecondary, fontSize = 11.sp)
+                                        Text("Reset", color = theme.textSecondary, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                                     }
                                     TextButton(onClick = { makerViewModel.selectCategoryFlags(categoryFilter) }) {
-                                        Text("Select Category", color = InfoBlue, fontSize = 11.sp)
+                                        Text("Select Category", color = theme.infoColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                                     }
                                 }
                             }
 
                             Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                OutlinedButton(onClick = { makerViewModel.selectAllUniversalFlags() }, modifier = Modifier.heightIn(min = 40.dp)) {
-                                    Text("Select All (${allFlags.size})", color = TextPrimary, fontSize = 11.sp)
+                                OutlinedButton(onClick = { makerViewModel.selectAllUniversalFlags() }, shape = chipShape, modifier = Modifier.heightIn(min = 44.dp)) {
+                                    Text("Select All (${allFlags.size})", color = theme.textPrimary, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                                 }
-                                OutlinedButton(onClick = { makerViewModel.deselectAllUniversalFlags() }, modifier = Modifier.heightIn(min = 40.dp)) {
-                                    Text("Deselect All", color = TextSecondary, fontSize = 11.sp)
+                                OutlinedButton(onClick = { makerViewModel.deselectAllUniversalFlags() }, shape = chipShape, modifier = Modifier.heightIn(min = 44.dp)) {
+                                    Text("Deselect All", color = theme.textSecondary, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                                 }
-                                OutlinedButton(onClick = { makerViewModel.invertSelection() }, modifier = Modifier.heightIn(min = 40.dp)) {
-                                    Text("Invert", color = InfoBlue, fontSize = 11.sp)
+                                OutlinedButton(onClick = { makerViewModel.invertSelection() }, shape = chipShape, modifier = Modifier.heightIn(min = 44.dp)) {
+                                    Text("Invert", color = theme.infoColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                                 }
-                                OutlinedButton(onClick = { makerViewModel.bulkSetSelectedUniversalSwitch(true) }, modifier = Modifier.heightIn(min = 40.dp)) {
-                                    Text("Enable Sel (${selectedFlagIds.size})", color = AccentGreen, fontSize = 11.sp)
+                                OutlinedButton(onClick = { makerViewModel.bulkSetSelectedUniversalSwitch(true) }, shape = chipShape, modifier = Modifier.heightIn(min = 44.dp)) {
+                                    Text("Enable Sel (${selectedFlagIds.size})", color = theme.accent, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                                 }
-                                OutlinedButton(onClick = { makerViewModel.bulkSetSelectedUniversalSwitch(false) }, modifier = Modifier.heightIn(min = 40.dp)) {
-                                    Text("Disable Sel", color = UpdatedOrange, fontSize = 11.sp)
+                                OutlinedButton(onClick = { makerViewModel.bulkSetSelectedUniversalSwitch(false) }, shape = chipShape, modifier = Modifier.heightIn(min = 44.dp)) {
+                                    Text("Disable Sel", color = theme.updatedColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                                 }
                                 if (activeSection == BackupMakerSection.SUBFLAGS) {
                                     OutlinedButton(
                                         onClick = {
                                             makerViewModel.expandFlagsByIds(pagedFlags.take(10).map { it.id })
                                         },
-                                        modifier = Modifier.heightIn(min = 40.dp)
+                                        shape = chipShape,
+                                        modifier = Modifier.heightIn(min = 44.dp)
                                     ) {
-                                        Text("Expand First 10", color = InfoBlue, fontSize = 11.sp)
+                                        Text("Expand First 10", color = theme.infoColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                                     }
                                     OutlinedButton(
                                         onClick = { makerViewModel.collapseAllFlags() },
-                                        modifier = Modifier.heightIn(min = 40.dp)
+                                        shape = chipShape,
+                                        modifier = Modifier.heightIn(min = 44.dp)
                                     ) {
-                                        Text("Collapse All", color = TextSecondary, fontSize = 11.sp)
+                                        Text("Collapse All", color = theme.textSecondary, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                                     }
                                 }
                             }
@@ -1083,15 +1121,16 @@ fun BackupFileMakerScreen(
                     if (pagedFlags.isEmpty() && pagedDirectSubs.isEmpty()) {
                         item(key = "maker_empty_flags") {
                             Card(
-                                modifier = Modifier.fillMaxWidth().border(1.dp, AmoledBorder, RoundedCornerShape(12.dp)),
-                                colors = CardDefaults.cardColors(containerColor = AmoledCard),
-                                shape = RoundedCornerShape(12.dp)
+                                modifier = Modifier.fillMaxWidth().border(theme.cardBorderWidth, theme.border, cardShape),
+                                colors = CardDefaults.cardColors(containerColor = cardBg),
+                                shape = cardShape
                             ) {
                                 Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(
                                         text = if (activeSection == BackupMakerSection.SELECTED_FLAGS) "No Flags Selected Yet" else "No Matching Flags",
-                                        color = TextPrimary,
-                                        fontSize = 14.sp,
+                                        color = theme.textPrimary,
+                                        fontFamily = theme.fontHeading,
+                                        fontSize = theme.scaledSp(14f),
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
@@ -1100,8 +1139,9 @@ fun BackupFileMakerScreen(
                                         } else {
                                             "Adjust your search filter or import/load a mapping source."
                                         },
-                                        color = TextSecondary,
-                                        fontSize = 12.sp
+                                        color = theme.textSecondary,
+                                        fontFamily = theme.fontBody,
+                                        fontSize = theme.scaledSp(12f)
                                     )
                                 }
                             }
@@ -1111,8 +1151,9 @@ fun BackupFileMakerScreen(
                             item(key = "maker_direct_sub_header") {
                                 Text(
                                     text = "MATCHING SUB-FLAGS (${directSubFlagMatches.size})",
-                                    color = InfoBlue,
-                                    fontSize = 11.sp,
+                                    color = theme.infoColor,
+                                    fontFamily = theme.fontCategoryHeader,
+                                    fontSize = theme.scaledSp(11f),
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 2.dp)
                                 )
@@ -1181,14 +1222,15 @@ fun BackupFileMakerScreen(
                                 val rem = maxOf(remainingUniversal, remainingDirectSubs)
                                 Button(
                                     onClick = { makerViewModel.loadMore() },
-                                    colors = ButtonDefaults.buttonColors(containerColor = AmoledCard, contentColor = AccentGreen),
+                                    colors = ButtonDefaults.buttonColors(containerColor = cardBg, contentColor = theme.accent),
+                                    shape = chipShape,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = 48.dp)
-                                        .border(1.dp, AccentGreen, RoundedCornerShape(10.dp))
+                                        .border(1.dp, theme.accent, chipShape)
                                         .testTag("btn_maker_load_more")
                                 ) {
-                                    Text("Load More ($rem remaining)", fontWeight = FontWeight.Bold)
+                                    Text("Load More ($rem remaining)", fontFamily = theme.fontButton, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -1259,8 +1301,8 @@ fun BackupFileMakerScreen(
         ) {
             Surface(
                 onClick = { coroutineScope.launch { listState.animateScrollToItem(4) } },
-                color = AccentGreen,
-                contentColor = Color.Black,
+                color = theme.accent,
+                contentColor = theme.onAccent,
                 shape = RoundedCornerShape(24.dp),
                 shadowElevation = 6.dp,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("btn_maker_to_beginning")
@@ -1271,7 +1313,7 @@ fun BackupFileMakerScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(Icons.Default.ArrowUpward, contentDescription = "Jump to first flag", modifier = Modifier.size(16.dp))
-                    Text("↑ To Beginning", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("↑ To Beginning", fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f), fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -1376,28 +1418,31 @@ fun BackupFileMakerScreen(
 
 @Composable
 private fun MakerDashboardCountersCard(stats: MakerDashboardStats) {
+    val theme = LocalMetaTheme.current
+    val cardShape = RoundedCornerShape(theme.cardRadius)
     Card(
-        modifier = Modifier.fillMaxWidth().border(1.dp, AmoledBorder, RoundedCornerShape(12.dp)),
-        colors = CardDefaults.cardColors(containerColor = AmoledCard),
-        shape = RoundedCornerShape(12.dp)
+        modifier = Modifier.fillMaxWidth().border(theme.cardBorderWidth, theme.border, cardShape),
+        colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+        shape = cardShape
     ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.padding(theme.cardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                StatChip("Universal", stats.totalUniversalFlags.toString(), TextPrimary, Modifier.weight(1f))
-                StatChip("Subflags", stats.totalSubFlags.toString(), InfoBlue, Modifier.weight(1f))
-                StatChip("Enabled", stats.enabledFlags.toString(), AccentGreen, Modifier.weight(1f))
+                StatChip("Universal", stats.totalUniversalFlags.toString(), theme.textPrimary, Modifier.weight(1f))
+                StatChip("Subflags", stats.totalSubFlags.toString(), theme.infoColor, Modifier.weight(1f))
+                StatChip("Enabled", stats.enabledFlags.toString(), theme.accent, Modifier.weight(1f))
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                StatChip("Disabled", stats.disabledFlags.toString(), TextSecondary, Modifier.weight(1f))
-                StatChip("Modified", stats.modifiedFlags.toString(), UpdatedOrange, Modifier.weight(1f))
-                StatChip("Selected", stats.selectedFlags.toString(), InfoBlue, Modifier.weight(1f))
+                StatChip("Disabled", stats.disabledFlags.toString(), theme.textSecondary, Modifier.weight(1f))
+                StatChip("Modified", stats.modifiedFlags.toString(), theme.updatedColor, Modifier.weight(1f))
+                StatChip("Selected", stats.selectedFlags.toString(), theme.infoColor, Modifier.weight(1f))
             }
             if (stats.unknownFlags > 0 || stats.qeOverridesCount > 0 || stats.duplicateCount > 0 || stats.estimatedExportBytes > 0L) {
                 val estText = MetaToolsSharedUtils.formatBytes(stats.estimatedExportBytes)
                 Text(
                     text = "Unknown: ${stats.unknownFlags} • Dups: ${stats.duplicateCount} (${stats.duplicateSubFlagsCount} sub) • _qe_: ${stats.qeOverridesCount} • Est Size: $estText",
-                    color = TextTertiary,
-                    fontSize = 10.5.sp
+                    color = theme.textTertiary,
+                    fontFamily = theme.fontBody,
+                    fontSize = theme.scaledSp(10.5f)
                 )
             }
         }
@@ -1406,27 +1451,33 @@ private fun MakerDashboardCountersCard(stats: MakerDashboardStats) {
 
 @Composable
 private fun StatChip(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
+    val theme = LocalMetaTheme.current
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(AmoledBackground)
-            .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+            .background(theme.inputBackground)
+            .border(1.dp, theme.border, RoundedCornerShape(8.dp))
             .padding(vertical = 6.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(value, color = color, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        Text(label, color = TextTertiary, fontSize = 10.sp)
+        Text(value, color = color, fontFamily = theme.fontHeading, fontSize = theme.scaledSp(14f), fontWeight = FontWeight.Bold)
+        Text(label, color = theme.textTertiary, fontFamily = theme.fontBody, fontSize = theme.scaledSp(10f))
     }
 }
 
-private fun highlightMatchText(text: String, query: String, highlightColor: Color = AccentGreen): AnnotatedString {
+private fun highlightMatchText(
+    text: String,
+    query: String,
+    highlightColor: Color,
+    highlightTextColor: Color
+): AnnotatedString {
     val q = query.trim()
     if (q.isEmpty()) return AnnotatedString(text)
     val start = text.indexOf(q, ignoreCase = true)
     if (start < 0) return AnnotatedString(text)
     return buildAnnotatedString {
         append(text.substring(0, start))
-        withStyle(SpanStyle(color = Color.Black, background = highlightColor, fontWeight = FontWeight.Bold)) {
+        withStyle(SpanStyle(color = highlightTextColor, background = highlightColor, fontWeight = FontWeight.Bold)) {
             append(text.substring(start, start + q.length))
         }
         append(text.substring(start + q.length))
@@ -1444,20 +1495,26 @@ private fun MakerDirectSubFlagCard(
     onCopySubCode: () -> Unit,
     onCopySubName: () -> Unit
 ) {
+    val theme = LocalMetaTheme.current
+    val onInfo = remember(theme.infoColor) {
+        Color(ThemeColorMath.ensureReadableForeground(0xFF0F172AL, theme.infoColor.toArgb().toLong(), 4.5f))
+    }
+    val cardShape = RoundedCornerShape(theme.cardRadius)
+    val chipShape = RoundedCornerShape(theme.buttonRadius)
     val sub = match.subFlag
     val borderColor = when {
-        isSelected -> InfoBlue
-        sub.isModified -> UpdatedOrange
-        sub.valueType == MakerValueType.BOOLEAN && sub.value.equals("true", true) -> AccentGreen.copy(alpha = 0.7f)
-        else -> AmoledBorder
+        isSelected -> theme.infoColor
+        sub.isModified -> theme.updatedColor
+        sub.valueType == MakerValueType.BOOLEAN && sub.value.equals("true", true) -> theme.accentBorder
+        else -> theme.border
     }
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
+            .border(theme.cardBorderWidth, borderColor, cardShape)
             .testTag("maker_direct_subflag_card_${match.parentSequenceNumber}_${sub.code}"),
-        colors = CardDefaults.cardColors(containerColor = AmoledCard),
-        shape = RoundedCornerShape(12.dp)
+        colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+        shape = cardShape
     ) {
         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
@@ -1468,13 +1525,16 @@ private fun MakerDirectSubFlagCard(
                 Checkbox(
                     checked = isSelected,
                     onCheckedChange = { onToggleSelect() },
-                    colors = CheckboxDefaults.colors(checkedColor = InfoBlue, checkmarkColor = Color.Black)
+                    colors = theme.checkboxColors()
                 )
                 Column(modifier = Modifier.weight(1f).clickable { onEditParent() }) {
                     Text(
-                        text = remember(sub.name, highlightQuery) { highlightMatchText(sub.name, highlightQuery) },
-                        color = TextPrimary,
-                        fontSize = 13.sp,
+                        text = remember(sub.name, highlightQuery, theme.accent, theme.onAccent) {
+                            highlightMatchText(sub.name, highlightQuery, theme.accent, theme.onAccent)
+                        },
+                        color = theme.textPrimary,
+                        fontFamily = theme.fontFlagName,
+                        fontSize = theme.scaledSp(13f),
                         fontWeight = FontWeight.Bold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -1482,20 +1542,29 @@ private fun MakerDirectSubFlagCard(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (sub.code.isNotBlank()) {
                             Text(
-                                text = remember(sub.code, highlightQuery) { highlightMatchText("Sub ${sub.code}", highlightQuery, InfoBlue) },
-                                color = InfoBlue,
-                                fontSize = 10.5.sp,
-                                fontFamily = FontFamily.Monospace
+                                text = remember(sub.code, highlightQuery, theme.infoColor, onInfo) {
+                                    highlightMatchText("Sub ${sub.code}", highlightQuery, theme.infoColor, onInfo)
+                                },
+                                color = theme.infoColor,
+                                fontSize = theme.scaledSp(10.5f),
+                                fontFamily = theme.fontFlagCode
                             )
                         }
-                        Text("${sub.valueType.label}: ${sub.value.ifEmpty { "<empty>" }}", color = AccentGreen, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace)
-                        if (!sub.isIncluded) Text("Excluded", color = DangerRed, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "${sub.valueType.label}: ${sub.value.ifEmpty { "<empty>" }}",
+                            color = theme.accent,
+                            fontSize = theme.scaledSp(10.5f),
+                            fontFamily = theme.fontFlagCode
+                        )
+                        if (!sub.isIncluded) {
+                            Text("Excluded", color = theme.errorColor, fontFamily = theme.fontBody, fontSize = theme.scaledSp(10f), fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
                 Switch(
                     checked = if (sub.valueType == MakerValueType.BOOLEAN) sub.value.equals("true", ignoreCase = true) else sub.isIncluded,
                     onCheckedChange = { onToggleBooleanOrIncluded() },
-                    colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = AccentGreen),
+                    colors = theme.switchColors(),
                     modifier = Modifier.testTag("switch_direct_subflag_${sub.code}")
                 )
             }
@@ -1503,22 +1572,22 @@ private fun MakerDirectSubFlagCard(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                OutlinedButton(onClick = onEditParent, modifier = Modifier.heightIn(min = 38.dp)) {
-                    Icon(Icons.Default.Edit, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(14.dp))
+                OutlinedButton(onClick = onEditParent, shape = chipShape, modifier = Modifier.heightIn(min = 42.dp)) {
+                    Icon(Icons.Default.Edit, contentDescription = null, tint = theme.accent, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Edit Value", color = AccentGreen, fontSize = 11.sp)
+                    Text("Edit Value", color = theme.accent, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                 }
                 if (sub.code.isNotBlank()) {
-                    OutlinedButton(onClick = onCopySubCode, modifier = Modifier.heightIn(min = 38.dp)) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = null, tint = InfoBlue, modifier = Modifier.size(13.dp))
+                    OutlinedButton(onClick = onCopySubCode, shape = chipShape, modifier = Modifier.heightIn(min = 42.dp)) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = null, tint = theme.infoColor, modifier = Modifier.size(13.dp))
                         Spacer(modifier = Modifier.width(3.dp))
-                        Text("Copy Code", color = InfoBlue, fontSize = 11.sp)
+                        Text("Copy Code", color = theme.infoColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                     }
                 }
-                OutlinedButton(onClick = onCopySubName, modifier = Modifier.heightIn(min = 38.dp)) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(13.dp))
+                OutlinedButton(onClick = onCopySubName, shape = chipShape, modifier = Modifier.heightIn(min = 42.dp)) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = null, tint = theme.textSecondary, modifier = Modifier.size(13.dp))
                     Spacer(modifier = Modifier.width(3.dp))
-                    Text("Copy Name", color = TextSecondary, fontSize = 11.sp)
+                    Text("Copy Name", color = theme.textSecondary, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                 }
             }
         }
@@ -1545,19 +1614,25 @@ private fun MakerUniversalFlagCard(
     onSetAllSubs: (String) -> Unit,
     onCopyText: (label: String, text: String) -> Unit = { _, _ -> }
 ) {
+    val theme = LocalMetaTheme.current
+    val onInfo = remember(theme.infoColor) {
+        Color(ThemeColorMath.ensureReadableForeground(0xFF0F172AL, theme.infoColor.toArgb().toLong(), 4.5f))
+    }
+    val cardShape = RoundedCornerShape(theme.cardRadius)
+    val chipShape = RoundedCornerShape(theme.buttonRadius)
     val borderColor = when {
-        isSelected -> InfoBlue
-        flag.isModified -> UpdatedOrange
-        flag.isEnabled -> AccentGreen.copy(alpha = 0.7f)
-        else -> AmoledBorder
+        isSelected -> theme.infoColor
+        flag.isModified -> theme.updatedColor
+        flag.isEnabled -> theme.accentBorder
+        else -> theme.border
     }
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
+            .border(theme.cardBorderWidth, borderColor, cardShape)
             .testTag("maker_flag_card_${flag.sequenceNumber}"),
-        colors = CardDefaults.cardColors(containerColor = AmoledCard),
-        shape = RoundedCornerShape(12.dp)
+        colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+        shape = cardShape
     ) {
         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
@@ -1568,15 +1643,16 @@ private fun MakerUniversalFlagCard(
                 Checkbox(
                     checked = isSelected,
                     onCheckedChange = { onToggleSelect() },
-                    colors = CheckboxDefaults.colors(checkedColor = InfoBlue, checkmarkColor = Color.Black)
+                    colors = theme.checkboxColors()
                 )
                 Column(modifier = Modifier.weight(1f).clickable { onToggleExpand() }) {
                     Text(
-                        text = remember(flag.sequenceNumber, flag.name, highlightQuery) {
-                            highlightMatchText("#${flag.sequenceNumber} • ${flag.name}", highlightQuery)
+                        text = remember(flag.sequenceNumber, flag.name, highlightQuery, theme.accent, theme.onAccent) {
+                            highlightMatchText("#${flag.sequenceNumber} • ${flag.name}", highlightQuery, theme.accent, theme.onAccent)
                         },
-                        color = TextPrimary,
-                        fontSize = 13.sp,
+                        color = theme.textPrimary,
+                        fontFamily = theme.fontFlagName,
+                        fontSize = theme.scaledSp(13f),
                         fontWeight = FontWeight.Bold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -1584,31 +1660,31 @@ private fun MakerUniversalFlagCard(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (flag.code.isNotBlank()) {
                             Text(
-                                text = remember(flag.code, highlightQuery) {
-                                    highlightMatchText("Code ${flag.code}", highlightQuery, InfoBlue)
+                                text = remember(flag.code, highlightQuery, theme.infoColor, onInfo) {
+                                    highlightMatchText("Code ${flag.code}", highlightQuery, theme.infoColor, onInfo)
                                 },
-                                color = InfoBlue,
-                                fontSize = 10.5.sp,
-                                fontFamily = FontFamily.Monospace
+                                color = theme.infoColor,
+                                fontSize = theme.scaledSp(10.5f),
+                                fontFamily = theme.fontFlagCode
                             )
                         }
-                        Text(flag.category, color = AccentGreen, fontSize = 10.5.sp)
-                        Text("${flag.subFlags.size} subs", color = TextSecondary, fontSize = 10.5.sp)
-                        if (flag.isUnknown) Text("Unknown", color = UpdatedOrange, fontSize = 10.5.sp)
+                        Text(flag.category, color = theme.accent, fontFamily = theme.fontBody, fontSize = theme.scaledSp(10.5f))
+                        Text("${flag.subFlags.size} subs", color = theme.textSecondary, fontFamily = theme.fontBody, fontSize = theme.scaledSp(10.5f))
+                        if (flag.isUnknown) Text("Unknown", color = theme.updatedColor, fontFamily = theme.fontBody, fontSize = theme.scaledSp(10.5f))
                     }
                 }
-                IconButton(onClick = onToggleFavorite, modifier = Modifier.size(34.dp)) {
+                IconButton(onClick = onToggleFavorite, modifier = Modifier.size(48.dp)) {
                     Icon(
                         imageVector = if (flag.isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
                         contentDescription = "Favorite",
-                        tint = if (flag.isFavorite) UpdatedOrange else TextTertiary,
+                        tint = if (flag.isFavorite) theme.updatedColor else theme.textTertiary,
                         modifier = Modifier.size(18.dp)
                     )
                 }
                 Switch(
                     checked = flag.isEnabled,
                     onCheckedChange = { onToggleUniversalSwitch() },
-                    colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = AccentGreen),
+                    colors = theme.switchColors(),
                     modifier = Modifier.testTag("switch_universal_${flag.sequenceNumber}")
                 )
             }
@@ -1617,47 +1693,47 @@ private fun MakerUniversalFlagCard(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                OutlinedButton(onClick = onEdit, modifier = Modifier.heightIn(min = 38.dp).testTag("btn_edit_maker_flag_${flag.sequenceNumber}")) {
-                    Icon(Icons.Default.Edit, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(14.dp))
+                OutlinedButton(onClick = onEdit, shape = chipShape, modifier = Modifier.heightIn(min = 42.dp).testTag("btn_edit_maker_flag_${flag.sequenceNumber}")) {
+                    Icon(Icons.Default.Edit, contentDescription = null, tint = theme.accent, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Edit", color = AccentGreen, fontSize = 11.sp)
+                    Text("Edit", color = theme.accent, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                 }
-                OutlinedButton(onClick = onToggleExpand, modifier = Modifier.heightIn(min = 38.dp)) {
+                OutlinedButton(onClick = onToggleExpand, shape = chipShape, modifier = Modifier.heightIn(min = 42.dp)) {
                     Icon(
                         imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                         contentDescription = null,
-                        tint = InfoBlue,
+                        tint = theme.infoColor,
                         modifier = Modifier.size(14.dp)
                     )
                     Spacer(modifier = Modifier.width(3.dp))
-                    Text(if (isExpanded) "Hide Subs" else "Subflags (${flag.subFlags.size})", color = InfoBlue, fontSize = 11.sp)
+                    Text(if (isExpanded) "Hide Subs" else "Subflags (${flag.subFlags.size})", color = theme.infoColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                 }
                 if (flag.code.isNotBlank()) {
-                    OutlinedButton(onClick = { onCopyText("Universal Code", flag.code) }, modifier = Modifier.heightIn(min = 38.dp)) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = null, tint = InfoBlue, modifier = Modifier.size(13.dp))
+                    OutlinedButton(onClick = { onCopyText("Universal Code", flag.code) }, shape = chipShape, modifier = Modifier.heightIn(min = 42.dp)) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = null, tint = theme.infoColor, modifier = Modifier.size(13.dp))
                         Spacer(modifier = Modifier.width(3.dp))
-                        Text("Copy Code", color = InfoBlue, fontSize = 11.sp)
+                        Text("Copy Code", color = theme.infoColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                     }
                 }
-                OutlinedButton(onClick = { onCopyText("Universal Name", flag.name) }, modifier = Modifier.heightIn(min = 38.dp)) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(13.dp))
+                OutlinedButton(onClick = { onCopyText("Universal Name", flag.name) }, shape = chipShape, modifier = Modifier.heightIn(min = 42.dp)) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = null, tint = theme.textSecondary, modifier = Modifier.size(13.dp))
                     Spacer(modifier = Modifier.width(3.dp))
-                    Text("Copy Name", color = TextSecondary, fontSize = 11.sp)
+                    Text("Copy Name", color = theme.textSecondary, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                 }
-                OutlinedButton(onClick = onDuplicate, modifier = Modifier.heightIn(min = 38.dp)) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(13.dp))
+                OutlinedButton(onClick = onDuplicate, shape = chipShape, modifier = Modifier.heightIn(min = 42.dp)) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = null, tint = theme.textSecondary, modifier = Modifier.size(13.dp))
                     Spacer(modifier = Modifier.width(3.dp))
-                    Text("Duplicate", color = TextSecondary, fontSize = 11.sp)
+                    Text("Duplicate", color = theme.textSecondary, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                 }
                 if (flag.isModified) {
-                    OutlinedButton(onClick = onRestoreOriginal, modifier = Modifier.heightIn(min = 38.dp)) {
-                        Icon(Icons.Default.Restore, contentDescription = null, tint = UpdatedOrange, modifier = Modifier.size(13.dp))
+                    OutlinedButton(onClick = onRestoreOriginal, shape = chipShape, modifier = Modifier.heightIn(min = 42.dp)) {
+                        Icon(Icons.Default.Restore, contentDescription = null, tint = theme.updatedColor, modifier = Modifier.size(13.dp))
                         Spacer(modifier = Modifier.width(3.dp))
-                        Text("Reset", color = UpdatedOrange, fontSize = 11.sp)
+                        Text("Reset", color = theme.updatedColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                     }
                 }
-                OutlinedButton(onClick = onDelete, modifier = Modifier.heightIn(min = 38.dp)) {
-                    Icon(Icons.Default.Delete, contentDescription = null, tint = DangerRed, modifier = Modifier.size(13.dp))
+                OutlinedButton(onClick = onDelete, shape = chipShape, modifier = Modifier.heightIn(min = 42.dp)) {
+                    Icon(Icons.Default.Delete, contentDescription = "Delete flag", tint = theme.errorColor, modifier = Modifier.size(14.dp))
                 }
             }
 
@@ -1666,11 +1742,11 @@ private fun MakerUniversalFlagCard(
                 val visibleSubs = remember(flag.subFlags, subDisplayLimit) {
                     if (flag.subFlags.size > subDisplayLimit) flag.subFlags.take(subDisplayLimit) else flag.subFlags
                 }
-                HorizontalDivider(color = AmoledBorder)
+                HorizontalDivider(color = theme.divider)
                 Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Bulk Subflags:", color = TextTertiary, fontSize = 10.5.sp, modifier = Modifier.align(Alignment.CenterVertically))
-                    TextButton(onClick = { onSetAllSubs("true") }) { Text("All True", color = AccentGreen, fontSize = 10.5.sp) }
-                    TextButton(onClick = { onSetAllSubs("false") }) { Text("All False", color = UpdatedOrange, fontSize = 10.5.sp) }
+                    Text("Bulk Subflags:", color = theme.textTertiary, fontFamily = theme.fontBody, fontSize = theme.scaledSp(10.5f), modifier = Modifier.align(Alignment.CenterVertically))
+                    TextButton(onClick = { onSetAllSubs("true") }) { Text("All True", color = theme.accent, fontFamily = theme.fontButton, fontSize = theme.scaledSp(10.5f)) }
+                    TextButton(onClick = { onSetAllSubs("false") }) { Text("All False", color = theme.updatedColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(10.5f)) }
                 }
                 visibleSubs.forEach { sub ->
                     val subSel = selectedSubIds.contains(sub.id)
@@ -1678,8 +1754,8 @@ private fun MakerUniversalFlagCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(AmoledBackground)
-                            .border(1.dp, if (sub.isModified) UpdatedOrange.copy(alpha = 0.5f) else AmoledBorder, RoundedCornerShape(8.dp))
+                            .background(theme.inputBackground)
+                            .border(1.dp, if (sub.isModified) theme.updatedColor.copy(alpha = 0.5f) else theme.border, RoundedCornerShape(8.dp))
                             .clickable { onEdit() }
                             .padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1688,34 +1764,35 @@ private fun MakerUniversalFlagCard(
                         Checkbox(
                             checked = subSel,
                             onCheckedChange = { onToggleSubSelect(sub.id) },
-                            colors = CheckboxDefaults.colors(checkedColor = InfoBlue, checkmarkColor = Color.Black)
+                            colors = theme.checkboxColors()
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = remember(sub.number, sub.name, highlightQuery) {
-                                    highlightMatchText("${sub.number}. ${sub.name}", highlightQuery)
+                                text = remember(sub.number, sub.name, highlightQuery, theme.accent, theme.onAccent) {
+                                    highlightMatchText("${sub.number}. ${sub.name}", highlightQuery, theme.accent, theme.onAccent)
                                 },
-                                color = TextPrimary,
-                                fontSize = 11.5.sp,
+                                color = theme.textPrimary,
+                                fontFamily = theme.fontFlagName,
+                                fontSize = theme.scaledSp(11.5f),
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = "Code ${sub.code} • ${sub.valueType.label}: ${sub.value.ifEmpty { "<empty>" }}",
-                                color = TextSecondary,
-                                fontSize = 10.sp,
-                                fontFamily = FontFamily.Monospace
+                                color = theme.textSecondary,
+                                fontSize = theme.scaledSp(10f),
+                                fontFamily = theme.fontFlagCode
                             )
                         }
                         IconButton(
                             onClick = { onCopyText("Subflag", "${sub.code}:${sub.name}") },
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(48.dp)
                         ) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy subflag", tint = TextTertiary, modifier = Modifier.size(13.dp))
+                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy subflag", tint = theme.textTertiary, modifier = Modifier.size(15.dp))
                         }
                         Switch(
                             checked = if (sub.valueType == MakerValueType.BOOLEAN) sub.value.equals("true", ignoreCase = true) else sub.isIncluded,
                             onCheckedChange = { onToggleSubBoolean(sub.id) },
-                            colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = AccentGreen)
+                            colors = theme.switchColors()
                         )
                     }
                 }
@@ -1726,8 +1803,9 @@ private fun MakerUniversalFlagCard(
                     ) {
                         Text(
                             text = "Show 25 more subflags (${flag.subFlags.size - visibleSubs.size} remaining)",
-                            color = InfoBlue,
-                            fontSize = 11.sp
+                            color = theme.infoColor,
+                            fontFamily = theme.fontButton,
+                            fontSize = theme.scaledSp(11f)
                         )
                     }
                 }
@@ -1738,32 +1816,24 @@ private fun MakerUniversalFlagCard(
 
 @Composable
 private fun MakerPill(label: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
+    val theme = LocalMetaTheme.current
+    val pillShape = RoundedCornerShape(theme.buttonRadius)
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) accent.copy(alpha = 0.18f) else AmoledCard)
-            .border(1.dp, if (selected) accent else AmoledBorder, RoundedCornerShape(8.dp))
+            .clip(pillShape)
+            .background(if (selected) accent.copy(alpha = 0.18f) else theme.cardContainerColor())
+            .border(1.dp, if (selected) accent else theme.border, pillShape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .padding(horizontal = 10.dp, vertical = 7.dp)
     ) {
         Text(
             text = label,
-            color = if (selected) accent else TextSecondary,
-            fontSize = 11.sp,
+            color = if (selected) accent else theme.textSecondary,
+            fontFamily = theme.fontButton,
+            fontSize = theme.scaledSp(11f),
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
             softWrap = false
         )
     }
 }
-
-@Composable
-private fun makerDarkColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = AccentGreen,
-    unfocusedBorderColor = AmoledBorder,
-    focusedTextColor = TextPrimary,
-    unfocusedTextColor = TextPrimary,
-    cursorColor = AccentGreen,
-    focusedLabelColor = AccentGreen,
-    unfocusedLabelColor = TextSecondary
-)

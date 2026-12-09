@@ -53,18 +53,7 @@ import com.example.model.RemovedSubFlagItem
 import com.example.model.UnchangedFlagItem
 import com.example.model.UpdatedFlagCodeItem
 import com.example.model.UpdatedSubFlagItem
-import com.example.ui.theme.AccentGreen
-import com.example.ui.theme.AccentGreenContainer
-import com.example.ui.theme.AmoledBackground
-import com.example.ui.theme.AmoledBorder
-import com.example.ui.theme.AmoledCard
-import com.example.ui.theme.AmoledCardHover
-import com.example.ui.theme.DangerRed
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
-import com.example.ui.theme.UpdatedOrange
-import com.example.ui.theme.WarningYellow
+import com.example.ui.theme.LocalMetaTheme
 
 // 1. Newly Added Universal Flag Card
 @Composable
@@ -76,14 +65,15 @@ fun NewUniversalFlagCard(
     modifier: Modifier = Modifier,
     onInspect: () -> Unit = {}
 ) {
+    val theme = LocalMetaTheme.current
     var isExpanded by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(AmoledCard)
-            .border(1.dp, AccentGreen.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(theme.cardRadius))
+            .background(theme.cardContainerColor())
+            .border(1.dp, theme.successColor.copy(alpha = 0.5f), RoundedCornerShape(theme.cardRadius))
             .clickable(onClick = onInspect)
             .padding(12.dp)
             .testTag("compare_new_flag_${item.flag.name}")
@@ -97,12 +87,12 @@ fun NewUniversalFlagCard(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(4.dp))
-                        .background(AccentGreenContainer)
+                        .background(theme.successColor.copy(alpha = 0.16f))
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Text(
                         text = "NEW FLAG",
-                        color = AccentGreen,
+                        color = theme.successColor,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -113,24 +103,24 @@ fun NewUniversalFlagCard(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(4.dp))
-                        .background(AmoledBackground)
-                        .border(1.dp, AmoledBorder, RoundedCornerShape(4.dp))
+                        .background(theme.background)
+                        .border(1.dp, theme.border, RoundedCornerShape(4.dp))
                         .clickable(onClick = onCopyCode)
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = item.flag.code,
-                            color = AccentGreen,
+                            color = theme.successColor,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
+                            fontFamily = theme.fontFlagCode
                         )
                         Spacer(modifier = Modifier.width(3.dp))
                         Icon(
                             imageVector = Icons.Default.ContentCopy,
                             contentDescription = "Copy code",
-                            tint = TextTertiary,
+                            tint = theme.textTertiary,
                             modifier = Modifier.size(10.dp)
                         )
                     }
@@ -145,7 +135,7 @@ fun NewUniversalFlagCard(
                     Icon(
                         imageVector = Icons.Default.Share,
                         contentDescription = "Share",
-                        tint = TextSecondary,
+                        tint = theme.textSecondary,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -158,7 +148,7 @@ fun NewUniversalFlagCard(
                         Icon(
                             imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                             contentDescription = "Toggle sub-flags",
-                            tint = TextSecondary,
+                            tint = theme.textSecondary,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -173,7 +163,7 @@ fun NewUniversalFlagCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(6.dp))
-                .background(AmoledBackground)
+                .background(theme.background)
                 .clickable(onClick = onCopyName)
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -181,16 +171,16 @@ fun NewUniversalFlagCard(
         ) {
             Text(
                 text = item.flag.name,
-                color = TextPrimary,
-                fontSize = 13.5.sp,
-                fontFamily = FontFamily.Monospace,
+                color = theme.textPrimary,
+                fontSize = theme.scaledSp(13.5f),
+                fontFamily = theme.fontFlagName,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f)
             )
             Icon(
                 imageVector = Icons.Default.ContentCopy,
                 contentDescription = "Copy Name",
-                tint = TextTertiary,
+                tint = theme.textTertiary,
                 modifier = Modifier.size(14.dp)
             )
         }
@@ -199,7 +189,7 @@ fun NewUniversalFlagCard(
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "${item.flag.subFlags.size} sub-flag(s) included",
-                color = TextSecondary,
+                color = theme.textSecondary,
                 fontSize = 11.sp
             )
         }
@@ -210,7 +200,7 @@ fun NewUniversalFlagCard(
                     .fillMaxWidth()
                     .padding(top = 8.dp)
             ) {
-                HorizontalDivider(color = AmoledBorder)
+                HorizontalDivider(color = theme.divider)
                 Spacer(modifier = Modifier.height(6.dp))
                 item.flag.subFlags.forEach { sub ->
                     Row(
@@ -222,16 +212,16 @@ fun NewUniversalFlagCard(
                     ) {
                         Text(
                             text = "• ${sub.name}",
-                            color = TextSecondary,
+                            color = theme.textSecondary,
                             fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = theme.fontFlagName,
                             modifier = Modifier.weight(1f)
                         )
                         Text(
                             text = "[${sub.code}]",
-                            color = AccentGreen,
+                            color = theme.successColor,
                             fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = theme.fontFlagCode,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -251,12 +241,13 @@ fun NewSubFlagCard(
     modifier: Modifier = Modifier,
     onInspect: () -> Unit = {}
 ) {
+    val theme = LocalMetaTheme.current
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(AmoledCard)
-            .border(1.dp, AccentGreen.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(theme.cardRadius))
+            .background(theme.cardContainerColor())
+            .border(1.dp, theme.successColor.copy(alpha = 0.35f), RoundedCornerShape(theme.cardRadius))
             .clickable(onClick = onInspect)
             .padding(12.dp)
             .testTag("compare_new_subflag_${item.subFlag.name}")
@@ -266,16 +257,16 @@ fun NewSubFlagCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(4.dp))
-                        .background(AccentGreenContainer)
+                        .background(theme.successColor.copy(alpha = 0.16f))
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Text(
                         text = "+ NEW SUB-FLAG",
-                        color = AccentGreen,
+                        color = theme.successColor,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -285,9 +276,9 @@ fun NewSubFlagCard(
 
                 Text(
                     text = "in ${item.parentFlagName}",
-                    color = TextSecondary,
+                    color = theme.textSecondary,
                     fontSize = 12.sp,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = theme.fontFlagName,
                     maxLines = 1
                 )
             }
@@ -299,13 +290,13 @@ fun NewSubFlagCard(
                 Icon(
                     imageVector = Icons.Default.Share,
                     contentDescription = "Share",
-                    tint = TextSecondary,
+                    tint = theme.textSecondary,
                     modifier = Modifier.size(15.dp)
                 )
             }
         }
 
-        HorizontalDivider(color = AmoledBorder, modifier = Modifier.padding(vertical = 6.dp))
+        HorizontalDivider(color = theme.divider, modifier = Modifier.padding(vertical = 6.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -321,9 +312,9 @@ fun NewSubFlagCard(
             ) {
                 Text(
                     text = item.subFlag.name,
-                    color = TextPrimary,
+                    color = theme.textPrimary,
                     fontSize = 13.sp,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = theme.fontFlagName,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f)
                 )
@@ -331,7 +322,7 @@ fun NewSubFlagCard(
                 Icon(
                     imageVector = Icons.Default.ContentCopy,
                     contentDescription = "Copy subflag name",
-                    tint = TextTertiary,
+                    tint = theme.textTertiary,
                     modifier = Modifier.size(14.dp)
                 )
             }
@@ -346,16 +337,16 @@ fun NewSubFlagCard(
             ) {
                 Text(
                     text = "Code: ${item.subFlag.code}",
-                    color = AccentGreen,
+                    color = theme.successColor,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
+                    fontFamily = theme.fontFlagCode
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Icon(
                     imageVector = Icons.Default.ContentCopy,
                     contentDescription = "Copy subflag code",
-                    tint = TextTertiary,
+                    tint = theme.textTertiary,
                     modifier = Modifier.size(12.dp)
                 )
             }
@@ -373,12 +364,13 @@ fun RemovedUniversalFlagCard(
     modifier: Modifier = Modifier,
     onInspect: () -> Unit = {}
 ) {
+    val theme = LocalMetaTheme.current
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(AmoledCard)
-            .border(1.dp, DangerRed.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(theme.cardRadius))
+            .background(theme.cardContainerColor())
+            .border(1.dp, theme.errorColor.copy(alpha = 0.5f), RoundedCornerShape(theme.cardRadius))
             .clickable(onClick = onInspect)
             .padding(12.dp)
             .testTag("compare_removed_flag_${item.flag.name}")
@@ -392,12 +384,12 @@ fun RemovedUniversalFlagCard(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(4.dp))
-                        .background(DangerRed.copy(alpha = 0.15f))
+                        .background(theme.errorContainer)
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Text(
                         text = "REMOVED FLAG",
-                        color = DangerRed,
+                        color = theme.errorColor,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -408,24 +400,24 @@ fun RemovedUniversalFlagCard(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(4.dp))
-                        .background(AmoledBackground)
-                        .border(1.dp, AmoledBorder, RoundedCornerShape(4.dp))
+                        .background(theme.background)
+                        .border(1.dp, theme.border, RoundedCornerShape(4.dp))
                         .clickable(onClick = onCopyCode)
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = item.flag.code,
-                            color = DangerRed,
+                            color = theme.errorColor,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
+                            fontFamily = theme.fontFlagCode
                         )
                         Spacer(modifier = Modifier.width(3.dp))
                         Icon(
                             imageVector = Icons.Default.ContentCopy,
                             contentDescription = "Copy code",
-                            tint = TextTertiary,
+                            tint = theme.textTertiary,
                             modifier = Modifier.size(10.dp)
                         )
                     }
@@ -439,7 +431,7 @@ fun RemovedUniversalFlagCard(
                 Icon(
                     imageVector = Icons.Default.Share,
                     contentDescription = "Share",
-                    tint = TextSecondary,
+                    tint = theme.textSecondary,
                     modifier = Modifier.size(15.dp)
                 )
             }
@@ -451,7 +443,7 @@ fun RemovedUniversalFlagCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(6.dp))
-                .background(AmoledBackground)
+                .background(theme.background)
                 .clickable(onClick = onCopyName)
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -459,16 +451,16 @@ fun RemovedUniversalFlagCard(
         ) {
             Text(
                 text = item.flag.name,
-                color = TextPrimary,
-                fontSize = 13.5.sp,
-                fontFamily = FontFamily.Monospace,
+                color = theme.textPrimary,
+                fontSize = theme.scaledSp(13.5f),
+                fontFamily = theme.fontFlagName,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f)
             )
             Icon(
                 imageVector = Icons.Default.ContentCopy,
                 contentDescription = "Copy name",
-                tint = TextTertiary,
+                tint = theme.textTertiary,
                 modifier = Modifier.size(14.dp)
             )
         }
@@ -477,7 +469,7 @@ fun RemovedUniversalFlagCard(
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "Had ${item.flag.subFlags.size} associated sub-flag(s)",
-                color = TextTertiary,
+                color = theme.textTertiary,
                 fontSize = 11.sp
             )
         }
@@ -494,12 +486,13 @@ fun RemovedSubFlagCard(
     modifier: Modifier = Modifier,
     onInspect: () -> Unit = {}
 ) {
+    val theme = LocalMetaTheme.current
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(AmoledCard)
-            .border(1.dp, DangerRed.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(theme.cardRadius))
+            .background(theme.cardContainerColor())
+            .border(1.dp, theme.errorColor.copy(alpha = 0.35f), RoundedCornerShape(theme.cardRadius))
             .clickable(onClick = onInspect)
             .padding(12.dp)
             .testTag("compare_removed_subflag_${item.subFlag.name}")
@@ -509,16 +502,16 @@ fun RemovedSubFlagCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(4.dp))
-                        .background(DangerRed.copy(alpha = 0.15f))
+                        .background(theme.errorContainer)
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Text(
                         text = "- REMOVED SUB-FLAG",
-                        color = DangerRed,
+                        color = theme.errorColor,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -528,9 +521,9 @@ fun RemovedSubFlagCard(
 
                 Text(
                     text = "from ${item.parentFlagName}",
-                    color = TextSecondary,
+                    color = theme.textSecondary,
                     fontSize = 12.sp,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = theme.fontFlagName,
                     maxLines = 1
                 )
             }
@@ -542,13 +535,13 @@ fun RemovedSubFlagCard(
                 Icon(
                     imageVector = Icons.Default.Share,
                     contentDescription = "Share",
-                    tint = TextSecondary,
+                    tint = theme.textSecondary,
                     modifier = Modifier.size(15.dp)
                 )
             }
         }
 
-        HorizontalDivider(color = AmoledBorder, modifier = Modifier.padding(vertical = 6.dp))
+        HorizontalDivider(color = theme.divider, modifier = Modifier.padding(vertical = 6.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -564,16 +557,16 @@ fun RemovedSubFlagCard(
             ) {
                 Text(
                     text = item.subFlag.name,
-                    color = TextPrimary,
+                    color = theme.textPrimary,
                     fontSize = 13.sp,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = theme.fontFlagName,
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Icon(
                     imageVector = Icons.Default.ContentCopy,
                     contentDescription = "Copy subflag name",
-                    tint = TextTertiary,
+                    tint = theme.textTertiary,
                     modifier = Modifier.size(14.dp)
                 )
             }
@@ -588,16 +581,16 @@ fun RemovedSubFlagCard(
             ) {
                 Text(
                     text = "Code: ${item.subFlag.code}",
-                    color = DangerRed,
+                    color = theme.errorColor,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
+                    fontFamily = theme.fontFlagCode
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Icon(
                     imageVector = Icons.Default.ContentCopy,
                     contentDescription = "Copy subflag code",
-                    tint = TextTertiary,
+                    tint = theme.textTertiary,
                     modifier = Modifier.size(12.dp)
                 )
             }
@@ -616,12 +609,13 @@ fun UpdatedSubFlagCard(
     modifier: Modifier = Modifier,
     onInspect: () -> Unit = {}
 ) {
+    val theme = LocalMetaTheme.current
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(AmoledCard)
-            .border(1.dp, UpdatedOrange.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(theme.cardRadius))
+            .background(theme.cardContainerColor())
+            .border(1.dp, theme.updatedColor.copy(alpha = 0.55f), RoundedCornerShape(theme.cardRadius))
             .clickable(onClick = onInspect)
             .padding(12.dp)
             .testTag("compare_updated_subflag_${item.subFlagName}")
@@ -635,12 +629,12 @@ fun UpdatedSubFlagCard(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(4.dp))
-                    .background(UpdatedOrange.copy(alpha = 0.16f))
+                    .background(theme.updatedContainer)
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             ) {
                 Text(
                     text = "STATUS: UPDATED",
-                    color = UpdatedOrange,
+                    color = theme.updatedColor,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -653,7 +647,7 @@ fun UpdatedSubFlagCard(
                 Icon(
                     imageVector = Icons.Default.Share,
                     contentDescription = "Share",
-                    tint = TextSecondary,
+                    tint = theme.textSecondary,
                     modifier = Modifier.size(15.dp)
                 )
             }
@@ -664,9 +658,9 @@ fun UpdatedSubFlagCard(
         // Universal Flag name
         Text(
             text = "Universal Flag: \"${item.parentFlagName}\"",
-            color = TextSecondary,
+            color = theme.textSecondary,
             fontSize = 12.sp,
-            fontFamily = FontFamily.Monospace
+            fontFamily = theme.fontFlagName
         )
 
         Spacer(modifier = Modifier.height(3.dp))
@@ -680,16 +674,16 @@ fun UpdatedSubFlagCard(
         ) {
             Text(
                 text = "Sub-Flag: \"${item.subFlagName}\"",
-                color = TextPrimary,
+                color = theme.textPrimary,
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.SemiBold,
-                fontFamily = FontFamily.Monospace
+                fontFamily = theme.fontFlagName
             )
             Spacer(modifier = Modifier.width(4.dp))
             Icon(
                 imageVector = Icons.Default.ContentCopy,
                 contentDescription = "Copy name",
-                tint = TextTertiary,
+                tint = theme.textTertiary,
                 modifier = Modifier.size(13.dp)
             )
         }
@@ -701,8 +695,8 @@ fun UpdatedSubFlagCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(8.dp))
-                .background(AmoledBackground)
-                .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+                .background(theme.background)
+                .border(1.dp, theme.border, RoundedCornerShape(8.dp))
                 .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
@@ -715,23 +709,23 @@ fun UpdatedSubFlagCard(
             ) {
                 Text(
                     text = "OLD CODE",
-                    color = TextTertiary,
+                    color = theme.textTertiary,
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = item.oldCode,
-                        color = DangerRed,
+                        color = theme.errorColor,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = theme.fontFlagCode
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Icon(
                         imageVector = Icons.Default.ContentCopy,
                         contentDescription = "Copy old code",
-                        tint = TextTertiary,
+                        tint = theme.textTertiary,
                         modifier = Modifier.size(11.dp)
                     )
                 }
@@ -740,7 +734,7 @@ fun UpdatedSubFlagCard(
             Icon(
                 imageVector = Icons.Default.ArrowForward,
                 contentDescription = "Changed to",
-                tint = UpdatedOrange,
+                tint = theme.updatedColor,
                 modifier = Modifier.size(18.dp)
             )
 
@@ -753,7 +747,7 @@ fun UpdatedSubFlagCard(
             ) {
                 Text(
                     text = "NEW CODE",
-                    color = TextTertiary,
+                    color = theme.textTertiary,
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -761,16 +755,16 @@ fun UpdatedSubFlagCard(
                     Icon(
                         imageVector = Icons.Default.ContentCopy,
                         contentDescription = "Copy new code",
-                        tint = TextTertiary,
+                        tint = theme.textTertiary,
                         modifier = Modifier.size(11.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = item.newCode,
-                        color = AccentGreen,
+                        color = theme.successColor,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = theme.fontFlagCode
                     )
                 }
             }
@@ -789,12 +783,13 @@ fun UpdatedUniversalFlagCodeCard(
     modifier: Modifier = Modifier,
     onInspect: () -> Unit = {}
 ) {
+    val theme = LocalMetaTheme.current
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(AmoledCard)
-            .border(1.dp, UpdatedOrange.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(theme.cardRadius))
+            .background(theme.cardContainerColor())
+            .border(1.dp, theme.updatedColor.copy(alpha = 0.55f), RoundedCornerShape(theme.cardRadius))
             .clickable(onClick = onInspect)
             .padding(12.dp)
             .testTag("compare_updated_flagcode_${item.flagName}")
@@ -807,12 +802,12 @@ fun UpdatedUniversalFlagCodeCard(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(4.dp))
-                    .background(UpdatedOrange.copy(alpha = 0.16f))
+                    .background(theme.updatedContainer)
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             ) {
                 Text(
                     text = "UNIVERSAL CODE CHANGED",
-                    color = UpdatedOrange,
+                    color = theme.updatedColor,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -825,7 +820,7 @@ fun UpdatedUniversalFlagCodeCard(
                 Icon(
                     imageVector = Icons.Default.Share,
                     contentDescription = "Share",
-                    tint = TextSecondary,
+                    tint = theme.textSecondary,
                     modifier = Modifier.size(15.dp)
                 )
             }
@@ -841,16 +836,16 @@ fun UpdatedUniversalFlagCodeCard(
         ) {
             Text(
                 text = "Universal Flag: \"${item.flagName}\"",
-                color = TextPrimary,
+                color = theme.textPrimary,
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.SemiBold,
-                fontFamily = FontFamily.Monospace
+                fontFamily = theme.fontFlagName
             )
             Spacer(modifier = Modifier.width(4.dp))
             Icon(
                 imageVector = Icons.Default.ContentCopy,
                 contentDescription = "Copy name",
-                tint = TextTertiary,
+                tint = theme.textTertiary,
                 modifier = Modifier.size(13.dp)
             )
         }
@@ -861,8 +856,8 @@ fun UpdatedUniversalFlagCodeCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(8.dp))
-                .background(AmoledBackground)
-                .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+                .background(theme.background)
+                .border(1.dp, theme.border, RoundedCornerShape(8.dp))
                 .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
@@ -874,23 +869,23 @@ fun UpdatedUniversalFlagCodeCard(
             ) {
                 Text(
                     text = "OLD UNIVERSAL CODE",
-                    color = TextTertiary,
+                    color = theme.textTertiary,
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = item.oldCode,
-                        color = DangerRed,
+                        color = theme.errorColor,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = theme.fontFlagCode
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Icon(
                         imageVector = Icons.Default.ContentCopy,
                         contentDescription = "Copy old code",
-                        tint = TextTertiary,
+                        tint = theme.textTertiary,
                         modifier = Modifier.size(11.dp)
                     )
                 }
@@ -899,7 +894,7 @@ fun UpdatedUniversalFlagCodeCard(
             Icon(
                 imageVector = Icons.Default.ArrowForward,
                 contentDescription = "Changed to",
-                tint = UpdatedOrange,
+                tint = theme.updatedColor,
                 modifier = Modifier.size(18.dp)
             )
 
@@ -911,7 +906,7 @@ fun UpdatedUniversalFlagCodeCard(
             ) {
                 Text(
                     text = "NEW UNIVERSAL CODE",
-                    color = TextTertiary,
+                    color = theme.textTertiary,
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -919,16 +914,16 @@ fun UpdatedUniversalFlagCodeCard(
                     Icon(
                         imageVector = Icons.Default.ContentCopy,
                         contentDescription = "Copy new code",
-                        tint = TextTertiary,
+                        tint = theme.textTertiary,
                         modifier = Modifier.size(11.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = item.newCode,
-                        color = AccentGreen,
+                        color = theme.successColor,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = theme.fontFlagCode
                     )
                 }
             }
@@ -945,12 +940,13 @@ fun UnchangedUniversalFlagCard(
     onInspect: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val theme = LocalMetaTheme.current
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(AmoledCard)
-            .border(1.dp, AmoledBorder, RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(theme.cardRadius))
+            .background(theme.cardContainerColor())
+            .border(1.dp, theme.border, RoundedCornerShape(theme.cardRadius))
             .clickable(onClick = onInspect)
             .padding(12.dp)
             .testTag("compare_unchanged_flag_${item.flag.name}")
@@ -964,12 +960,12 @@ fun UnchangedUniversalFlagCard(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(4.dp))
-                        .background(TextSecondary.copy(alpha = 0.14f))
+                        .background(theme.textSecondary.copy(alpha = 0.14f))
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Text(
                         text = "UNCHANGED",
-                        color = TextSecondary,
+                        color = theme.textSecondary,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -977,7 +973,7 @@ fun UnchangedUniversalFlagCard(
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = item.flag.category,
-                    color = TextTertiary,
+                    color = theme.textTertiary,
                     fontSize = 11.sp
                 )
             }
@@ -985,17 +981,17 @@ fun UnchangedUniversalFlagCard(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(4.dp))
-                    .background(AmoledBackground)
-                    .border(1.dp, AmoledBorder, RoundedCornerShape(4.dp))
+                    .background(theme.background)
+                    .border(1.dp, theme.border, RoundedCornerShape(4.dp))
                     .clickable(onClick = onCopyCode)
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             ) {
                 Text(
                     text = item.flag.code,
-                    color = TextSecondary,
+                    color = theme.textSecondary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
+                    fontFamily = theme.fontFlagCode
                 )
             }
         }
@@ -1006,7 +1002,7 @@ fun UnchangedUniversalFlagCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(6.dp))
-                .background(AmoledBackground)
+                .background(theme.background)
                 .clickable(onClick = onCopyName)
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1014,15 +1010,15 @@ fun UnchangedUniversalFlagCard(
         ) {
             Text(
                 text = item.flag.name,
-                color = TextPrimary,
+                color = theme.textPrimary,
                 fontSize = 13.sp,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = theme.fontFlagName,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f)
             )
             Text(
                 text = "${item.flag.subFlags.size} subflags",
-                color = TextTertiary,
+                color = theme.textTertiary,
                 fontSize = 11.sp
             )
         }
@@ -1037,12 +1033,13 @@ fun PotentialRenameCandidateCard(
     onInspectNew: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val theme = LocalMetaTheme.current
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(AmoledCard)
-            .border(1.dp, WarningYellow.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(theme.cardRadius))
+            .background(theme.cardContainerColor())
+            .border(1.dp, theme.warningColor.copy(alpha = 0.5f), RoundedCornerShape(theme.cardRadius))
             .padding(12.dp)
     ) {
         Row(
@@ -1053,12 +1050,12 @@ fun PotentialRenameCandidateCard(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(4.dp))
-                    .background(WarningYellow.copy(alpha = 0.16f))
+                    .background(theme.warningContainer)
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             ) {
                 Text(
                     text = "POSSIBLE RENAME (${candidate.scope})",
-                    color = WarningYellow,
+                    color = theme.warningColor,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -1066,9 +1063,9 @@ fun PotentialRenameCandidateCard(
 
             Text(
                 text = "Shared Code: ${candidate.sharedCode}",
-                color = TextSecondary,
+                color = theme.textSecondary,
                 fontSize = 11.sp,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = theme.fontFlagCode,
                 fontWeight = FontWeight.SemiBold
             )
         }
@@ -1077,9 +1074,9 @@ fun PotentialRenameCandidateCard(
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "Parent: ${candidate.parentFlagName}",
-                color = TextTertiary,
+                color = theme.textTertiary,
                 fontSize = 11.sp,
-                fontFamily = FontFamily.Monospace
+                fontFamily = theme.fontFlagName
             )
         }
 
@@ -1089,17 +1086,17 @@ fun PotentialRenameCandidateCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(6.dp))
-                .background(AmoledBackground)
+                .background(theme.background)
                 .clickable(onClick = onInspectOld)
                 .padding(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("OLD: ", color = DangerRed, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("OLD: ", color = theme.errorColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             Text(
                 text = candidate.oldName,
-                color = TextPrimary,
+                color = theme.textPrimary,
                 fontSize = 12.sp,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = theme.fontFlagName,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -1110,17 +1107,17 @@ fun PotentialRenameCandidateCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(6.dp))
-                .background(AmoledBackground)
+                .background(theme.background)
                 .clickable(onClick = onInspectNew)
                 .padding(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("NEW: ", color = AccentGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("NEW: ", color = theme.successColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             Text(
                 text = candidate.newName,
-                color = TextPrimary,
+                color = theme.textPrimary,
                 fontSize = 12.sp,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = theme.fontFlagName,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -1137,12 +1134,13 @@ fun ParentChildChangeCard(
     onShare: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val theme = LocalMetaTheme.current
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(AmoledCard)
-            .border(1.dp, UpdatedOrange.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(theme.cardRadius))
+            .background(theme.cardContainerColor())
+            .border(1.dp, theme.updatedColor.copy(alpha = 0.5f), RoundedCornerShape(theme.cardRadius))
             .padding(12.dp)
             .testTag("compare_parent_child_${item.subFlagName}")
     ) {
@@ -1155,20 +1153,20 @@ fun ParentChildChangeCard(
                 Icon(
                     imageVector = Icons.Default.SwapHoriz,
                     contentDescription = null,
-                    tint = UpdatedOrange,
+                    tint = theme.updatedColor,
                     modifier = Modifier.size(15.dp)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     text = "PARENT MOVED",
-                    color = UpdatedOrange,
+                    color = theme.updatedColor,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = item.category,
-                    color = TextTertiary,
+                    color = theme.textTertiary,
                     fontSize = 10.5.sp
                 )
             }
@@ -1179,7 +1177,7 @@ fun ParentChildChangeCard(
                 Icon(
                     imageVector = Icons.Default.Share,
                     contentDescription = "Share parent change",
-                    tint = TextSecondary,
+                    tint = theme.textSecondary,
                     modifier = Modifier.size(15.dp)
                 )
             }
@@ -1195,21 +1193,21 @@ fun ParentChildChangeCard(
         ) {
             Text(
                 text = item.subFlagName,
-                color = TextPrimary,
+                color = theme.textPrimary,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = theme.fontFlagName,
                 modifier = Modifier.weight(1f)
             )
             Icon(
                 imageVector = Icons.Default.ContentCopy,
                 contentDescription = "Copy subflag name",
-                tint = TextTertiary,
+                tint = theme.textTertiary,
                 modifier = Modifier.size(13.dp)
             )
         }
 
-        HorizontalDivider(color = AmoledBorder, modifier = Modifier.padding(vertical = 6.dp))
+        HorizontalDivider(color = theme.divider, modifier = Modifier.padding(vertical = 6.dp))
 
         Row(
             modifier = Modifier
@@ -1218,12 +1216,12 @@ fun ParentChildChangeCard(
                 .padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("OLD PARENT: ", color = DangerRed, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("OLD PARENT: ", color = theme.errorColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             Text(
                 text = "${item.oldParentFlagName} (${item.oldParentCode}) • sub:${item.oldSubCode}",
-                color = TextSecondary,
+                color = theme.textSecondary,
                 fontSize = 11.5.sp,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = theme.fontFlagName,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -1235,12 +1233,12 @@ fun ParentChildChangeCard(
                 .padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("NEW PARENT: ", color = AccentGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("NEW PARENT: ", color = theme.successColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             Text(
                 text = "${item.newParentFlagName} (${item.newParentCode}) • sub:${item.newSubCode}",
-                color = TextPrimary,
+                color = theme.textPrimary,
                 fontSize = 11.5.sp,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = theme.fontFlagName,
                 modifier = Modifier.weight(1f)
             )
         }

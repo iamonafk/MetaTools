@@ -33,17 +33,7 @@ import com.example.model.CompareFilterTab
 import com.example.model.CompareQuickFilter
 import com.example.model.CompareResultSection
 import com.example.model.ComparisonSummary
-import com.example.ui.theme.AccentGreen
-import com.example.ui.theme.AmoledBackground
-import com.example.ui.theme.AmoledBorder
-import com.example.ui.theme.AmoledCard
-import com.example.ui.theme.DangerRed
-import com.example.ui.theme.InfoBlue
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
-import com.example.ui.theme.UpdatedOrange
-import com.example.ui.theme.WarningYellow
+import com.example.ui.theme.LocalMetaTheme
 
 @Composable
 fun ComparisonDashboard(
@@ -56,6 +46,7 @@ fun ComparisonDashboard(
     onRefreshReindex: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val theme = LocalMetaTheme.current
     val totalUniqueOld = summary.totalOldFlags.coerceAtLeast(1)
     val unchangedPct = ((summary.unchangedFlagsCount * 100f) / totalUniqueOld).toInt().coerceIn(0, 100)
     val flagGrowthStr = MappingIntelligenceAnalyzer.formatGrowthPercent(summary.mappingGrowthPercent)
@@ -72,7 +63,7 @@ fun ComparisonDashboard(
         ) {
             Text(
                 text = "COMPARISON DASHBOARD",
-                color = TextTertiary,
+                color = theme.textTertiary,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.5.sp
@@ -80,7 +71,7 @@ fun ComparisonDashboard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "Health: ${summary.oldHealthScore}%→${summary.newHealthScore}%",
-                    color = if (summary.newHealthScore >= 85) AccentGreen else WarningYellow,
+                    color = if (summary.newHealthScore >= 85) theme.successColor else theme.warningColor,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     fontFamily = FontFamily.Monospace
@@ -92,7 +83,7 @@ fun ComparisonDashboard(
                     Icon(
                         imageVector = Icons.Default.Refresh,
                         contentDescription = "Refresh and re-index",
-                        tint = AccentGreen
+                        tint = theme.accent
                     )
                 }
             }
@@ -103,8 +94,8 @@ fun ComparisonDashboard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
-                .background(AmoledCard)
-                .border(1.dp, AmoledBorder, RoundedCornerShape(10.dp))
+                .background(theme.cardContainerColor())
+                .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(10.dp))
                 .padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -115,13 +106,13 @@ fun ComparisonDashboard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "OLD MAPPING TOTALS",
-                        color = TextTertiary,
+                        color = theme.textTertiary,
                         fontSize = 9.5.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "${summary.totalOldFlags} universal • ${summary.totalOldSubFlags} subs",
-                        color = TextPrimary,
+                        color = theme.textPrimary,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = FontFamily.Monospace
@@ -129,7 +120,7 @@ fun ComparisonDashboard(
                     if (summary.oldByteSize > 0L) {
                         Text(
                             text = MappingDiagnosticsParser.formatBytes(summary.oldByteSize),
-                            color = TextSecondary,
+                            color = theme.textSecondary,
                             fontSize = 10.sp
                         )
                     }
@@ -141,13 +132,13 @@ fun ComparisonDashboard(
                 ) {
                     Text(
                         text = "NEW MAPPING TOTALS",
-                        color = TextTertiary,
+                        color = theme.textTertiary,
                         fontSize = 9.5.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "${summary.totalNewFlags} universal • ${summary.totalNewSubFlags} subs",
-                        color = TextPrimary,
+                        color = theme.textPrimary,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = FontFamily.Monospace
@@ -155,7 +146,7 @@ fun ComparisonDashboard(
                     if (summary.newByteSize > 0L) {
                         Text(
                             text = MappingDiagnosticsParser.formatBytes(summary.newByteSize),
-                            color = TextSecondary,
+                            color = theme.textSecondary,
                             fontSize = 10.sp
                         )
                     }
@@ -168,14 +159,14 @@ fun ComparisonDashboard(
             ) {
                 Text(
                     text = "Mapping Growth: $flagGrowthStr",
-                    color = if (summary.mappingGrowthPercent >= 0f) AccentGreen else DangerRed,
+                    color = if (summary.mappingGrowthPercent >= 0f) theme.successColor else theme.errorColor,
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace
                 )
                 Text(
                     text = "Subflag Growth: $subGrowthStr",
-                    color = if (summary.subflagGrowthPercent >= 0f) AccentGreen else DangerRed,
+                    color = if (summary.subflagGrowthPercent >= 0f) theme.successColor else theme.errorColor,
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace
@@ -192,7 +183,7 @@ fun ComparisonDashboard(
                 label = "New Universal Flags",
                 subLabel = "+${summary.newSubFlagsCount} new subflags",
                 count = summary.newUniversalFlagsCount,
-                accentColor = AccentGreen,
+                accentColor = theme.successColor,
                 isSelected = selectedFilter == CompareFilterTab.NEW,
                 onClick = {
                     onNavigateSection(CompareResultSection.NEW_FLAGS)
@@ -206,7 +197,7 @@ fun ComparisonDashboard(
                 label = "Removed Universal",
                 subLabel = "-${summary.removedSubFlagsCount} removed subflags",
                 count = summary.removedUniversalFlagsCount,
-                accentColor = DangerRed,
+                accentColor = theme.errorColor,
                 isSelected = selectedFilter == CompareFilterTab.REMOVED,
                 onClick = {
                     onNavigateSection(CompareResultSection.REMOVED_FLAGS)
@@ -225,7 +216,7 @@ fun ComparisonDashboard(
                 label = "Updated Universal",
                 subLabel = "~${summary.updatedSubFlagsCount} subflag codes changed",
                 count = summary.updatedUniversalFlagsCount,
-                accentColor = UpdatedOrange,
+                accentColor = theme.updatedColor,
                 isSelected = selectedFilter == CompareFilterTab.UPDATED,
                 onClick = {
                     onNavigateSection(CompareResultSection.UPDATED_FLAGS)
@@ -239,7 +230,7 @@ fun ComparisonDashboard(
                 label = "Unchanged Flags",
                 subLabel = "$unchangedPct% stability vs Old",
                 count = summary.unchangedFlagsCount,
-                accentColor = TextSecondary,
+                accentColor = theme.textSecondary,
                 isSelected = selectedFilter == CompareFilterTab.UNCHANGED,
                 onClick = {
                     onNavigateSection(CompareResultSection.UNCHANGED_FLAGS)
@@ -258,28 +249,28 @@ fun ComparisonDashboard(
             MiniStatPill(
                 label = "New Sub",
                 value = "${summary.newSubFlagsCount}",
-                color = AccentGreen,
+                color = theme.successColor,
                 onClick = { onNavigateSection(CompareResultSection.NEW_SUBFLAGS) },
                 modifier = Modifier.weight(1f)
             )
             MiniStatPill(
                 label = "Rem Sub",
                 value = "${summary.removedSubFlagsCount}",
-                color = DangerRed,
+                color = theme.errorColor,
                 onClick = { onNavigateSection(CompareResultSection.REMOVED_SUBFLAGS) },
                 modifier = Modifier.weight(1f)
             )
             MiniStatPill(
                 label = "Upd Sub",
                 value = "${summary.updatedSubFlagsCount}",
-                color = UpdatedOrange,
+                color = theme.updatedColor,
                 onClick = { onNavigateSection(CompareResultSection.UPDATED_SUBFLAGS) },
                 modifier = Modifier.weight(1f)
             )
             MiniStatPill(
                 label = "P92/Threads",
                 value = "${summary.threadsP92FlagsCount}",
-                color = InfoBlue,
+                color = theme.infoColor,
                 onClick = { onNavigateSection(CompareResultSection.MAPPING_HEALTH) },
                 modifier = Modifier.weight(1f)
             )
@@ -293,28 +284,28 @@ fun ComparisonDashboard(
             MiniStatPill(
                 label = "Duplicates",
                 value = "${summary.duplicateEntriesCount}",
-                color = if (summary.duplicateEntriesCount > 0) WarningYellow else TextSecondary,
+                color = if (summary.duplicateEntriesCount > 0) theme.warningColor else theme.textSecondary,
                 onClick = { onNavigateSection(CompareResultSection.DUPLICATES) },
                 modifier = Modifier.weight(1f)
             )
             MiniStatPill(
                 label = "Invalid",
                 value = "${summary.invalidEntriesCount}",
-                color = if (summary.invalidEntriesCount > 0) DangerRed else TextSecondary,
+                color = if (summary.invalidEntriesCount > 0) theme.errorColor else theme.textSecondary,
                 onClick = { onNavigateSection(CompareResultSection.INVALID_ENTRIES) },
                 modifier = Modifier.weight(1f)
             )
             MiniStatPill(
                 label = "Other Cat",
                 value = "${summary.unknownCategoryCount}",
-                color = InfoBlue,
+                color = theme.infoColor,
                 onClick = { onNavigateSection(CompareResultSection.UNKNOWN_CATEGORIES) },
                 modifier = Modifier.weight(1f)
             )
             MiniStatPill(
                 label = "Re-parent",
                 value = "${summary.parentChildChangesCount}",
-                color = if (summary.parentChildChangesCount > 0) UpdatedOrange else TextSecondary,
+                color = if (summary.parentChildChangesCount > 0) theme.updatedColor else theme.textSecondary,
                 onClick = { onNavigateSection(CompareResultSection.UPDATED_SUBFLAGS) },
                 modifier = Modifier.weight(1f)
             )
@@ -333,14 +324,15 @@ private fun DashboardCard(
     modifier: Modifier = Modifier,
     testTag: String
 ) {
-    val borderColor = if (isSelected) accentColor else AmoledBorder
-    val bgColor = if (isSelected) accentColor.copy(alpha = 0.14f) else AmoledCard
+    val theme = LocalMetaTheme.current
+    val borderColor = if (isSelected) accentColor else theme.border
+    val bgColor = if (isSelected) accentColor.copy(alpha = 0.14f) else theme.cardContainerColor()
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(theme.cardRadius))
             .background(bgColor)
-            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
+            .border(theme.cardBorderWidth, borderColor, RoundedCornerShape(theme.cardRadius))
             .clickable(onClick = onClick)
             .padding(12.dp)
             .testTag(testTag)
@@ -356,13 +348,13 @@ private fun DashboardCard(
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = label,
-                color = TextPrimary,
+                color = theme.textPrimary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
                 text = subLabel,
-                color = TextSecondary,
+                color = theme.textSecondary,
                 fontSize = 10.sp
             )
         }
@@ -377,11 +369,12 @@ private fun MiniStatPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val theme = LocalMetaTheme.current
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(AmoledBackground)
-            .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+            .background(theme.inputBackground)
+            .border(1.dp, theme.border, RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -395,7 +388,7 @@ private fun MiniStatPill(
         )
         Text(
             text = label,
-            color = TextTertiary,
+            color = theme.textTertiary,
             fontSize = 10.sp,
             maxLines = 1
         )

@@ -137,17 +137,12 @@ import com.example.ui.components.ToolEmptyStateCard
 import com.example.ui.components.ToolSubTabItem
 import com.example.ui.components.ToolSubTabStrip
 import com.example.ui.components.ValidationNoticeBanner
-import com.example.ui.theme.AccentGreen
-import com.example.ui.theme.AccentGreenContainer
-import com.example.ui.theme.AmoledBackground
-import com.example.ui.theme.AmoledBorder
-import com.example.ui.theme.AmoledCard
-import com.example.ui.theme.DangerRed
-import com.example.ui.theme.InfoBlue
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
-import com.example.ui.theme.WarningYellow
+import androidx.compose.ui.graphics.toArgb
+import com.example.data.theme.ThemeColorMath
+import com.example.model.AppScreenTarget
+import com.example.ui.theme.LocalMetaTheme
+import com.example.ui.theme.ResolvedMetaTheme
+import com.example.ui.theme.ScreenThemeScope
 import com.example.viewmodel.MetaToolsViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -803,16 +798,19 @@ fun JsonCodeToNameConverterScreen(
         }
     }
 
+    val theme = LocalMetaTheme.current
+    val hasPhoto = !theme.activePhoto.internalFilePath.isNullOrBlank()
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(AmoledBackground)
+            .background(if (hasPhoto) Color.Transparent else theme.background)
     ) {
         // Top App Bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = theme.screenHorizontalPadding, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(
@@ -822,7 +820,7 @@ fun JsonCodeToNameConverterScreen(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Back to Tools",
-                    tint = TextPrimary
+                    tint = theme.textPrimary
                 )
             }
 
@@ -831,14 +829,16 @@ fun JsonCodeToNameConverterScreen(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "JSON Code to Name Converter",
-                    color = TextPrimary,
-                    fontSize = 17.sp,
+                    color = theme.textPrimary,
+                    fontFamily = theme.fontHeading,
+                    fontSize = theme.scaledSp(17f),
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = "Convert numeric codes to readable flag names",
-                    color = TextSecondary,
-                    fontSize = 11.5.sp
+                    color = theme.textSecondary,
+                    fontFamily = theme.fontBody,
+                    fontSize = theme.scaledSp(11.5f)
                 )
             }
 
@@ -850,7 +850,7 @@ fun JsonCodeToNameConverterScreen(
                 Icon(
                     imageVector = Icons.Default.Search,
                     contentDescription = "Code Lookup",
-                    tint = TextSecondary,
+                    tint = theme.textSecondary,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -862,7 +862,7 @@ fun JsonCodeToNameConverterScreen(
                 Icon(
                     imageVector = Icons.Default.History,
                     contentDescription = "History",
-                    tint = TextSecondary,
+                    tint = theme.textSecondary,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -881,7 +881,7 @@ fun JsonCodeToNameConverterScreen(
                     CodeToNameSubTab.OVERRIDES_DIFF,
                     "Overrides & Diff",
                     badge = if (manualCorrections.isNotEmpty()) "${manualCorrections.size}" else null,
-                    accent = InfoBlue,
+                    accent = theme.infoColor,
                     testTag = "c2n_subtab_overrides"
                 ),
                 ToolSubTabItem(
@@ -893,7 +893,7 @@ fun JsonCodeToNameConverterScreen(
             ),
             selectedTab = activeSubTab,
             onSelectTab = { activeSubTab = it },
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            modifier = Modifier.padding(horizontal = theme.screenHorizontalPadding, vertical = 4.dp)
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -904,7 +904,7 @@ fun JsonCodeToNameConverterScreen(
                 onCancel = { cancelActiveJob() },
                 onDismiss = { operationProgress = null },
                 onRetry = if (progress.canRetry) { { executeConversion() } } else null,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = theme.screenHorizontalPadding, vertical = 4.dp),
                 testTag = "c2n_operation_progress_banner"
             )
         }
@@ -912,7 +912,7 @@ fun JsonCodeToNameConverterScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = theme.screenHorizontalPadding),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             if (activeSubTab == CodeToNameSubTab.SINGLE) {
@@ -940,11 +940,12 @@ fun JsonCodeToNameConverterScreen(
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp)),
-                        colors = CardDefaults.cardColors(containerColor = AmoledCard)
+                            .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius)),
+                        colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+                        shape = RoundedCornerShape(theme.cardRadius)
                     ) {
                         Column(
-                            modifier = Modifier.padding(14.dp),
+                            modifier = Modifier.padding(theme.cardPadding),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Row(
@@ -954,8 +955,9 @@ fun JsonCodeToNameConverterScreen(
                             ) {
                                 Text(
                                     text = "MAPPING DATABASE SOURCE",
-                                    color = TextTertiary,
-                                    fontSize = 11.sp,
+                                    color = theme.textTertiary,
+                                    fontFamily = theme.fontCategoryHeader,
+                                    fontSize = theme.scaledSp(11f),
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.5.sp
                                 )
@@ -966,8 +968,9 @@ fun JsonCodeToNameConverterScreen(
                                     } else {
                                         "Askxtylishh (${builtInFlags.size} flags)"
                                     },
-                                    color = AccentGreen,
-                                    fontSize = 11.5.sp,
+                                    color = theme.accent,
+                                    fontFamily = theme.fontBody,
+                                    fontSize = theme.scaledSp(11.5f),
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -982,18 +985,18 @@ fun JsonCodeToNameConverterScreen(
                                         selectedMappingSource = CodeToNameMappingSource.BUILT_IN
                                         if (conversionResult != null) executeConversion()
                                     },
-                                    label = { Text("Built-in (Askxtylishh.json)", fontSize = 12.sp) },
+                                    label = { Text("Built-in (Askxtylishh.json)", fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f)) },
                                     colors = FilterChipDefaults.filterChipColors(
-                                        containerColor = Color(0xFF1E1E1E),
-                                        labelColor = TextSecondary,
-                                        selectedContainerColor = AccentGreenContainer,
-                                        selectedLabelColor = AccentGreen
+                                        containerColor = theme.cardHover,
+                                        labelColor = theme.textSecondary,
+                                        selectedContainerColor = theme.accentContainer,
+                                        selectedLabelColor = theme.accent
                                     ),
                                     border = FilterChipDefaults.filterChipBorder(
                                         enabled = true,
                                         selected = selectedMappingSource == CodeToNameMappingSource.BUILT_IN,
-                                        borderColor = AmoledBorder,
-                                        selectedBorderColor = AccentGreen
+                                        borderColor = theme.border,
+                                        selectedBorderColor = theme.accent
                                     ),
                                     shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier.weight(1f)
@@ -1009,25 +1012,25 @@ fun JsonCodeToNameConverterScreen(
                                             if (conversionResult != null) executeConversion()
                                         }
                                     },
-                                    label = { Text("Custom Mapping", fontSize = 12.sp) },
+                                    label = { Text("Custom Mapping", fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f)) },
                                     colors = FilterChipDefaults.filterChipColors(
-                                        containerColor = Color(0xFF1E1E1E),
-                                        labelColor = TextSecondary,
-                                        selectedContainerColor = AccentGreenContainer,
-                                        selectedLabelColor = AccentGreen
+                                        containerColor = theme.cardHover,
+                                        labelColor = theme.textSecondary,
+                                        selectedContainerColor = theme.accentContainer,
+                                        selectedLabelColor = theme.accent
                                     ),
                                     border = FilterChipDefaults.filterChipBorder(
                                         enabled = true,
                                         selected = selectedMappingSource == CodeToNameMappingSource.CUSTOM,
-                                        borderColor = AmoledBorder,
-                                        selectedBorderColor = AccentGreen
+                                        borderColor = theme.border,
+                                        selectedBorderColor = theme.accent
                                     ),
                                     shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier.weight(1f)
                                 )
                             }
 
-                            HorizontalDivider(color = Color(0xFF232323))
+                            HorizontalDivider(color = theme.divider)
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1036,8 +1039,9 @@ fun JsonCodeToNameConverterScreen(
                             ) {
                                 Text(
                                     text = "DIRECTION",
-                                    color = TextTertiary,
-                                    fontSize = 10.5.sp,
+                                    color = theme.textTertiary,
+                                    fontFamily = theme.fontCategoryHeader,
+                                    fontSize = theme.scaledSp(10.5f),
                                     fontWeight = FontWeight.Bold
                                 )
                                 ConversionDirection.entries.forEach { dir ->
@@ -1050,18 +1054,18 @@ fun JsonCodeToNameConverterScreen(
                                                 executeConversion(overrideDirection = dir)
                                             }
                                         },
-                                        label = { Text(dir.label, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) },
+                                        label = { Text(dir.label, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11.5f), fontWeight = FontWeight.SemiBold) },
                                         colors = FilterChipDefaults.filterChipColors(
-                                            containerColor = Color(0xFF1E1E1E),
-                                            labelColor = TextSecondary,
-                                            selectedContainerColor = InfoBlue.copy(alpha = 0.18f),
-                                            selectedLabelColor = InfoBlue
+                                            containerColor = theme.cardHover,
+                                            labelColor = theme.textSecondary,
+                                            selectedContainerColor = theme.infoContainer,
+                                            selectedLabelColor = theme.infoColor
                                         ),
                                         border = FilterChipDefaults.filterChipBorder(
                                             enabled = true,
                                             selected = selected,
-                                            borderColor = AmoledBorder,
-                                            selectedBorderColor = InfoBlue
+                                            borderColor = theme.border,
+                                            selectedBorderColor = theme.infoColor
                                         ),
                                         shape = RoundedCornerShape(8.dp),
                                         modifier = Modifier.weight(1f).testTag("c2n_dir_${dir.name.lowercase()}")
@@ -1078,11 +1082,12 @@ fun JsonCodeToNameConverterScreen(
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp)),
-                        colors = CardDefaults.cardColors(containerColor = AmoledCard)
+                            .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius)),
+                        colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+                        shape = RoundedCornerShape(theme.cardRadius)
                     ) {
                         Column(
-                            modifier = Modifier.padding(14.dp),
+                            modifier = Modifier.padding(theme.cardPadding),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Row(
@@ -1096,8 +1101,9 @@ fun JsonCodeToNameConverterScreen(
                                     } else {
                                         "NAME-BASED INPUT JSON"
                                     },
-                                    color = TextTertiary,
-                                    fontSize = 11.sp,
+                                    color = theme.textTertiary,
+                                    fontFamily = theme.fontCategoryHeader,
+                                    fontSize = theme.scaledSp(11f),
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.5.sp
                                 )
@@ -1109,18 +1115,18 @@ fun JsonCodeToNameConverterScreen(
                                         },
                                         modifier = Modifier.height(30.dp)
                                     ) {
-                                        Icon(Icons.Default.FileUpload, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(14.dp))
+                                        Icon(Icons.Default.FileUpload, contentDescription = null, tint = theme.accent, modifier = Modifier.size(14.dp))
                                         Spacer(modifier = Modifier.width(3.dp))
-                                        Text("Import", color = AccentGreen, fontSize = 11.sp)
+                                        Text("Import", color = theme.accent, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                                     }
 
                                     TextButton(
                                         onClick = { pasteFromClipboardSafely() },
                                         modifier = Modifier.height(30.dp).testTag("c2n_button_paste")
                                     ) {
-                                        Icon(Icons.Default.ContentPaste, contentDescription = null, tint = Color(0xFF64B5F6), modifier = Modifier.size(14.dp))
+                                        Icon(Icons.Default.ContentPaste, contentDescription = null, tint = theme.infoColor, modifier = Modifier.size(14.dp))
                                         Spacer(modifier = Modifier.width(3.dp))
-                                        Text("Paste", color = Color(0xFF64B5F6), fontSize = 11.sp)
+                                        Text("Paste", color = theme.infoColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                                     }
 
                                     TextButton(
@@ -1132,21 +1138,21 @@ fun JsonCodeToNameConverterScreen(
                                         },
                                         modifier = Modifier.height(30.dp)
                                     ) {
-                                        Text("Example", color = TextTertiary, fontSize = 11.sp)
+                                        Text("Example", color = theme.textTertiary, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                                     }
                                 }
                             }
 
                             if (isLargeInputMode) {
-                                val boundedInputPreview = remember(inputJsonText) {
-                                    highlightJsonTokens(inputJsonText.take(24_000))
+                                val boundedInputPreview = remember(inputJsonText, theme) {
+                                    highlightJsonTokens(inputJsonText.take(24_000), theme = theme)
                                 }
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(Color(0xFF161616))
-                                        .border(1.dp, InfoBlue.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                                        .background(theme.inputBackground)
+                                        .border(1.dp, theme.infoColor.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
                                         .padding(10.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
@@ -1157,14 +1163,16 @@ fun JsonCodeToNameConverterScreen(
                                     ) {
                                         Text(
                                             text = "Large Input Mode (${MetaToolsSharedUtils.formatBytes(inputJsonText.length.toLong())}) — Full file active",
-                                            color = InfoBlue,
-                                            fontSize = 11.sp,
+                                            color = theme.infoColor,
+                                            fontFamily = theme.fontBody,
+                                            fontSize = theme.scaledSp(11f),
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
                                             text = "${inputJsonText.length} chars",
-                                            color = TextTertiary,
-                                            fontSize = 10.sp
+                                            color = theme.textTertiary,
+                                            fontFamily = theme.fontBody,
+                                            fontSize = theme.scaledSp(10f)
                                         )
                                     }
                                     Box(
@@ -1175,8 +1183,8 @@ fun JsonCodeToNameConverterScreen(
                                     ) {
                                         Text(
                                             text = boundedInputPreview,
-                                            fontSize = 11.sp,
-                                            fontFamily = FontFamily.Monospace
+                                            fontSize = theme.scaledSp(11f),
+                                            fontFamily = theme.fontFlagCode
                                         )
                                     }
                                 }
@@ -1195,9 +1203,9 @@ fun JsonCodeToNameConverterScreen(
                                             } else {
                                                 "{\n  \"130058:ig_loot_android\": [\"0: is_enabled: true\"],\n  \"_qe_overrides_\": []\n}"
                                             },
-                                            color = TextTertiary,
-                                            fontSize = 11.5.sp,
-                                            fontFamily = FontFamily.Monospace
+                                            color = theme.textTertiary,
+                                            fontSize = theme.scaledSp(11.5f),
+                                            fontFamily = theme.fontFlagCode
                                         )
                                     },
                                     modifier = Modifier
@@ -1205,14 +1213,14 @@ fun JsonCodeToNameConverterScreen(
                                         .height(140.dp)
                                         .testTag("input_code_json"),
                                     colors = OutlinedTextFieldDefaults.colors(
-                                        focusedContainerColor = Color(0xFF161616),
-                                        unfocusedContainerColor = Color(0xFF161616),
-                                        focusedBorderColor = if (validationReport?.isValid == false) DangerRed else AccentGreen,
-                                        unfocusedBorderColor = if (validationReport?.isValid == false) DangerRed else AmoledBorder,
-                                        focusedTextColor = TextPrimary,
-                                        unfocusedTextColor = TextPrimary
+                                        focusedContainerColor = theme.inputBackground,
+                                        unfocusedContainerColor = theme.inputBackground,
+                                        focusedBorderColor = if (validationReport?.isValid == false) theme.errorColor else theme.accent,
+                                        unfocusedBorderColor = if (validationReport?.isValid == false) theme.errorColor else theme.border,
+                                        focusedTextColor = theme.textPrimary,
+                                        unfocusedTextColor = theme.textPrimary
                                     ),
-                                    shape = RoundedCornerShape(8.dp)
+                                    shape = RoundedCornerShape(theme.searchRadius)
                                 )
                             }
 
@@ -1242,11 +1250,12 @@ fun JsonCodeToNameConverterScreen(
                                             }
                                         }
                                     },
-                                    shape = RoundedCornerShape(8.dp),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
+                                    shape = RoundedCornerShape(theme.buttonRadius),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.textPrimary),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, theme.border),
                                     modifier = Modifier.height(34.dp).testTag("c2n_button_format_json")
                                 ) {
-                                    Text("Format JSON", fontSize = 11.sp)
+                                    Text("Format JSON", fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                                 }
 
                                 OutlinedButton(
@@ -1267,11 +1276,12 @@ fun JsonCodeToNameConverterScreen(
                                             }
                                         }
                                     },
-                                    shape = RoundedCornerShape(8.dp),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
+                                    shape = RoundedCornerShape(theme.buttonRadius),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.textPrimary),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, theme.border),
                                     modifier = Modifier.height(34.dp).testTag("c2n_button_minify_json")
                                 ) {
-                                    Text("Minify JSON", fontSize = 11.sp)
+                                    Text("Minify JSON", fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                                 }
 
                                 JsonIndentOption.entries.forEach { opt ->
@@ -1279,13 +1289,19 @@ fun JsonCodeToNameConverterScreen(
                                     FilterChip(
                                         selected = selected,
                                         onClick = { indentOption = opt },
-                                        label = { Text("${opt.spaces}sp Indent", fontSize = 10.5.sp) },
+                                        label = { Text("${opt.spaces}sp Indent", fontFamily = theme.fontButton, fontSize = theme.scaledSp(10.5f)) },
                                         shape = RoundedCornerShape(8.dp),
                                         colors = FilterChipDefaults.filterChipColors(
-                                            containerColor = Color(0xFF1E1E1E),
-                                            labelColor = TextSecondary,
-                                            selectedContainerColor = AccentGreenContainer,
-                                            selectedLabelColor = AccentGreen
+                                            containerColor = theme.cardHover,
+                                            labelColor = theme.textSecondary,
+                                            selectedContainerColor = theme.accentContainer,
+                                            selectedLabelColor = theme.accent
+                                        ),
+                                        border = FilterChipDefaults.filterChipBorder(
+                                            enabled = true,
+                                            selected = selected,
+                                            borderColor = theme.border,
+                                            selectedBorderColor = theme.accent
                                         ),
                                         modifier = Modifier.height(30.dp)
                                     )
@@ -1313,11 +1329,12 @@ fun JsonCodeToNameConverterScreen(
                                             Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                                         }
                                     },
-                                    shape = RoundedCornerShape(8.dp),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = TextSecondary),
+                                    shape = RoundedCornerShape(theme.buttonRadius),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.textSecondary),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, theme.border),
                                     modifier = Modifier.weight(1f).testTag("c2n_button_validate")
                                 ) {
-                                    Text("Validate", fontSize = 11.5.sp)
+                                    Text("Validate", fontFamily = theme.fontButton, fontSize = theme.scaledSp(11.5f))
                                 }
 
                                 if (inputJsonText.isNotBlank()) {
@@ -1329,11 +1346,12 @@ fun JsonCodeToNameConverterScreen(
                                             validationReport = null
                                             validationNotice = null
                                         },
-                                        shape = RoundedCornerShape(8.dp),
-                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TextSecondary),
+                                        shape = RoundedCornerShape(theme.buttonRadius),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.textSecondary),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, theme.border),
                                         modifier = Modifier.weight(0.8f)
                                     ) {
-                                        Text("Clear", fontSize = 11.5.sp)
+                                        Text("Clear", fontFamily = theme.fontButton, fontSize = theme.scaledSp(11.5f))
                                     }
                                 }
 
@@ -1342,15 +1360,15 @@ fun JsonCodeToNameConverterScreen(
                                     modifier = Modifier
                                         .weight(1.4f)
                                         .testTag("button_execute_convert"),
-                                    colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
-                                    shape = RoundedCornerShape(8.dp)
+                                    colors = theme.primaryButtonColors(),
+                                    shape = RoundedCornerShape(theme.buttonRadius)
                                 ) {
                                     if (isConverting) {
-                                        CircularProgressIndicator(color = Color.Black, modifier = Modifier.size(16.dp))
+                                        CircularProgressIndicator(color = theme.onAccent, modifier = Modifier.size(16.dp))
                                     } else {
                                         Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Convert", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                                        Text("Convert", fontFamily = theme.fontButton, fontWeight = FontWeight.Bold, fontSize = theme.scaledSp(12.5f))
                                     }
                                 }
                             }
@@ -1359,13 +1377,14 @@ fun JsonCodeToNameConverterScreen(
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(
                                         text = "Processing entries: $entryProgressProcessed / $entryProgressTotal",
-                                        color = TextSecondary,
-                                        fontSize = 11.sp
+                                        color = theme.textSecondary,
+                                        fontFamily = theme.fontBody,
+                                        fontSize = theme.scaledSp(11f)
                                     )
                                     LinearProgressIndicator(
                                         progress = { (entryProgressProcessed.toFloat() / entryProgressTotal.toFloat()).coerceIn(0f, 1f) },
-                                        color = AccentGreen,
-                                        trackColor = Color(0xFF262626),
+                                        color = theme.progressActive,
+                                        trackColor = theme.progressTrack,
                                         modifier = Modifier.fillMaxWidth().height(4.dp)
                                     )
                                 }
@@ -1379,15 +1398,16 @@ fun JsonCodeToNameConverterScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(if (isErrorNotice) DangerRed.copy(alpha = 0.14f) else AccentGreenContainer.copy(alpha = 0.45f))
-                                        .border(1.dp, if (isErrorNotice) DangerRed.copy(alpha = 0.45f) else AccentGreen.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                                        .background(if (isErrorNotice) theme.errorContainer else theme.accentContainer)
+                                        .border(1.dp, if (isErrorNotice) theme.errorColor.copy(alpha = 0.45f) else theme.accentBorder, RoundedCornerShape(8.dp))
                                         .padding(horizontal = 10.dp, vertical = 7.dp)
                                         .testTag("c2n_validation_notice")
                                 ) {
                                     Text(
                                         text = validationNotice!!,
-                                        color = if (isErrorNotice) DangerRed else AccentGreen,
-                                        fontSize = 11.sp,
+                                        color = if (isErrorNotice) theme.errorContent else theme.accent,
+                                        fontFamily = theme.fontBody,
+                                        fontSize = theme.scaledSp(11f),
                                         fontWeight = if (isErrorNotice) FontWeight.SemiBold else FontWeight.Normal
                                     )
                                 }
@@ -1400,8 +1420,9 @@ fun JsonCodeToNameConverterScreen(
                             ) {
                                 Text(
                                     text = if (showAdvancedOptions) "Hide Filter & Preservation Options" else "Show Filter & Preservation Options",
-                                    color = InfoBlue,
-                                    fontSize = 11.5.sp,
+                                    color = theme.infoColor,
+                                    fontFamily = theme.fontButton,
+                                    fontSize = theme.scaledSp(11.5f),
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier
                                         .clickable { showAdvancedOptions = !showAdvancedOptions }
@@ -1413,8 +1434,9 @@ fun JsonCodeToNameConverterScreen(
                                 ) {
                                     Text(
                                         text = "Reset Selections",
-                                        color = WarningYellow,
-                                        fontSize = 11.sp,
+                                        color = theme.warningColor,
+                                        fontFamily = theme.fontButton,
+                                        fontSize = theme.scaledSp(11f),
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.clickable {
                                             val reset = CodeToNameConversionOptions(
@@ -1481,11 +1503,12 @@ fun JsonCodeToNameConverterScreen(
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp)),
-                            colors = CardDefaults.cardColors(containerColor = AmoledCard)
+                                .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius)),
+                            colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+                            shape = RoundedCornerShape(theme.cardRadius)
                         ) {
                             Column(
-                                modifier = Modifier.padding(14.dp),
+                                modifier = Modifier.padding(theme.cardPadding),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Row(
@@ -1495,16 +1518,18 @@ fun JsonCodeToNameConverterScreen(
                                 ) {
                                     Text(
                                         text = "CONVERSION ANALYSIS",
-                                        color = TextTertiary,
-                                        fontSize = 11.sp,
+                                        color = theme.textTertiary,
+                                        fontFamily = theme.fontCategoryHeader,
+                                        fontSize = theme.scaledSp(11f),
                                         fontWeight = FontWeight.Bold,
                                         letterSpacing = 0.5.sp
                                     )
 
                                     Text(
                                         text = "${String.format(Locale.US, "%.1f", stats.mappingCoveragePercentage)}% Mapped",
-                                        color = if (stats.mappingCoveragePercentage >= 80f) AccentGreen else WarningYellow,
-                                        fontSize = 12.sp,
+                                        color = if (stats.mappingCoveragePercentage >= 80f) theme.accent else theme.warningColor,
+                                        fontFamily = theme.fontBody,
+                                        fontSize = theme.scaledSp(12f),
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -1515,8 +1540,8 @@ fun JsonCodeToNameConverterScreen(
                                         .fillMaxWidth()
                                         .height(6.dp)
                                         .clip(RoundedCornerShape(3.dp)),
-                                    color = AccentGreen,
-                                    trackColor = Color(0xFF262626)
+                                    color = theme.progressActive,
+                                    trackColor = theme.progressTrack
                                 )
 
                                 Row(
@@ -1524,13 +1549,13 @@ fun JsonCodeToNameConverterScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     StatBox(label = "Universal", value = "${stats.totalUniversalFlags}", modifier = Modifier.weight(1f))
-                                    StatBox(label = "Mapped U.", value = "${stats.mappedUniversalFlags}", color = AccentGreen, modifier = Modifier.weight(1f))
+                                    StatBox(label = "Mapped U.", value = "${stats.mappedUniversalFlags}", color = theme.accent, modifier = Modifier.weight(1f))
                                     StatBox(label = "Sub-Flags", value = "${stats.totalSubFlags}", modifier = Modifier.weight(1f))
-                                    StatBox(label = "Mapped S.", value = "${stats.mappedSubFlags}", color = AccentGreen, modifier = Modifier.weight(1f))
+                                    StatBox(label = "Mapped S.", value = "${stats.mappedSubFlags}", color = theme.accent, modifier = Modifier.weight(1f))
                                     StatBox(
                                         label = "Unmapped",
                                         value = "${stats.unmappedUniversalCodes + stats.unmappedSubflagCodes}",
-                                        color = if (stats.unmappedUniversalCodes + stats.unmappedSubflagCodes > 0) DangerRed else TextSecondary,
+                                        color = if (stats.unmappedUniversalCodes + stats.unmappedSubflagCodes > 0) theme.errorColor else theme.textSecondary,
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -1542,13 +1567,13 @@ fun JsonCodeToNameConverterScreen(
                                     OutlinedButton(
                                         onClick = { showUnmappedReportDialog = true },
                                         modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(8.dp),
-                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, AmoledBorder)
+                                        shape = RoundedCornerShape(theme.buttonRadius),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.textPrimary),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, theme.border)
                                     ) {
-                                        Icon(Icons.Default.Warning, contentDescription = null, tint = WarningYellow, modifier = Modifier.size(14.dp))
+                                        Icon(Icons.Default.Warning, contentDescription = null, tint = theme.warningColor, modifier = Modifier.size(14.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Unmapped (${conversionResult!!.unmappedItems.size})", fontSize = 11.5.sp)
+                                        Text("Unmapped (${conversionResult!!.unmappedItems.size})", fontFamily = theme.fontButton, fontSize = theme.scaledSp(11.5f))
                                     }
 
                                     OutlinedButton(
@@ -1567,13 +1592,13 @@ fun JsonCodeToNameConverterScreen(
                                             context.startActivity(Intent.createChooser(sendIntent, "Share Conversion Report"))
                                         },
                                         modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(8.dp),
-                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, AmoledBorder)
+                                        shape = RoundedCornerShape(theme.buttonRadius),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.textPrimary),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, theme.border)
                                     ) {
-                                        Icon(Icons.Default.Share, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(14.dp))
+                                        Icon(Icons.Default.Share, contentDescription = null, tint = theme.accent, modifier = Modifier.size(14.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Share Report", fontSize = 11.5.sp)
+                                        Text("Share Report", fontFamily = theme.fontButton, fontSize = theme.scaledSp(11.5f))
                                     }
                                 }
                             }
@@ -1603,11 +1628,12 @@ fun JsonCodeToNameConverterScreen(
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp)),
-                            colors = CardDefaults.cardColors(containerColor = AmoledCard)
+                                .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius)),
+                            colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+                            shape = RoundedCornerShape(theme.cardRadius)
                         ) {
                             Column(
-                                modifier = Modifier.padding(14.dp),
+                                modifier = Modifier.padding(theme.cardPadding),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Row(
@@ -1621,8 +1647,9 @@ fun JsonCodeToNameConverterScreen(
                                         } else {
                                             "CODE-BASED CONVERTED JSON"
                                         },
-                                        color = AccentGreen,
-                                        fontSize = 11.sp,
+                                        color = theme.accent,
+                                        fontFamily = theme.fontCategoryHeader,
+                                        fontSize = theme.scaledSp(11f),
                                         fontWeight = FontWeight.Bold,
                                         letterSpacing = 0.5.sp
                                     )
@@ -1631,26 +1658,38 @@ fun JsonCodeToNameConverterScreen(
                                         FilterChip(
                                             selected = formatStyle == JsonFormatStyle.PRETTY,
                                             onClick = { formatStyle = JsonFormatStyle.PRETTY },
-                                            label = { Text("Pretty", fontSize = 10.5.sp) },
+                                            label = { Text("Pretty", fontFamily = theme.fontButton, fontSize = theme.scaledSp(10.5f)) },
                                             shape = RoundedCornerShape(6.dp),
                                             colors = FilterChipDefaults.filterChipColors(
-                                                containerColor = Color(0xFF1E1E1E),
-                                                labelColor = TextSecondary,
-                                                selectedContainerColor = AccentGreenContainer,
-                                                selectedLabelColor = AccentGreen
+                                                containerColor = theme.cardHover,
+                                                labelColor = theme.textSecondary,
+                                                selectedContainerColor = theme.accentContainer,
+                                                selectedLabelColor = theme.accent
+                                            ),
+                                            border = FilterChipDefaults.filterChipBorder(
+                                                enabled = true,
+                                                selected = formatStyle == JsonFormatStyle.PRETTY,
+                                                borderColor = theme.border,
+                                                selectedBorderColor = theme.accent
                                             ),
                                             modifier = Modifier.height(26.dp)
                                         )
                                         FilterChip(
                                             selected = formatStyle == JsonFormatStyle.COMPACT,
                                             onClick = { formatStyle = JsonFormatStyle.COMPACT },
-                                            label = { Text("Compact", fontSize = 10.5.sp) },
+                                            label = { Text("Compact", fontFamily = theme.fontButton, fontSize = theme.scaledSp(10.5f)) },
                                             shape = RoundedCornerShape(6.dp),
                                             colors = FilterChipDefaults.filterChipColors(
-                                                containerColor = Color(0xFF1E1E1E),
-                                                labelColor = TextSecondary,
-                                                selectedContainerColor = AccentGreenContainer,
-                                                selectedLabelColor = AccentGreen
+                                                containerColor = theme.cardHover,
+                                                labelColor = theme.textSecondary,
+                                                selectedContainerColor = theme.accentContainer,
+                                                selectedLabelColor = theme.accent
+                                            ),
+                                            border = FilterChipDefaults.filterChipBorder(
+                                                enabled = true,
+                                                selected = formatStyle == JsonFormatStyle.COMPACT,
+                                                borderColor = theme.border,
+                                                selectedBorderColor = theme.accent
                                             ),
                                             modifier = Modifier.height(26.dp)
                                         )
@@ -1661,7 +1700,7 @@ fun JsonCodeToNameConverterScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(Color(0xFF161616))
+                                        .background(theme.inputBackground)
                                         .padding(2.dp),
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
@@ -1694,31 +1733,24 @@ fun JsonCodeToNameConverterScreen(
                                 OutlinedTextField(
                                     value = previewSearchQuery,
                                     onValueChange = { previewSearchQuery = it },
-                                    placeholder = { Text("Search inside preview output...", color = TextTertiary, fontSize = 11.sp) },
+                                    placeholder = { Text("Search inside preview output...", color = theme.textTertiary, fontFamily = theme.fontInput, fontSize = theme.scaledSp(11f)) },
                                     leadingIcon = {
-                                        Icon(Icons.Default.Search, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(15.dp))
+                                        Icon(Icons.Default.Search, contentDescription = null, tint = theme.textSecondary, modifier = Modifier.size(15.dp))
                                     },
                                     trailingIcon = {
                                         if (previewSearchQuery.isNotEmpty()) {
                                             IconButton(onClick = { previewSearchQuery = "" }) {
-                                                Icon(Icons.Default.Clear, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(15.dp))
+                                                Icon(Icons.Default.Clear, contentDescription = null, tint = theme.textSecondary, modifier = Modifier.size(15.dp))
                                             }
                                         }
                                     },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth().height(44.dp).testTag("c2n_preview_search"),
-                                    shape = RoundedCornerShape(8.dp),
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedContainerColor = Color(0xFF141414),
-                                        unfocusedContainerColor = Color(0xFF141414),
-                                        focusedBorderColor = AccentGreen,
-                                        unfocusedBorderColor = Color(0xFF262626),
-                                        focusedTextColor = TextPrimary,
-                                        unfocusedTextColor = TextPrimary
-                                    )
+                                    shape = RoundedCornerShape(theme.searchRadius),
+                                    colors = theme.outlinedFieldColors(theme.inputBackground)
                                 )
 
-                                val highlightedDisplay = remember(viewTab, formatStyle, indentOption, conversionResult, advancedResult, inputJsonText, previewSearchQuery) {
+                                val highlightedDisplay = remember(viewTab, formatStyle, indentOption, conversionResult, advancedResult, inputJsonText, previewSearchQuery, theme) {
                                     val fullText = when (viewTab) {
                                         ConverterViewTab.CONVERTED_JSON -> {
                                             JsonCodeToNameEngine.getFormattedOutput(conversionResult!!, formatStyle, indentOption)
@@ -1753,7 +1785,7 @@ fun JsonCodeToNameConverterScreen(
                                     } else {
                                         filteredForPreview
                                     }
-                                    highlightJsonTokens(capped, trimmedQuery)
+                                    highlightJsonTokens(capped, trimmedQuery, theme)
                                 }
 
                                 Box(
@@ -1761,16 +1793,16 @@ fun JsonCodeToNameConverterScreen(
                                         .fillMaxWidth()
                                         .height(220.dp)
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(Color(0xFF121212))
-                                        .border(1.dp, Color(0xFF262626), RoundedCornerShape(8.dp))
+                                        .background(theme.inputBackground)
+                                        .border(1.dp, theme.border, RoundedCornerShape(8.dp))
                                         .padding(10.dp)
                                         .verticalScroll(rememberScrollState())
                                 ) {
                                     Text(
                                         text = highlightedDisplay,
-                                        color = TextPrimary,
-                                        fontSize = 11.5.sp,
-                                        fontFamily = FontFamily.Monospace
+                                        color = theme.textPrimary,
+                                        fontSize = theme.scaledSp(11.5f),
+                                        fontFamily = theme.fontFlagCode
                                     )
                                 }
 
@@ -1790,12 +1822,12 @@ fun JsonCodeToNameConverterScreen(
                                         modifier = Modifier
                                             .weight(1.3f)
                                             .testTag("button_export_named_json"),
-                                        colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
-                                        shape = RoundedCornerShape(8.dp)
+                                        colors = theme.primaryButtonColors(),
+                                        shape = RoundedCornerShape(theme.buttonRadius)
                                     ) {
                                         Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Export JSON", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                                        Text("Export JSON", fontFamily = theme.fontButton, fontWeight = FontWeight.Bold, fontSize = theme.scaledSp(12.5f))
                                     }
 
                                     OutlinedButton(
@@ -1808,13 +1840,13 @@ fun JsonCodeToNameConverterScreen(
                                             }
                                         },
                                         modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(8.dp),
-                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, AmoledBorder)
+                                        shape = RoundedCornerShape(theme.buttonRadius),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.textPrimary),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, theme.border)
                                     ) {
                                         Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Copy All", fontSize = 11.5.sp)
+                                        Text("Copy All", fontFamily = theme.fontButton, fontSize = theme.scaledSp(11.5f))
                                     }
 
                                     OutlinedButton(
@@ -1831,13 +1863,13 @@ fun JsonCodeToNameConverterScreen(
                                             }
                                         },
                                         modifier = Modifier.weight(0.9f),
-                                        shape = RoundedCornerShape(8.dp),
-                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, AmoledBorder)
+                                        shape = RoundedCornerShape(theme.buttonRadius),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.textPrimary),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, theme.border)
                                     ) {
                                         Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(14.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Share", fontSize = 11.5.sp)
+                                        Text("Share", fontFamily = theme.fontButton, fontSize = theme.scaledSp(11.5f))
                                     }
                                 }
                             }
@@ -1859,8 +1891,9 @@ fun JsonCodeToNameConverterScreen(
                             ) {
                                 Text(
                                     text = "CONVERTED ENTRIES (${filteredConvertedFlags.size}/${allFlags.size}) — Tap Exclude/Include",
-                                    color = TextTertiary,
-                                    fontSize = 11.sp,
+                                    color = theme.textTertiary,
+                                    fontFamily = theme.fontCategoryHeader,
+                                    fontSize = theme.scaledSp(11f),
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.5.sp
                                 )
@@ -1883,13 +1916,19 @@ fun JsonCodeToNameConverterScreen(
                                     FilterChip(
                                         selected = selected,
                                         onClick = { entryFilter = f },
-                                        label = { Text("${f.label} ($cnt)", fontSize = 11.sp) },
+                                        label = { Text("${f.label} ($cnt)", fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f)) },
                                         shape = RoundedCornerShape(8.dp),
                                         colors = FilterChipDefaults.filterChipColors(
-                                            containerColor = Color(0xFF1E1E1E),
-                                            labelColor = TextSecondary,
-                                            selectedContainerColor = AccentGreenContainer,
-                                            selectedLabelColor = AccentGreen
+                                            containerColor = theme.cardHover,
+                                            labelColor = theme.textSecondary,
+                                            selectedContainerColor = theme.accentContainer,
+                                            selectedLabelColor = theme.accent
+                                        ),
+                                        border = FilterChipDefaults.filterChipBorder(
+                                            enabled = true,
+                                            selected = selected,
+                                            borderColor = theme.border,
+                                            selectedBorderColor = theme.accent
                                         ),
                                         modifier = Modifier.height(30.dp).testTag("c2n_filter_${f.name.lowercase()}")
                                     )
@@ -1900,15 +1939,15 @@ fun JsonCodeToNameConverterScreen(
                                 value = searchConvertedQuery,
                                 onValueChange = { searchConvertedQuery = it },
                                 placeholder = {
-                                    Text("Search universal or subflag name/code...", color = TextTertiary, fontSize = 12.sp)
+                                    Text("Search universal or subflag name/code...", color = theme.textTertiary, fontFamily = theme.fontInput, fontSize = theme.scaledSp(12f))
                                 },
                                 leadingIcon = {
-                                    Icon(Icons.Default.Search, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Search, contentDescription = null, tint = theme.textSecondary, modifier = Modifier.size(16.dp))
                                 },
                                 trailingIcon = {
                                     if (searchConvertedQuery.isNotEmpty()) {
                                         IconButton(onClick = { searchConvertedQuery = "" }) {
-                                            Icon(Icons.Default.Clear, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Default.Clear, contentDescription = null, tint = theme.textSecondary, modifier = Modifier.size(16.dp))
                                         }
                                     }
                                 },
@@ -1916,15 +1955,8 @@ fun JsonCodeToNameConverterScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(46.dp),
-                                shape = RoundedCornerShape(8.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedContainerColor = AmoledCard,
-                                    unfocusedContainerColor = AmoledCard,
-                                    focusedBorderColor = AccentGreen,
-                                    unfocusedBorderColor = AmoledBorder,
-                                    focusedTextColor = TextPrimary,
-                                    unfocusedTextColor = TextPrimary
-                                )
+                                shape = RoundedCornerShape(theme.searchRadius),
+                                colors = theme.outlinedFieldColors(theme.cardContainerColor())
                             )
                         }
                     }
@@ -1964,12 +1996,14 @@ fun JsonCodeToNameConverterScreen(
                             OutlinedButton(
                                 onClick = { convertedVisibleLimit += 60 },
                                 modifier = Modifier.fillMaxWidth().testTag("button_c2n_load_more"),
-                                shape = RoundedCornerShape(10.dp)
+                                shape = RoundedCornerShape(theme.buttonRadius),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, theme.border)
                             ) {
                                 Text(
                                     text = "Show 60 more entries (${filteredConvertedFlags.size - visibleConverted.size} remaining)",
-                                    color = AccentGreen,
-                                    fontSize = 12.sp,
+                                    color = theme.accent,
+                                    fontFamily = theme.fontButton,
+                                    fontSize = theme.scaledSp(12f),
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -2041,14 +2075,16 @@ fun JsonCodeToNameConverterScreen(
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp)),
-                            colors = CardDefaults.cardColors(containerColor = AmoledCard)
+                                .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius)),
+                            colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+                            shape = RoundedCornerShape(theme.cardRadius)
                         ) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(modifier = Modifier.padding(theme.cardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
                                     text = "STRUCTURED REPLACEMENT DIFF (${diffs.size})",
-                                    color = TextTertiary,
-                                    fontSize = 11.sp,
+                                    color = theme.textTertiary,
+                                    fontFamily = theme.fontCategoryHeader,
+                                    fontSize = theme.scaledSp(11f),
                                     fontWeight = FontWeight.Bold
                                 )
                                 diffs.take(100).forEach { d ->
@@ -2056,13 +2092,13 @@ fun JsonCodeToNameConverterScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(8.dp))
-                                            .background(AmoledBackground)
-                                            .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+                                            .background(theme.inputBackground)
+                                            .border(1.dp, theme.border, RoundedCornerShape(8.dp))
                                             .padding(8.dp)
                                     ) {
-                                        Text("${d.scope} • ${d.category} • #${d.parentCode}", color = InfoBlue, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
-                                        Text("- ${d.originalKeyOrEntry}", color = DangerRed, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                                        Text("+ ${d.convertedKeyOrEntry}", color = AccentGreen, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                                        Text("${d.scope} • ${d.category} • #${d.parentCode}", color = theme.infoColor, fontFamily = theme.fontBody, fontSize = theme.scaledSp(10.5f), fontWeight = FontWeight.Bold)
+                                        Text("- ${d.originalKeyOrEntry}", color = theme.errorColor, fontSize = theme.scaledSp(11f), fontFamily = theme.fontFlagCode)
+                                        Text("+ ${d.convertedKeyOrEntry}", color = theme.accent, fontSize = theme.scaledSp(11f), fontFamily = theme.fontFlagCode)
                                     }
                                 }
                             }
@@ -2100,116 +2136,124 @@ fun JsonCodeToNameConverterScreen(
     if (showUnmappedReportDialog && conversionResult != null) {
         val unmappedItems = conversionResult!!.unmappedItems
         Dialog(onDismissRequest = { showUnmappedReportDialog = false }) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, AmoledBorder, RoundedCornerShape(14.dp)),
-                colors = CardDefaults.cardColors(containerColor = AmoledCard)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+            ScreenThemeScope(AppScreenTarget.DIALOGS) {
+                val dlgTheme = LocalMetaTheme.current
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(dlgTheme.cardBorderWidth, dlgTheme.border, RoundedCornerShape(dlgTheme.dialogRadius)),
+                    colors = CardDefaults.cardColors(containerColor = dlgTheme.dialog),
+                    shape = RoundedCornerShape(dlgTheme.dialogRadius)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier.padding(dlgTheme.dialogPadding),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(
-                            text = "Unmapped Codes Report",
-                            color = TextPrimary,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        IconButton(onClick = { showUnmappedReportDialog = false }) {
-                            Icon(Icons.Default.Close, contentDescription = "Close", tint = TextSecondary)
-                        }
-                    }
-
-                    Text(
-                        text = "${unmappedItems.size} codes were not found in ${if (selectedMappingSource == CodeToNameMappingSource.BUILT_IN) "Askxtylishh.json" else "Custom Mapping"}.",
-                        color = TextSecondary,
-                        fontSize = 12.sp
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(240.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF161616))
-                            .padding(8.dp)
-                    ) {
-                        if (unmappedItems.isEmpty()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
-                                text = "All flags and subflags were successfully mapped!",
-                                color = AccentGreen,
-                                fontSize = 12.sp
+                                text = "Unmapped Codes Report",
+                                color = dlgTheme.textPrimary,
+                                fontFamily = dlgTheme.fontDialog,
+                                fontSize = dlgTheme.scaledSp(16f),
+                                fontWeight = FontWeight.Bold
                             )
-                        } else {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                itemsIndexed(
-                                    items = unmappedItems,
-                                    key = { idx, item -> "unm_${item.universalCode}_${item.subFlagCode}_$idx" }
-                                ) { _, item ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = if (item.isUniversalUnmapped) "Universal Code: ${item.universalCode}" else "Subflag: ${item.subFlagCode} (Under: ${item.universalName ?: item.universalCode})",
-                                                color = WarningYellow,
-                                                fontSize = 11.5.sp,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                            Text(text = "Entry: ${item.rawEntry}", color = TextTertiary, fontSize = 10.5.sp)
-                                        }
-                                        IconButton(
-                                            onClick = {
-                                                val toCopy = if (item.isUniversalUnmapped) item.universalCode else "${item.subFlagCode}"
-                                                copyTextSafely("Unmapped Code", toCopy, "Copied $toCopy")
-                                            },
-                                            modifier = Modifier.size(24.dp)
+                            IconButton(onClick = { showUnmappedReportDialog = false }) {
+                                Icon(Icons.Default.Close, contentDescription = "Close", tint = dlgTheme.textSecondary)
+                            }
+                        }
+
+                        Text(
+                            text = "${unmappedItems.size} codes were not found in ${if (selectedMappingSource == CodeToNameMappingSource.BUILT_IN) "Askxtylishh.json" else "Custom Mapping"}.",
+                            color = dlgTheme.textSecondary,
+                            fontFamily = dlgTheme.fontBody,
+                            fontSize = dlgTheme.scaledSp(12f)
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(240.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(dlgTheme.inputBackground)
+                                .padding(8.dp)
+                        ) {
+                            if (unmappedItems.isEmpty()) {
+                                Text(
+                                    text = "All flags and subflags were successfully mapped!",
+                                    color = dlgTheme.accent,
+                                    fontFamily = dlgTheme.fontBody,
+                                    fontSize = dlgTheme.scaledSp(12f)
+                                )
+                            } else {
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize(),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    itemsIndexed(
+                                        items = unmappedItems,
+                                        key = { idx, item -> "unm_${item.universalCode}_${item.subFlagCode}_$idx" }
+                                    ) { _, item ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Icon(Icons.Default.ContentCopy, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(14.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = if (item.isUniversalUnmapped) "Universal Code: ${item.universalCode}" else "Subflag: ${item.subFlagCode} (Under: ${item.universalName ?: item.universalCode})",
+                                                    color = dlgTheme.warningColor,
+                                                    fontFamily = dlgTheme.fontBody,
+                                                    fontSize = dlgTheme.scaledSp(11.5f),
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                                Text(text = "Entry: ${item.rawEntry}", color = dlgTheme.textTertiary, fontFamily = dlgTheme.fontBody, fontSize = dlgTheme.scaledSp(10.5f))
+                                            }
+                                            IconButton(
+                                                onClick = {
+                                                    val toCopy = if (item.isUniversalUnmapped) item.universalCode else "${item.subFlagCode}"
+                                                    copyTextSafely("Unmapped Code", toCopy, "Copied $toCopy")
+                                                },
+                                                modifier = Modifier.size(24.dp)
+                                            ) {
+                                                Icon(Icons.Default.ContentCopy, contentDescription = null, tint = dlgTheme.textSecondary, modifier = Modifier.size(14.dp))
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
-                    }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = {
-                                val report = unmappedItems.joinToString("\n") {
-                                    if (it.isUniversalUnmapped) "Universal: ${it.universalCode} (${it.rawEntry})"
-                                    else "Subflag: ${it.subFlagCode} in ${it.universalCode} (${it.rawEntry})"
-                                }
-                                copyTextSafely("Unmapped Report", report, "Copied unmapped report")
-                            },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF262626), contentColor = TextPrimary)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("Copy List", fontSize = 12.sp)
-                        }
+                            Button(
+                                onClick = {
+                                    val report = unmappedItems.joinToString("\n") {
+                                        if (it.isUniversalUnmapped) "Universal: ${it.universalCode} (${it.rawEntry})"
+                                        else "Subflag: ${it.subFlagCode} in ${it.universalCode} (${it.rawEntry})"
+                                    }
+                                    copyTextSafely("Unmapped Report", report, "Copied unmapped report")
+                                },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(dlgTheme.buttonRadius),
+                                colors = dlgTheme.actionButtonColors()
+                            ) {
+                                Text("Copy List", fontFamily = dlgTheme.fontButton, fontSize = dlgTheme.scaledSp(12f))
+                            }
 
-                        Button(
-                            onClick = { showUnmappedReportDialog = false },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black)
-                        ) {
-                            Text("Done", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Button(
+                                onClick = { showUnmappedReportDialog = false },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(dlgTheme.buttonRadius),
+                                colors = dlgTheme.primaryButtonColors()
+                            ) {
+                                Text("Done", fontFamily = dlgTheme.fontButton, fontWeight = FontWeight.Bold, fontSize = dlgTheme.scaledSp(12f))
+                            }
                         }
                     }
                 }
@@ -2240,95 +2284,93 @@ fun JsonCodeToNameConverterScreen(
         }
 
         Dialog(onDismissRequest = { showLookupDialog = false }) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, AmoledBorder, RoundedCornerShape(14.dp)),
-                colors = CardDefaults.cardColors(containerColor = AmoledCard)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+            ScreenThemeScope(AppScreenTarget.DIALOGS) {
+                val dlgTheme = LocalMetaTheme.current
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(dlgTheme.cardBorderWidth, dlgTheme.border, RoundedCornerShape(dlgTheme.dialogRadius)),
+                    colors = CardDefaults.cardColors(containerColor = dlgTheme.dialog),
+                    shape = RoundedCornerShape(dlgTheme.dialogRadius)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier.padding(dlgTheme.dialogPadding),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(
-                            text = "Individual Code Lookup",
-                            color = TextPrimary,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        IconButton(onClick = { showLookupDialog = false }) {
-                            Icon(Icons.Default.Close, contentDescription = "Close", tint = TextSecondary)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Individual Code Lookup",
+                                color = dlgTheme.textPrimary,
+                                fontFamily = dlgTheme.fontDialog,
+                                fontSize = dlgTheme.scaledSp(16f),
+                                fontWeight = FontWeight.Bold
+                            )
+                            IconButton(onClick = { showLookupDialog = false }) {
+                                Icon(Icons.Default.Close, contentDescription = "Close", tint = dlgTheme.textSecondary)
+                            }
                         }
-                    }
 
-                    OutlinedTextField(
-                        value = lookupQuery,
-                        onValueChange = { lookupQuery = it },
-                        placeholder = { Text("Enter numeric universal or subflag code...", fontSize = 12.sp) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = Color(0xFF161616),
-                            unfocusedContainerColor = Color(0xFF161616),
-                            focusedBorderColor = AccentGreen,
-                            unfocusedBorderColor = AmoledBorder,
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary
+                        OutlinedTextField(
+                            value = lookupQuery,
+                            onValueChange = { lookupQuery = it },
+                            placeholder = { Text("Enter numeric universal or subflag code...", fontFamily = dlgTheme.fontInput, fontSize = dlgTheme.scaledSp(12f)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(dlgTheme.searchRadius),
+                            colors = dlgTheme.outlinedFieldColors(dlgTheme.inputBackground)
                         )
-                    )
 
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(200.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF161616))
-                            .padding(10.dp)
-                            .verticalScroll(rememberScrollState())
-                    ) {
-                        if (lookupQuery.isBlank()) {
-                            Text("Type any code to find its mapped name.", color = TextTertiary, fontSize = 12.sp)
-                        } else if (lookupResults.isEmpty()) {
-                            Text("No mapping found for code '$lookupQuery'.", color = WarningYellow, fontSize = 12.sp)
-                        } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                lookupResults.forEach { (title, subtitle) ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(text = title, color = AccentGreen, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                                            Text(text = subtitle, color = TextSecondary, fontSize = 11.sp)
-                                        }
-                                        IconButton(
-                                            onClick = {
-                                                copyTextSafely("Lookup Name", title.substringAfter(": ").trim(), "Copied name")
-                                            },
-                                            modifier = Modifier.size(24.dp)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(200.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(dlgTheme.inputBackground)
+                                .padding(10.dp)
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            if (lookupQuery.isBlank()) {
+                                Text("Type any code to find its mapped name.", color = dlgTheme.textTertiary, fontFamily = dlgTheme.fontBody, fontSize = dlgTheme.scaledSp(12f))
+                            } else if (lookupResults.isEmpty()) {
+                                Text("No mapping found for code '$lookupQuery'.", color = dlgTheme.warningColor, fontFamily = dlgTheme.fontBody, fontSize = dlgTheme.scaledSp(12f))
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    lookupResults.forEach { (title, subtitle) ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Icon(Icons.Default.ContentCopy, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(14.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(text = title, color = dlgTheme.accent, fontFamily = dlgTheme.fontBody, fontSize = dlgTheme.scaledSp(12.5f), fontWeight = FontWeight.Bold)
+                                                Text(text = subtitle, color = dlgTheme.textSecondary, fontFamily = dlgTheme.fontBody, fontSize = dlgTheme.scaledSp(11f))
+                                            }
+                                            IconButton(
+                                                onClick = {
+                                                    copyTextSafely("Lookup Name", title.substringAfter(": ").trim(), "Copied name")
+                                                },
+                                                modifier = Modifier.size(24.dp)
+                                            ) {
+                                                Icon(Icons.Default.ContentCopy, contentDescription = null, tint = dlgTheme.textSecondary, modifier = Modifier.size(14.dp))
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
-                    }
 
-                    Button(
-                        onClick = { showLookupDialog = false },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black)
-                    ) {
-                        Text("Close", fontWeight = FontWeight.Bold)
+                        Button(
+                            onClick = { showLookupDialog = false },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(dlgTheme.buttonRadius),
+                            colors = dlgTheme.primaryButtonColors()
+                        ) {
+                            Text("Close", fontFamily = dlgTheme.fontButton, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
@@ -2343,75 +2385,80 @@ fun JsonCodeToNameConverterScreen(
         }
 
         Dialog(onDismissRequest = { showHistoryDialog = false }) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, AmoledBorder, RoundedCornerShape(14.dp)),
-                colors = CardDefaults.cardColors(containerColor = AmoledCard)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+            ScreenThemeScope(AppScreenTarget.DIALOGS) {
+                val dlgTheme = LocalMetaTheme.current
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(dlgTheme.cardBorderWidth, dlgTheme.border, RoundedCornerShape(dlgTheme.dialogRadius)),
+                    colors = CardDefaults.cardColors(containerColor = dlgTheme.dialog),
+                    shape = RoundedCornerShape(dlgTheme.dialogRadius)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier.padding(dlgTheme.dialogPadding),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(
-                            text = "Conversion History",
-                            color = TextPrimary,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        IconButton(onClick = { showHistoryDialog = false }) {
-                            Icon(Icons.Default.Close, contentDescription = "Close", tint = TextSecondary)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Conversion History",
+                                color = dlgTheme.textPrimary,
+                                fontFamily = dlgTheme.fontDialog,
+                                fontSize = dlgTheme.scaledSp(16f),
+                                fontWeight = FontWeight.Bold
+                            )
+                            IconButton(onClick = { showHistoryDialog = false }) {
+                                Icon(Icons.Default.Close, contentDescription = "Close", tint = dlgTheme.textSecondary)
+                            }
                         }
-                    }
 
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(240.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF161616))
-                            .padding(8.dp)
-                            .verticalScroll(rememberScrollState())
-                    ) {
-                        if (historyList.isEmpty()) {
-                            Text("No conversions recorded yet.", color = TextTertiary, fontSize = 12.sp)
-                        } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                historyList.forEach { h ->
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(Color(0xFF222222))
-                                            .padding(8.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(240.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(dlgTheme.inputBackground)
+                                .padding(8.dp)
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            if (historyList.isEmpty()) {
+                                Text("No conversions recorded yet.", color = dlgTheme.textTertiary, fontFamily = dlgTheme.fontBody, fontSize = dlgTheme.scaledSp(12f))
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    historyList.forEach { h ->
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(dlgTheme.cardHover)
+                                                .padding(8.dp)
                                         ) {
-                                            Text(text = h.sourceFileName, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                            Text(text = "${String.format("%.1f", h.coveragePercentage)}%", color = AccentGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text(text = h.sourceFileName, color = dlgTheme.textPrimary, fontFamily = dlgTheme.fontBody, fontSize = dlgTheme.scaledSp(12f), fontWeight = FontWeight.Bold)
+                                                Text(text = "${String.format("%.1f", h.coveragePercentage)}%", color = dlgTheme.accent, fontFamily = dlgTheme.fontBody, fontSize = dlgTheme.scaledSp(12f), fontWeight = FontWeight.Bold)
+                                            }
+                                            Text(text = "Source: ${h.mappingSourceName} • ${h.totalUniversal} flags, ${h.totalSubFlags} subflags", color = dlgTheme.textSecondary, fontFamily = dlgTheme.fontBody, fontSize = dlgTheme.scaledSp(11f))
+                                            Text(text = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(h.timestamp)), color = dlgTheme.textTertiary, fontFamily = dlgTheme.fontBody, fontSize = dlgTheme.scaledSp(10f))
                                         }
-                                        Text(text = "Source: ${h.mappingSourceName} • ${h.totalUniversal} flags, ${h.totalSubFlags} subflags", color = TextSecondary, fontSize = 11.sp)
-                                        Text(text = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(h.timestamp)), color = TextTertiary, fontSize = 10.sp)
                                     }
                                 }
                             }
                         }
-                    }
 
-                    Button(
-                        onClick = { showHistoryDialog = false },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black)
-                    ) {
-                        Text("Close", fontWeight = FontWeight.Bold)
+                        Button(
+                            onClick = { showHistoryDialog = false },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(dlgTheme.buttonRadius),
+                            colors = dlgTheme.primaryButtonColors()
+                        ) {
+                            Text("Close", fontFamily = dlgTheme.fontButton, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
@@ -2421,73 +2468,73 @@ fun JsonCodeToNameConverterScreen(
     // Modal: Export Dialog
     if (showExportDialog && conversionResult != null) {
         Dialog(onDismissRequest = { showExportDialog = false }) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, AmoledBorder, RoundedCornerShape(14.dp)),
-                colors = CardDefaults.cardColors(containerColor = AmoledCard)
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+            ScreenThemeScope(AppScreenTarget.DIALOGS) {
+                val dlgTheme = LocalMetaTheme.current
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(dlgTheme.cardBorderWidth, dlgTheme.border, RoundedCornerShape(dlgTheme.dialogRadius)),
+                    colors = CardDefaults.cardColors(containerColor = dlgTheme.dialog),
+                    shape = RoundedCornerShape(dlgTheme.dialogRadius)
                 ) {
-                    Text(
-                        text = "Export Name-Based JSON",
-                        color = TextPrimary,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Text(
-                        text = "Specify a file name to save the converted JSON backup to your device.",
-                        color = TextSecondary,
-                        fontSize = 12.sp
-                    )
-
-                    OutlinedTextField(
-                        value = exportFileNameInput,
-                        onValueChange = { exportFileNameInput = it },
-                        label = { Text("Output Filename") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("input_export_named_filename"),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = Color(0xFF161616),
-                            unfocusedContainerColor = Color(0xFF161616),
-                            focusedBorderColor = AccentGreen,
-                            unfocusedBorderColor = AmoledBorder,
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary
-                        ),
-                        shape = RoundedCornerShape(8.dp)
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Column(
+                        modifier = Modifier.padding(dlgTheme.dialogPadding),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        OutlinedButton(
-                            onClick = { showExportDialog = false },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text("Cancel", fontSize = 12.sp)
-                        }
+                        Text(
+                            text = "Export Name-Based JSON",
+                            color = dlgTheme.textPrimary,
+                            fontFamily = dlgTheme.fontDialog,
+                            fontSize = dlgTheme.scaledSp(16f),
+                            fontWeight = FontWeight.Bold
+                        )
 
-                        Button(
-                            onClick = {
-                                val cleanName = exportFileNameInput.trim().ifEmpty { "Askxtylishh_Named_Backup" }
-                                val finalName = if (cleanName.endsWith(".json")) cleanName else "$cleanName.json"
-                                exportLauncher.launch(finalName)
-                            },
+                        Text(
+                            text = "Specify a file name to save the converted JSON backup to your device.",
+                            color = dlgTheme.textSecondary,
+                            fontFamily = dlgTheme.fontBody,
+                            fontSize = dlgTheme.scaledSp(12f)
+                        )
+
+                        OutlinedTextField(
+                            value = exportFileNameInput,
+                            onValueChange = { exportFileNameInput = it },
+                            label = { Text("Output Filename") },
+                            singleLine = true,
                             modifier = Modifier
-                                .weight(1f)
-                                .testTag("button_confirm_export_named_json"),
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
-                            shape = RoundedCornerShape(8.dp)
+                                .fillMaxWidth()
+                                .testTag("input_export_named_filename"),
+                            colors = dlgTheme.outlinedFieldColors(dlgTheme.inputBackground),
+                            shape = RoundedCornerShape(dlgTheme.searchRadius)
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("Save File", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            OutlinedButton(
+                                onClick = { showExportDialog = false },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(dlgTheme.buttonRadius),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, dlgTheme.border)
+                            ) {
+                                Text("Cancel", color = dlgTheme.textSecondary, fontFamily = dlgTheme.fontButton, fontSize = dlgTheme.scaledSp(12f))
+                            }
+
+                            Button(
+                                onClick = {
+                                    val cleanName = exportFileNameInput.trim().ifEmpty { "Askxtylishh_Named_Backup" }
+                                    val finalName = if (cleanName.endsWith(".json")) cleanName else "$cleanName.json"
+                                    exportLauncher.launch(finalName)
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("button_confirm_export_named_json"),
+                                colors = dlgTheme.primaryButtonColors(),
+                                shape = RoundedCornerShape(dlgTheme.buttonRadius)
+                            ) {
+                                Text("Save File", fontFamily = dlgTheme.fontButton, fontWeight = FontWeight.Bold, fontSize = dlgTheme.scaledSp(12f))
+                            }
                         }
                     }
                 }
@@ -2522,20 +2569,21 @@ fun JsonCodeToNameConverterScreen(
 private fun StatBox(
     label: String,
     value: String,
-    color: Color = TextPrimary,
+    color: Color? = null,
     modifier: Modifier = Modifier
 ) {
+    val theme = LocalMetaTheme.current
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFF181818))
-            .border(1.dp, Color(0xFF262626), RoundedCornerShape(8.dp))
+            .background(theme.inputBackground)
+            .border(1.dp, theme.border, RoundedCornerShape(8.dp))
             .padding(vertical = 8.dp, horizontal = 2.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(text = value, color = color, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Text(text = label, color = TextTertiary, fontSize = 9.5.sp, maxLines = 1)
+            Text(text = value, color = color ?: theme.textPrimary, fontFamily = theme.fontBody, fontSize = theme.scaledSp(13f), fontWeight = FontWeight.Bold)
+            Text(text = label, color = theme.textTertiary, fontFamily = theme.fontBody, fontSize = theme.scaledSp(9.5f), maxLines = 1)
         }
     }
 }
@@ -2547,18 +2595,20 @@ private fun ViewModeTab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val theme = LocalMetaTheme.current
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(6.dp))
-            .background(if (selected) AccentGreenContainer else Color.Transparent)
+            .background(if (selected) theme.accentContainer else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = title,
-            color = if (selected) AccentGreen else TextSecondary,
-            fontSize = 11.sp,
+            color = if (selected) theme.accent else theme.textSecondary,
+            fontFamily = theme.fontButton,
+            fontSize = theme.scaledSp(11f),
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
         )
     }
@@ -2573,11 +2623,13 @@ private fun ConvertedFlagCard(
     onCopySubFlag: (com.example.model.ConvertedSubFlag) -> Unit,
     onToggleExcludeSubFlag: (com.example.model.ConvertedSubFlag) -> Unit
 ) {
+    val theme = LocalMetaTheme.current
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, Color(0xFF262626), RoundedCornerShape(10.dp)),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF161616))
+            .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius)),
+        colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+        shape = RoundedCornerShape(theme.cardRadius)
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
@@ -2590,24 +2642,25 @@ private fun ConvertedFlagCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = buildHighlightedMappingToken(flag.formattedKey, flag.isMapped, flag.isChanged),
-                        fontSize = 13.sp,
+                        text = buildHighlightedMappingToken(flag.formattedKey, flag.isMapped, flag.isChanged, theme),
+                        fontSize = theme.scaledSp(13f),
                         fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = theme.fontFlagCode
                     )
                     Text(
                         text = "Original: ${flag.originalKey} • $category • ${flag.subFlags.size} subflags (${flag.mappedSubFlags} mapped)",
-                        color = TextSecondary,
-                        fontSize = 11.sp
+                        color = theme.textSecondary,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(11f)
                     )
                 }
 
                 IconButton(onClick = onCopyEntry, modifier = Modifier.size(28.dp)) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = "Copy Flag", tint = AccentGreen, modifier = Modifier.size(15.dp))
+                    Icon(Icons.Default.ContentCopy, contentDescription = "Copy Flag", tint = theme.accent, modifier = Modifier.size(15.dp))
                 }
             }
 
-            HorizontalDivider(color = Color(0xFF262626))
+            HorizontalDivider(color = theme.divider)
 
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 flag.subFlags.forEach { sub ->
@@ -2616,21 +2669,22 @@ private fun ConvertedFlagCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0xFF1E1E1E))
+                            .background(theme.inputBackground)
                             .padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = buildHighlightedMappingToken(sub.formattedOutputString, sub.isMapped, sub.isChanged),
-                            fontSize = 11.5.sp,
-                            fontFamily = FontFamily.Monospace,
+                            text = buildHighlightedMappingToken(sub.formattedOutputString, sub.isMapped, sub.isChanged, theme),
+                            fontSize = theme.scaledSp(11.5f),
+                            fontFamily = theme.fontFlagCode,
                             modifier = Modifier.weight(1f)
                         )
                         Text(
                             text = if (isExcluded) "Include" else "Exclude",
-                            color = if (isExcluded) AccentGreen else TextTertiary,
-                            fontSize = 10.sp,
+                            color = if (isExcluded) theme.accent else theme.textTertiary,
+                            fontFamily = theme.fontButton,
+                            fontSize = theme.scaledSp(10f),
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(4.dp))
@@ -2638,7 +2692,7 @@ private fun ConvertedFlagCard(
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                         IconButton(onClick = { onCopySubFlag(sub) }, modifier = Modifier.size(24.dp)) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy", tint = TextSecondary, modifier = Modifier.size(12.dp))
+                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy", tint = theme.textSecondary, modifier = Modifier.size(12.dp))
                         }
                     }
                 }
@@ -2647,43 +2701,61 @@ private fun ConvertedFlagCard(
     }
 }
 
-private fun buildHighlightedMappingToken(token: String, isMapped: Boolean, isChanged: Boolean): AnnotatedString {
+private fun buildHighlightedMappingToken(
+    token: String,
+    isMapped: Boolean,
+    isChanged: Boolean,
+    theme: ResolvedMetaTheme
+): AnnotatedString {
     val colonIdx = token.indexOf(':')
     return buildAnnotatedString {
         if (!isMapped) {
-            withStyle(SpanStyle(color = WarningYellow)) { append(token) }
+            withStyle(SpanStyle(color = theme.warningColor)) { append(token) }
             return@buildAnnotatedString
         }
         if (colonIdx < 0) {
-            withStyle(SpanStyle(color = if (isChanged) AccentGreen else TextPrimary)) { append(token) }
+            withStyle(SpanStyle(color = if (isChanged) theme.accent else theme.textPrimary)) { append(token) }
             return@buildAnnotatedString
         }
         val codePart = token.substring(0, colonIdx)
         val rest = token.substring(colonIdx)
-        withStyle(SpanStyle(color = InfoBlue, fontWeight = FontWeight.Bold)) { append(codePart) }
-        withStyle(SpanStyle(color = if (isChanged) AccentGreen else TextPrimary)) { append(rest) }
+        withStyle(SpanStyle(color = theme.infoColor, fontWeight = FontWeight.Bold)) { append(codePart) }
+        withStyle(SpanStyle(color = if (isChanged) theme.accent else theme.textPrimary)) { append(rest) }
     }
 }
 
-private fun highlightJsonTokens(raw: String, searchHighlight: String = ""): AnnotatedString {
+private fun highlightJsonTokens(
+    raw: String,
+    searchHighlight: String = "",
+    theme: ResolvedMetaTheme
+): AnnotatedString {
     val capped = if (raw.length > 24_000) raw.take(24_000) else raw
     val keyRegex = Regex("\"([^\"\\\\]|\\\\.)*\"(?=\\s*:)")
     val searchLower = searchHighlight.trim()
+    val highlightBg = theme.searchHighlight
+    val highlightBgLong = highlightBg.toArgb().toLong() and 0xFFFFFFFFL
+    val highlightFg = Color(
+        ThemeColorMath.ensureReadableForeground(
+            if (ThemeColorMath.isLightColor(highlightBgLong)) 0xFF0F172AL else 0xFFFFFFFFL,
+            highlightBgLong,
+            4.5f
+        )
+    )
     return buildAnnotatedString {
         var cursor = 0
         for (m in keyRegex.findAll(capped)) {
             if (m.range.first > cursor) {
-                appendStyledValueSlice(capped.substring(cursor, m.range.first))
+                appendStyledValueSlice(capped.substring(cursor, m.range.first), theme)
             }
             val keyText = m.value
             val hasNameSuffix = keyText.length > 3 && keyText.contains(':') && !keyText.endsWith(":\"")
-            withStyle(SpanStyle(color = if (hasNameSuffix) AccentGreen else InfoBlue, fontWeight = FontWeight.Medium)) {
+            withStyle(SpanStyle(color = if (hasNameSuffix) theme.accent else theme.infoColor, fontWeight = FontWeight.Medium)) {
                 append(keyText)
             }
             cursor = m.range.last + 1
         }
         if (cursor < capped.length) {
-            appendStyledValueSlice(capped.substring(cursor))
+            appendStyledValueSlice(capped.substring(cursor), theme)
         }
         if (searchLower.isNotEmpty()) {
             var idx = capped.indexOf(searchLower, ignoreCase = true)
@@ -2691,8 +2763,8 @@ private fun highlightJsonTokens(raw: String, searchHighlight: String = ""): Anno
             while (idx >= 0 && count < 100) {
                 addStyle(
                     style = SpanStyle(
-                        color = Color.Black,
-                        background = WarningYellow,
+                        color = highlightFg,
+                        background = highlightBg,
                         fontWeight = FontWeight.Bold
                     ),
                     start = idx,
@@ -2705,24 +2777,26 @@ private fun highlightJsonTokens(raw: String, searchHighlight: String = ""): Anno
     }
 }
 
-private fun AnnotatedString.Builder.appendStyledValueSlice(slice: String) {
-    // Highlight true/false booleans gently without heavy regex overhead
+private fun AnnotatedString.Builder.appendStyledValueSlice(
+    slice: String,
+    theme: ResolvedMetaTheme
+) {
     if (slice.contains("true") || slice.contains("false")) {
         val boolRegex = Regex("\\b(true|false)\\b")
         var pos = 0
         for (m in boolRegex.findAll(slice)) {
             if (m.range.first > pos) {
-                withStyle(SpanStyle(color = TextPrimary)) { append(slice.substring(pos, m.range.first)) }
+                withStyle(SpanStyle(color = theme.textPrimary)) { append(slice.substring(pos, m.range.first)) }
             }
-            val c = if (m.value == "true") AccentGreen else WarningYellow
+            val c = if (m.value == "true") theme.accent else theme.warningColor
             withStyle(SpanStyle(color = c, fontWeight = FontWeight.SemiBold)) { append(m.value) }
             pos = m.range.last + 1
         }
         if (pos < slice.length) {
-            withStyle(SpanStyle(color = TextPrimary)) { append(slice.substring(pos)) }
+            withStyle(SpanStyle(color = theme.textPrimary)) { append(slice.substring(pos)) }
         }
     } else {
-        withStyle(SpanStyle(color = TextPrimary)) { append(slice) }
+        withStyle(SpanStyle(color = theme.textPrimary)) { append(slice) }
     }
 }
 

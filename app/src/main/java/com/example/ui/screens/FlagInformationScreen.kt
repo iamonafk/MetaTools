@@ -110,18 +110,9 @@ import com.example.ui.components.RecentActivityDrawerCard
 import com.example.ui.components.ToolEmptyStateCard
 import com.example.ui.components.ToolSubTabItem
 import com.example.ui.components.ToolSubTabStrip
-import com.example.ui.theme.AccentGreen
-import com.example.ui.theme.AccentGreenContainer
-import com.example.ui.theme.AmoledBackground
-import com.example.ui.theme.AmoledBorder
-import com.example.ui.theme.AmoledCard
-import com.example.ui.theme.AmoledCardHover
-import com.example.ui.theme.DangerRed
-import com.example.ui.theme.InfoBlue
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
-import com.example.ui.theme.WarningYellow
+import com.example.model.AppScreenTarget
+import com.example.ui.theme.LocalMetaTheme
+import com.example.ui.theme.ScreenThemeScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -446,16 +437,19 @@ fun FlagInformationScreen(
         }
     }
 
+    val theme = LocalMetaTheme.current
+    val hasPhoto = !theme.activePhoto.internalFilePath.isNullOrBlank()
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(AmoledBackground)
+            .background(if (hasPhoto) Color.Transparent else theme.background)
     ) {
         // Top App Bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = theme.screenHorizontalPadding, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(
@@ -465,7 +459,7 @@ fun FlagInformationScreen(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Back to Tools",
-                    tint = TextPrimary
+                    tint = theme.textPrimary
                 )
             }
 
@@ -474,14 +468,16 @@ fun FlagInformationScreen(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Flag Information",
-                    color = TextPrimary,
-                    fontSize = 18.sp,
+                    color = theme.textPrimary,
+                    fontFamily = theme.fontHeading,
+                    fontSize = theme.scaledSp(18f),
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = "Parse, edit, copy, and export MetaConfig flags",
-                    color = TextSecondary,
-                    fontSize = 12.sp
+                    color = theme.textSecondary,
+                    fontFamily = theme.fontBody,
+                    fontSize = theme.scaledSp(12f)
                 )
             }
 
@@ -493,7 +489,7 @@ fun FlagInformationScreen(
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Clear All",
-                        tint = TextSecondary
+                        tint = theme.textSecondary
                     )
                 }
             }
@@ -506,7 +502,7 @@ fun FlagInformationScreen(
                     FlagInfoSubTab.TOOLBOX,
                     "Templates & Tools",
                     badge = if (parsedFlags.isNotEmpty()) "${parsedFlags.size}" else null,
-                    accent = InfoBlue,
+                    accent = theme.infoColor,
                     testTag = "flag_info_subtab_toolbox"
                 ),
                 ToolSubTabItem(
@@ -518,7 +514,7 @@ fun FlagInformationScreen(
             ),
             selectedTab = activeSubTab,
             onSelectTab = { activeSubTab = it },
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            modifier = Modifier.padding(horizontal = theme.screenHorizontalPadding, vertical = 4.dp)
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -526,7 +522,7 @@ fun FlagInformationScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = theme.screenHorizontalPadding),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             if (activeSubTab == FlagInfoSubTab.FIELDS) {
@@ -535,11 +531,12 @@ fun FlagInformationScreen(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, AmoledBorder, RoundedCornerShape(14.dp)),
-                    colors = CardDefaults.cardColors(containerColor = AmoledCard)
+                        .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius)),
+                    colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+                    shape = RoundedCornerShape(theme.cardRadius)
                 ) {
                     Column(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(theme.cardPadding),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
@@ -549,8 +546,9 @@ fun FlagInformationScreen(
                         ) {
                             Text(
                                 text = "PASTE FLAG INFORMATION",
-                                color = TextTertiary,
-                                fontSize = 11.sp,
+                                color = theme.textTertiary,
+                                fontFamily = theme.fontCategoryHeader,
+                                fontSize = theme.scaledSp(11f),
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.5.sp
                             )
@@ -560,9 +558,9 @@ fun FlagInformationScreen(
                                     onClick = { importTxtLauncher.launch(arrayOf("text/plain", "*/*")) },
                                     modifier = Modifier.height(30.dp)
                                 ) {
-                                    Icon(Icons.Default.FileUpload, contentDescription = null, tint = InfoBlue, modifier = Modifier.size(14.dp))
+                                    Icon(Icons.Default.FileUpload, contentDescription = null, tint = theme.infoColor, modifier = Modifier.size(14.dp))
                                     Spacer(modifier = Modifier.width(3.dp))
-                                    Text("File", color = InfoBlue, fontSize = 11.sp)
+                                    Text("File", color = theme.infoColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f))
                                 }
 
                                 TextButton(
@@ -580,11 +578,11 @@ fun FlagInformationScreen(
                                     Icon(
                                         imageVector = Icons.Default.ContentPaste,
                                         contentDescription = null,
-                                        tint = AccentGreen,
+                                        tint = theme.accent,
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Paste", color = AccentGreen, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                    Text("Paste", color = theme.accent, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11.5f), fontWeight = FontWeight.Bold)
                                 }
 
                                 TextButton(
@@ -594,7 +592,7 @@ fun FlagInformationScreen(
                                     },
                                     modifier = Modifier.height(30.dp)
                                 ) {
-                                    Text("Example", color = Color(0xFF64B5F6), fontSize = 11.5.sp)
+                                    Text("Example", color = theme.infoColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11.5f))
                                 }
                             }
                         }
@@ -605,23 +603,17 @@ fun FlagInformationScreen(
                             placeholder = {
                                 Text(
                                     text = "Paste complete flag information here...",
-                                    color = TextTertiary,
-                                    fontSize = 13.sp
+                                    color = theme.textTertiary,
+                                    fontFamily = theme.fontInput,
+                                    fontSize = theme.scaledSp(13f)
                                 )
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(130.dp)
                                 .testTag("input_paste_flag_info"),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = Color(0xFF161616),
-                                unfocusedContainerColor = Color(0xFF161616),
-                                focusedBorderColor = AccentGreen,
-                                unfocusedBorderColor = AmoledBorder,
-                                focusedTextColor = TextPrimary,
-                                unfocusedTextColor = TextPrimary
-                            ),
-                            shape = RoundedCornerShape(10.dp)
+                            colors = theme.outlinedFieldColors(theme.inputBackground),
+                            shape = RoundedCornerShape(theme.searchRadius)
                         )
 
                         Row(
@@ -633,11 +625,8 @@ fun FlagInformationScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("button_parse_information"),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = AccentGreen,
-                                    contentColor = Color.Black
-                                ),
-                                shape = RoundedCornerShape(10.dp)
+                                colors = theme.primaryButtonColors(),
+                                shape = RoundedCornerShape(theme.buttonRadius)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.AutoFixHigh,
@@ -645,7 +634,7 @@ fun FlagInformationScreen(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Parse Information", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Text("Parse Information", fontFamily = theme.fontButton, fontWeight = FontWeight.Bold, fontSize = theme.scaledSp(13f))
                             }
 
                             if (inputText.isNotBlank()) {
@@ -654,10 +643,11 @@ fun FlagInformationScreen(
                                         inputText = ""
                                         parsedFlags = emptyList()
                                     },
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = TextSecondary)
+                                    shape = RoundedCornerShape(theme.buttonRadius),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.textSecondary),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, theme.border)
                                 ) {
-                                    Text("Clear", fontSize = 12.sp)
+                                    Text("Clear", fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f))
                                 }
                             }
                         }
@@ -678,8 +668,9 @@ fun FlagInformationScreen(
                             ) {
                                 Text(
                                     text = "PARSED FLAGS (${parsedFlags.size})",
-                                    color = TextTertiary,
-                                    fontSize = 11.sp,
+                                    color = theme.textTertiary,
+                                    fontFamily = theme.fontCategoryHeader,
+                                    fontSize = theme.scaledSp(11f),
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.5.sp
                                 )
@@ -694,13 +685,14 @@ fun FlagInformationScreen(
                                         Icon(
                                             imageVector = Icons.Default.Warning,
                                             contentDescription = null,
-                                            tint = WarningYellow,
+                                            tint = theme.warningColor,
                                             modifier = Modifier.size(14.dp)
                                         )
                                         Text(
                                             text = "$duplicateCount duplicates",
-                                            color = WarningYellow,
-                                            fontSize = 11.sp,
+                                            color = theme.warningColor,
+                                            fontFamily = theme.fontBody,
+                                            fontSize = theme.scaledSp(11f),
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
@@ -724,7 +716,8 @@ fun FlagInformationScreen(
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text(
                                                     text = displayName,
-                                                    fontSize = 12.sp,
+                                                    fontFamily = theme.fontButton,
+                                                    fontSize = theme.scaledSp(12f),
                                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                                                 )
                                                 if (flag.isDuplicateUniverse || flag.isDuplicateStableId) {
@@ -732,23 +725,23 @@ fun FlagInformationScreen(
                                                     Icon(
                                                         imageVector = Icons.Default.Warning,
                                                         contentDescription = "Duplicate",
-                                                        tint = WarningYellow,
+                                                        tint = theme.warningColor,
                                                         modifier = Modifier.size(12.dp)
                                                     )
                                                 }
                                             }
                                         },
                                         colors = FilterChipDefaults.filterChipColors(
-                                            containerColor = AmoledCard,
-                                            labelColor = TextSecondary,
-                                            selectedContainerColor = AccentGreenContainer,
-                                            selectedLabelColor = AccentGreen
+                                            containerColor = theme.cardContainerColor(),
+                                            labelColor = theme.textSecondary,
+                                            selectedContainerColor = theme.accentContainer,
+                                            selectedLabelColor = theme.accent
                                         ),
                                         border = FilterChipDefaults.filterChipBorder(
                                             enabled = true,
                                             selected = isSelected,
-                                            borderColor = AmoledBorder,
-                                            selectedBorderColor = AccentGreen
+                                            borderColor = theme.border,
+                                            selectedBorderColor = theme.accent
                                         ),
                                         shape = RoundedCornerShape(8.dp)
                                     )
@@ -760,13 +753,13 @@ fun FlagInformationScreen(
                                 value = searchQuery,
                                 onValueChange = { searchQuery = it },
                                 placeholder = {
-                                    Text("Search Universe, ID, Parameter...", color = TextTertiary, fontSize = 12.sp)
+                                    Text("Search Universe, ID, Parameter...", color = theme.textTertiary, fontFamily = theme.fontInput, fontSize = theme.scaledSp(12f))
                                 },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = Icons.Default.Search,
                                         contentDescription = null,
-                                        tint = TextSecondary,
+                                        tint = theme.textSecondary,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 },
@@ -776,7 +769,7 @@ fun FlagInformationScreen(
                                             Icon(
                                                 imageVector = Icons.Default.Clear,
                                                 contentDescription = "Clear",
-                                                tint = TextSecondary,
+                                                tint = theme.textSecondary,
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
@@ -786,15 +779,8 @@ fun FlagInformationScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(48.dp),
-                                shape = RoundedCornerShape(10.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedContainerColor = AmoledCard,
-                                    unfocusedContainerColor = AmoledCard,
-                                    focusedBorderColor = AccentGreen,
-                                    unfocusedBorderColor = AmoledBorder,
-                                    focusedTextColor = TextPrimary,
-                                    unfocusedTextColor = TextPrimary
-                                )
+                                shape = RoundedCornerShape(theme.searchRadius),
+                                colors = theme.outlinedFieldColors(theme.cardContainerColor())
                             )
                         }
                     }
@@ -805,11 +791,12 @@ fun FlagInformationScreen(
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, AmoledBorder, RoundedCornerShape(14.dp)),
-                        colors = CardDefaults.cardColors(containerColor = AmoledCard)
+                            .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius)),
+                        colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+                        shape = RoundedCornerShape(theme.cardRadius)
                     ) {
                         Column(
-                            modifier = Modifier.padding(14.dp),
+                            modifier = Modifier.padding(theme.cardPadding),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             // Top Row: Flag Type Indicator & Actions
@@ -820,14 +807,14 @@ fun FlagInformationScreen(
                             ) {
                                 // Flag Type Badge
                                 val badgeColor = when (activeFlag.detectedType) {
-                                    DetectedFlagType.SUB_FLAG -> AccentGreen
-                                    DetectedFlagType.MULTIPLE_PARAMETERS -> Color(0xFFBA68C8)
-                                    DetectedFlagType.UNIVERSAL_FLAG -> Color(0xFF64B5F6)
+                                    DetectedFlagType.SUB_FLAG -> theme.accent
+                                    DetectedFlagType.MULTIPLE_PARAMETERS -> theme.updatedColor
+                                    DetectedFlagType.UNIVERSAL_FLAG -> theme.infoColor
                                 }
                                 val badgeBg = when (activeFlag.detectedType) {
-                                    DetectedFlagType.SUB_FLAG -> AccentGreenContainer
-                                    DetectedFlagType.MULTIPLE_PARAMETERS -> Color(0xFF3E1A47)
-                                    DetectedFlagType.UNIVERSAL_FLAG -> Color(0xFF1E3A5F)
+                                    DetectedFlagType.SUB_FLAG -> theme.accentContainer
+                                    DetectedFlagType.MULTIPLE_PARAMETERS -> theme.updatedContainer
+                                    DetectedFlagType.UNIVERSAL_FLAG -> theme.infoContainer
                                 }
 
                                 Box(
@@ -840,7 +827,8 @@ fun FlagInformationScreen(
                                     Text(
                                         text = activeFlag.detectedType.displayName,
                                         color = badgeColor,
-                                        fontSize = 11.5.sp,
+                                        fontFamily = theme.fontBody,
+                                        fontSize = theme.scaledSp(11.5f),
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -853,11 +841,11 @@ fun FlagInformationScreen(
                                     Icon(
                                         imageVector = Icons.Default.Edit,
                                         contentDescription = null,
-                                        tint = AccentGreen,
+                                        tint = theme.accent,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Edit Flag", color = AccentGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text("Edit Flag", color = theme.accent, fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f), fontWeight = FontWeight.Bold)
                                 }
                             }
 
@@ -867,22 +855,23 @@ fun FlagInformationScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(Color(0xFF332A14))
-                                        .border(1.dp, WarningYellow.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                                        .background(theme.warningContainer)
+                                        .border(1.dp, theme.warningColor.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
                                         .padding(10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Warning,
                                         contentDescription = null,
-                                        tint = WarningYellow,
+                                        tint = theme.warningColor,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
                                         text = "Duplicate warning: Universe or Stable ID matches another pasted flag.",
-                                        color = WarningYellow,
-                                        fontSize = 11.5.sp
+                                        color = theme.warningColor,
+                                        fontFamily = theme.fontBody,
+                                        fontSize = theme.scaledSp(11.5f)
                                     )
                                 }
                             }
@@ -903,11 +892,8 @@ fun FlagInformationScreen(
                                     modifier = Modifier
                                         .weight(1.2f)
                                         .testTag("button_copy_all_flag"),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = AccentGreen,
-                                        contentColor = Color.Black
-                                    ),
-                                    shape = RoundedCornerShape(10.dp)
+                                    colors = theme.primaryButtonColors(),
+                                    shape = RoundedCornerShape(theme.buttonRadius)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.ContentCopy,
@@ -915,7 +901,7 @@ fun FlagInformationScreen(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Copy All", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    Text("Copy All", fontFamily = theme.fontButton, fontWeight = FontWeight.Bold, fontSize = theme.scaledSp(13f))
                                 }
 
                                 // Share Flag
@@ -924,9 +910,9 @@ fun FlagInformationScreen(
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("button_share_flag"),
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, AmoledBorder)
+                                    shape = RoundedCornerShape(theme.buttonRadius),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.textPrimary),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, theme.border)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Share,
@@ -934,7 +920,7 @@ fun FlagInformationScreen(
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Share", fontSize = 12.sp)
+                                    Text("Share", fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f))
                                 }
 
                                 // JSON Export
@@ -943,11 +929,11 @@ fun FlagInformationScreen(
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("button_json_export"),
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, AmoledBorder)
+                                    shape = RoundedCornerShape(theme.buttonRadius),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.textPrimary),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, theme.border)
                                 ) {
-                                    Text("JSON", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("JSON", fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f), fontWeight = FontWeight.SemiBold)
                                 }
                             }
 
@@ -976,11 +962,11 @@ fun FlagInformationScreen(
                                     Icon(
                                         imageVector = Icons.Default.AutoFixHigh,
                                         contentDescription = null,
-                                        tint = Color(0xFF64B5F6),
+                                        tint = theme.infoColor,
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Auto Format Text", color = Color(0xFF64B5F6), fontSize = 11.5.sp)
+                                    Text("Auto Format Text", color = theme.infoColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11.5f))
                                 }
 
                                 TextButton(
@@ -988,8 +974,9 @@ fun FlagInformationScreen(
                                 ) {
                                     Text(
                                         text = if (showOriginalPreview) "Show Formatted Cards" else "Original vs Formatted",
-                                        color = TextSecondary,
-                                        fontSize = 11.5.sp
+                                        color = theme.textSecondary,
+                                        fontFamily = theme.fontButton,
+                                        fontSize = theme.scaledSp(11.5f)
                                     )
                                 }
                             }
@@ -1003,52 +990,55 @@ fun FlagInformationScreen(
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .border(1.dp, AmoledBorder, RoundedCornerShape(14.dp)),
-                            colors = CardDefaults.cardColors(containerColor = AmoledCard)
+                                .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius)),
+                            colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+                            shape = RoundedCornerShape(theme.cardRadius)
                         ) {
                             Column(
-                                modifier = Modifier.padding(14.dp),
+                                modifier = Modifier.padding(theme.cardPadding),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Text(
                                     text = "ORIGINAL RAW TEXT",
-                                    color = TextTertiary,
-                                    fontSize = 11.sp,
+                                    color = theme.textTertiary,
+                                    fontFamily = theme.fontCategoryHeader,
+                                    fontSize = theme.scaledSp(11f),
                                     fontWeight = FontWeight.Bold
                                 )
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(Color(0xFF161616))
+                                        .background(theme.inputBackground)
                                         .padding(10.dp)
                                 ) {
                                     Text(
                                         text = activeFlag.rawPastedText.ifBlank { "N/A" },
-                                        color = TextSecondary,
-                                        fontSize = 12.sp,
-                                        fontFamily = FontFamily.Monospace
+                                        color = theme.textSecondary,
+                                        fontSize = theme.scaledSp(12f),
+                                        fontFamily = theme.fontFlagCode
                                     )
                                 }
 
                                 Text(
                                     text = "STANDARD FORMATTED TEXT",
-                                    color = AccentGreen,
-                                    fontSize = 11.sp,
+                                    color = theme.accent,
+                                    fontFamily = theme.fontCategoryHeader,
+                                    fontSize = theme.scaledSp(11f),
                                     fontWeight = FontWeight.Bold
                                 )
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(Color(0xFF161616))
+                                        .background(theme.inputBackground)
                                         .padding(10.dp)
                                 ) {
                                     Text(
                                         text = activeFlag.toStandardTextFormat(),
-                                        color = TextPrimary,
-                                        fontSize = 12.sp,
-                                        fontFamily = FontFamily.Monospace
+                                        color = theme.textPrimary,
+                                        fontSize = theme.scaledSp(12f),
+                                        fontFamily = theme.fontFlagCode
                                     )
                                 }
                             }
@@ -1057,11 +1047,6 @@ fun FlagInformationScreen(
                 }
 
                 // Section 5: Individual Information Cards
-                // CRITICAL DESIGN SPECIFICATION:
-                // "The field label must appear ABOVE its box, not inside the box."
-                // "Every field must have its own independent rounded rectangle with a subtle dark-gray border,
-                // AMOLED background, white text, and a small copy icon on the right."
-
                 // 1. Application
                 item {
                     InformationFieldBox(
@@ -1102,8 +1087,9 @@ fun FlagInformationScreen(
                         ) {
                             Text(
                                 text = "Parameters",
-                                color = TextSecondary,
-                                fontSize = 12.sp,
+                                color = theme.textSecondary,
+                                fontFamily = theme.fontCategoryHeader,
+                                fontSize = theme.scaledSp(12f),
                                 fontWeight = FontWeight.Bold
                             )
                             if (activeFlag.parameters.isEmpty()) {
@@ -1111,8 +1097,9 @@ fun FlagInformationScreen(
                             } else {
                                 Text(
                                     text = "(${activeFlag.parameters.size})",
-                                    color = TextTertiary,
-                                    fontSize = 11.sp
+                                    color = theme.textTertiary,
+                                    fontFamily = theme.fontBody,
+                                    fontSize = theme.scaledSp(11f)
                                 )
                             }
                         }
@@ -1121,15 +1108,16 @@ fun FlagInformationScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(AmoledCard)
-                                    .border(1.dp, AmoledBorder, RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(theme.cardRadius))
+                                    .background(theme.cardContainerColor())
+                                    .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
                                     .padding(horizontal = 14.dp, vertical = 12.dp)
                             ) {
                                 Text(
                                     text = "No parameters defined",
-                                    color = TextTertiary,
-                                    fontSize = 13.sp
+                                    color = theme.textTertiary,
+                                    fontFamily = theme.fontBody,
+                                    fontSize = theme.scaledSp(13f)
                                 )
                             }
                         } else {
@@ -1147,12 +1135,14 @@ fun FlagInformationScreen(
                                 OutlinedButton(
                                     onClick = { paramVisibleLimit += 50 },
                                     modifier = Modifier.fillMaxWidth().testTag("button_flag_info_load_more_params"),
-                                    shape = RoundedCornerShape(8.dp)
+                                    shape = RoundedCornerShape(theme.buttonRadius),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, theme.border)
                                 ) {
                                     Text(
                                         text = "Show 50 more parameters (${totalParams - visibleParams.size} remaining)",
-                                        color = AccentGreen,
-                                        fontSize = 11.5.sp,
+                                        color = theme.accent,
+                                        fontFamily = theme.fontButton,
+                                        fontSize = theme.scaledSp(11.5f),
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }
@@ -1309,30 +1299,38 @@ fun FlagInformationScreen(
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp)),
-                            colors = CardDefaults.cardColors(containerColor = AmoledCard)
+                                .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius)),
+                            colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+                            shape = RoundedCornerShape(theme.cardRadius)
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(12.dp),
+                                    .padding(theme.cardPadding),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
                                     text = "Templates (${savedTemplates.size})",
-                                    color = TextSecondary,
-                                    fontSize = 12.sp,
+                                    color = theme.textSecondary,
+                                    fontFamily = theme.fontBody,
+                                    fontSize = theme.scaledSp(12f),
                                     modifier = Modifier.weight(1f)
                                 )
-                                OutlinedButton(onClick = { importTemplatesLauncher.launch(arrayOf("application/json", "*/*")) }) {
-                                    Text("Import", fontSize = 11.5.sp, color = AccentGreen)
+                                OutlinedButton(
+                                    onClick = { importTemplatesLauncher.launch(arrayOf("application/json", "*/*")) },
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, theme.border),
+                                    shape = RoundedCornerShape(theme.buttonRadius)
+                                ) {
+                                    Text("Import", fontFamily = theme.fontButton, fontSize = theme.scaledSp(11.5f), color = theme.accent)
                                 }
                                 OutlinedButton(
                                     onClick = { exportTemplatesLauncher.launch("metatools_flag_templates.json") },
-                                    enabled = savedTemplates.isNotEmpty()
+                                    enabled = savedTemplates.isNotEmpty(),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, theme.border),
+                                    shape = RoundedCornerShape(theme.buttonRadius)
                                 ) {
-                                    Text("Export", fontSize = 11.5.sp, color = InfoBlue)
+                                    Text("Export", fontFamily = theme.fontButton, fontSize = theme.scaledSp(11.5f), color = theme.infoColor)
                                 }
                             }
                         }
@@ -1344,45 +1342,40 @@ fun FlagInformationScreen(
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp))
+                            .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
                             .testTag("flag_info_raw_search_card"),
-                        colors = CardDefaults.cardColors(containerColor = AmoledCard)
+                        colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+                        shape = RoundedCornerShape(theme.cardRadius)
                     ) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(modifier = Modifier.padding(theme.cardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
                                 text = "SEARCH WITHIN RAW PASTED TEXT",
-                                color = TextTertiary,
-                                fontSize = 11.sp,
+                                color = theme.textTertiary,
+                                fontFamily = theme.fontCategoryHeader,
+                                fontSize = theme.scaledSp(11f),
                                 fontWeight = FontWeight.Bold
                             )
                             OutlinedTextField(
                                 value = rawTextSearchQuery,
                                 onValueChange = { rawTextSearchQuery = it },
-                                placeholder = { Text("Search any raw line, keyword, or param...", fontSize = 12.sp) },
+                                placeholder = { Text("Search any raw line, keyword, or param...", fontFamily = theme.fontInput, fontSize = theme.scaledSp(12f)) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedContainerColor = Color(0xFF161616),
-                                    unfocusedContainerColor = Color(0xFF161616),
-                                    focusedBorderColor = AccentGreen,
-                                    unfocusedBorderColor = AmoledBorder,
-                                    focusedTextColor = TextPrimary,
-                                    unfocusedTextColor = TextPrimary
-                                ),
-                                shape = RoundedCornerShape(8.dp)
+                                colors = theme.outlinedFieldColors(theme.inputBackground),
+                                shape = RoundedCornerShape(theme.searchRadius)
                             )
                             val hits = rawTextSearchHits
                             if (rawTextSearchQuery.isNotBlank()) {
                                 if (hits.isEmpty()) {
-                                    Text("No matching lines in raw text.", color = TextTertiary, fontSize = 11.5.sp)
+                                    Text("No matching lines in raw text.", color = theme.textTertiary, fontFamily = theme.fontBody, fontSize = theme.scaledSp(11.5f))
                                 } else {
-                                    Text("${hits.size} matching line(s):", color = AccentGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text("${hits.size} matching line(s):", color = theme.accent, fontFamily = theme.fontBody, fontSize = theme.scaledSp(11f), fontWeight = FontWeight.Bold)
                                     hits.take(40).forEach { hit ->
                                         Text(
                                             text = "L${hit.lineNumber}: ${hit.lineText}",
-                                            color = TextSecondary,
-                                            fontSize = 11.sp,
-                                            fontFamily = FontFamily.Monospace
+                                            color = theme.textSecondary,
+                                            fontSize = theme.scaledSp(11f),
+                                            fontFamily = theme.fontFlagCode
                                         )
                                     }
                                 }
@@ -1430,77 +1423,83 @@ fun FlagInformationScreen(
             } else jsonOutput
         }
         Dialog(onDismissRequest = { showJsonDialog = false }) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, AmoledBorder, RoundedCornerShape(16.dp)),
-                colors = CardDefaults.cardColors(containerColor = AmoledCard)
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+            ScreenThemeScope(AppScreenTarget.DIALOGS) {
+                val dlgTheme = LocalMetaTheme.current
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(dlgTheme.cardBorderWidth, dlgTheme.border, RoundedCornerShape(dlgTheme.dialogRadius)),
+                    colors = CardDefaults.cardColors(containerColor = dlgTheme.dialog),
+                    shape = RoundedCornerShape(dlgTheme.dialogRadius)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier.padding(dlgTheme.dialogPadding),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(
-                            text = "Exported JSON",
-                            color = TextPrimary,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        IconButton(onClick = { showJsonDialog = false }) {
-                            Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = TextSecondary)
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(260.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF161616))
-                            .padding(10.dp)
-                            .verticalScroll(rememberScrollState())
-                    ) {
-                        Text(
-                            text = previewJson,
-                            color = TextPrimary,
-                            fontSize = 11.5.sp,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "application/json"
-                                    putExtra(Intent.EXTRA_TEXT, jsonOutput)
-                                }
-                                context.startActivity(Intent.createChooser(sendIntent, "Share JSON"))
-                            },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(8.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Share JSON", fontSize = 12.sp)
+                            Text(
+                                text = "Exported JSON",
+                                color = dlgTheme.textPrimary,
+                                fontFamily = dlgTheme.fontDialog,
+                                fontSize = dlgTheme.scaledSp(16f),
+                                fontWeight = FontWeight.Bold
+                            )
+                            IconButton(onClick = { showJsonDialog = false }) {
+                                Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = dlgTheme.textSecondary)
+                            }
                         }
 
-                        Button(
-                            onClick = {
-                                copyToClipboard(jsonOutput, "JSON")
-                                showJsonDialog = false
-                            },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(260.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(dlgTheme.inputBackground)
+                                .padding(10.dp)
+                                .verticalScroll(rememberScrollState())
                         ) {
-                            Text("Copy JSON", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text(
+                                text = previewJson,
+                                color = dlgTheme.textPrimary,
+                                fontSize = dlgTheme.scaledSp(11.5f),
+                                fontFamily = dlgTheme.fontFlagCode
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "application/json"
+                                        putExtra(Intent.EXTRA_TEXT, jsonOutput)
+                                    }
+                                    context.startActivity(Intent.createChooser(sendIntent, "Share JSON"))
+                                },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(dlgTheme.buttonRadius),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, dlgTheme.border)
+                            ) {
+                                Text("Share JSON", color = dlgTheme.textPrimary, fontFamily = dlgTheme.fontButton, fontSize = dlgTheme.scaledSp(12f))
+                            }
+
+                            Button(
+                                onClick = {
+                                    copyToClipboard(jsonOutput, "JSON")
+                                    showJsonDialog = false
+                                },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(dlgTheme.buttonRadius),
+                                colors = dlgTheme.primaryButtonColors()
+                            ) {
+                                Text("Copy JSON", fontFamily = dlgTheme.fontButton, fontWeight = FontWeight.Bold, fontSize = dlgTheme.scaledSp(12f))
+                            }
                         }
                     }
                 }
@@ -1510,40 +1509,49 @@ fun FlagInformationScreen(
 
     // Clear Confirmation Dialog
     if (showClearDialog) {
-        AlertDialog(
-            onDismissRequest = { showClearDialog = false },
-            title = {
-                Text(text = "Clear All Information?", color = TextPrimary, fontWeight = FontWeight.Bold)
-            },
-            text = {
-                Text(
-                    text = "This will remove the current input text and all parsed flags. Are you sure?",
-                    color = TextSecondary,
-                    fontSize = 13.sp
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        inputText = ""
-                        parsedFlags = emptyList()
-                        showClearDialog = false
-                        Toast.makeText(context, "Cleared all information", Toast.LENGTH_SHORT).show()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = DangerRed, contentColor = Color.White),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text("Clear All")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearDialog = false }) {
-                    Text("Cancel", color = TextSecondary)
-                }
-            },
-            containerColor = AmoledCard,
-            shape = RoundedCornerShape(14.dp)
-        )
+        ScreenThemeScope(AppScreenTarget.DIALOGS) {
+            val dlgTheme = LocalMetaTheme.current
+            AlertDialog(
+                onDismissRequest = { showClearDialog = false },
+                title = {
+                    Text(
+                        text = "Clear All Information?",
+                        color = dlgTheme.textPrimary,
+                        fontFamily = dlgTheme.fontDialog,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Text(
+                        text = "This will remove the current input text and all parsed flags. Are you sure?",
+                        color = dlgTheme.textSecondary,
+                        fontFamily = dlgTheme.fontBody,
+                        fontSize = dlgTheme.scaledSp(13f)
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            inputText = ""
+                            parsedFlags = emptyList()
+                            showClearDialog = false
+                            Toast.makeText(context, "Cleared all information", Toast.LENGTH_SHORT).show()
+                        },
+                        colors = dlgTheme.dangerButtonColors(),
+                        shape = RoundedCornerShape(dlgTheme.buttonRadius)
+                    ) {
+                        Text("Clear All", fontFamily = dlgTheme.fontButton)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showClearDialog = false }) {
+                        Text("Cancel", color = dlgTheme.textSecondary, fontFamily = dlgTheme.fontButton)
+                    }
+                },
+                containerColor = dlgTheme.dialog,
+                shape = RoundedCornerShape(dlgTheme.dialogRadius)
+            )
+        }
     }
 
     if (showCompareDialog && parsedFlags.size >= 2) {
@@ -1557,12 +1565,6 @@ fun FlagInformationScreen(
     }
 }
 
-/**
- * Standard individual information card conforming to requirement:
- * "The field label must appear ABOVE its box, not inside the box."
- * "Every field must have its own independent rounded rectangle with a subtle dark-gray border,
- * AMOLED background, white text, and a small copy icon on the right."
- */
 @Composable
 private fun InformationFieldBox(
     label: String,
@@ -1572,6 +1574,7 @@ private fun InformationFieldBox(
     isMonospace: Boolean = false,
     onCopy: () -> Unit
 ) {
+    val theme = LocalMetaTheme.current
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -1583,8 +1586,9 @@ private fun InformationFieldBox(
         ) {
             Text(
                 text = label,
-                color = TextSecondary,
-                fontSize = 12.sp,
+                color = theme.textSecondary,
+                fontFamily = theme.fontCategoryHeader,
+                fontSize = theme.scaledSp(12f),
                 fontWeight = FontWeight.Bold
             )
             if (isMissing) {
@@ -1592,13 +1596,12 @@ private fun InformationFieldBox(
             }
         }
 
-        // Rounded Box with AMOLED background, dark-gray border, white text, and copy icon
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(AmoledCard)
-                .border(1.dp, AmoledBorder, RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(theme.cardRadius))
+                .background(theme.cardContainerColor())
+                .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
                 .padding(horizontal = 14.dp, vertical = if (isMultiline) 12.dp else 10.dp)
         ) {
             Row(
@@ -1608,10 +1611,10 @@ private fun InformationFieldBox(
             ) {
                 Text(
                     text = if (value.isNotBlank()) value else "Not specified",
-                    color = if (value.isNotBlank()) TextPrimary else TextTertiary,
-                    fontSize = 13.5.sp,
+                    color = if (value.isNotBlank()) theme.textPrimary else theme.textTertiary,
+                    fontSize = theme.scaledSp(13.5f),
                     lineHeight = if (isMultiline) 19.sp else 16.sp,
-                    fontFamily = if (isMonospace) FontFamily.Monospace else FontFamily.Default,
+                    fontFamily = if (isMonospace) theme.fontFlagCode else theme.fontBody,
                     modifier = Modifier
                         .weight(1f)
                         .padding(end = 8.dp)
@@ -1626,7 +1629,7 @@ private fun InformationFieldBox(
                     Icon(
                         imageVector = Icons.Default.ContentCopy,
                         contentDescription = "Copy $label",
-                        tint = AccentGreen,
+                        tint = theme.accent,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -1635,20 +1638,18 @@ private fun InformationFieldBox(
     }
 }
 
-/**
- * Individual Box for a parameter item with name, value, subflag tag, and copy button.
- */
 @Composable
 private fun ParameterItemBox(
     parameter: FlagParameter,
     onCopy: () -> Unit
 ) {
+    val theme = LocalMetaTheme.current
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(AmoledCard)
-            .border(1.dp, AmoledBorder, RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(theme.cardRadius))
+            .background(theme.cardContainerColor())
+            .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
         Row(
@@ -1663,22 +1664,23 @@ private fun ParameterItemBox(
                 ) {
                     Text(
                         text = parameter.name,
-                        color = TextPrimary,
-                        fontSize = 13.sp,
+                        color = theme.textPrimary,
+                        fontSize = theme.scaledSp(13f),
                         fontWeight = FontWeight.SemiBold,
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = theme.fontFlagCode
                     )
                     if (parameter.isSubFlag) {
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(4.dp))
-                                .background(AccentGreenContainer)
+                                .background(theme.accentContainer)
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
                                 text = "Sub Flag",
-                                color = AccentGreen,
-                                fontSize = 10.sp,
+                                color = theme.accent,
+                                fontFamily = theme.fontBody,
+                                fontSize = theme.scaledSp(10f),
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -1688,9 +1690,9 @@ private fun ParameterItemBox(
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = "Value: ${parameter.value}",
-                        color = Color(0xFF64B5F6),
-                        fontSize = 12.sp,
-                        fontFamily = FontFamily.Monospace
+                        color = theme.infoColor,
+                        fontSize = theme.scaledSp(12f),
+                        fontFamily = theme.fontFlagCode
                     )
                 }
             }
@@ -1702,7 +1704,7 @@ private fun ParameterItemBox(
                 Icon(
                     imageVector = Icons.Default.ContentCopy,
                     contentDescription = "Copy parameter",
-                    tint = AccentGreen,
+                    tint = theme.accent,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -1712,16 +1714,18 @@ private fun ParameterItemBox(
 
 @Composable
 private fun MissingBadge() {
+    val theme = LocalMetaTheme.current
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(4.dp))
-            .background(Color(0xFF332A14))
+            .background(theme.warningContainer)
             .padding(horizontal = 6.dp, vertical = 2.dp)
     ) {
         Text(
             text = "Missing",
-            color = WarningYellow,
-            fontSize = 10.sp,
+            color = theme.warningColor,
+            fontFamily = theme.fontBody,
+            fontSize = theme.scaledSp(10f),
             fontWeight = FontWeight.Bold
         )
     }
@@ -1746,226 +1750,215 @@ private fun EditFlagDialog(
     var paramsList by remember { mutableStateOf(initialFlag.parameters) }
 
     Dialog(onDismissRequest = onDismiss) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, AmoledBorder, RoundedCornerShape(16.dp)),
-            colors = CardDefaults.cardColors(containerColor = AmoledCard)
-        ) {
-            Column(
+        ScreenThemeScope(AppScreenTarget.DIALOGS) {
+            val theme = LocalMetaTheme.current
+            Card(
                 modifier = Modifier
-                    .padding(18.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .fillMaxWidth()
+                    .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.dialogRadius)),
+                colors = CardDefaults.cardColors(containerColor = theme.dialog),
+                shape = RoundedCornerShape(theme.dialogRadius)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier
+                        .padding(theme.dialogPadding)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        text = "Edit Flag Information",
-                        color = TextPrimary,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    IconButton(onClick = onDismiss) {
-                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = TextSecondary)
-                    }
-                }
-
-                HorizontalDivider(color = AmoledBorder)
-
-                // Application
-                EditTextField(
-                    label = "Application",
-                    value = app,
-                    onValueChange = { app = it }
-                )
-
-                // Universe
-                EditTextField(
-                    label = "Universe",
-                    value = universe,
-                    onValueChange = { universe = it }
-                )
-
-                // Stable Id
-                EditTextField(
-                    label = "Stable Id",
-                    value = stableId,
-                    onValueChange = { stableId = it }
-                )
-
-                // Parameters Editor
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Parameters (${paramsList.size})",
-                            color = TextSecondary,
-                            fontSize = 12.sp,
+                            text = "Edit Flag Information",
+                            color = theme.textPrimary,
+                            fontFamily = theme.fontDialog,
+                            fontSize = theme.scaledSp(16f),
                             fontWeight = FontWeight.Bold
                         )
-
-                        TextButton(
-                            onClick = {
-                                paramsList = paramsList + FlagParameter(
-                                    name = "new_param",
-                                    value = "true",
-                                    isSubFlag = true
-                                )
-                            },
-                            modifier = Modifier.height(28.dp)
-                        ) {
-                            Icon(imageVector = Icons.Default.Add, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Add Param", color = AccentGreen, fontSize = 11.5.sp)
+                        IconButton(onClick = onDismiss) {
+                            Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = theme.textSecondary)
                         }
                     }
 
-                    paramsList.forEachIndexed { pIdx, p ->
+                    HorizontalDivider(color = theme.divider)
+
+                    // Application
+                    EditTextField(
+                        label = "Application",
+                        value = app,
+                        onValueChange = { app = it }
+                    )
+
+                    // Universe
+                    EditTextField(
+                        label = "Universe",
+                        value = universe,
+                        onValueChange = { universe = it }
+                    )
+
+                    // Stable Id
+                    EditTextField(
+                        label = "Stable Id",
+                        value = stableId,
+                        onValueChange = { stableId = it }
+                    )
+
+                    // Parameters Editor
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFF161616))
-                                .padding(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            OutlinedTextField(
-                                value = p.name,
-                                onValueChange = { newName ->
-                                    paramsList = paramsList.toMutableList().also {
-                                        it[pIdx] = p.copy(name = newName)
-                                    }
-                                },
-                                label = { Text("Name", fontSize = 10.sp) },
-                                singleLine = true,
-                                modifier = Modifier.weight(1.2f),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = AccentGreen,
-                                    unfocusedBorderColor = AmoledBorder,
-                                    focusedTextColor = TextPrimary,
-                                    unfocusedTextColor = TextPrimary
-                                )
+                            Text(
+                                text = "Parameters (${paramsList.size})",
+                                color = theme.textSecondary,
+                                fontFamily = theme.fontCategoryHeader,
+                                fontSize = theme.scaledSp(12f),
+                                fontWeight = FontWeight.Bold
                             )
 
-                            OutlinedTextField(
-                                value = p.value,
-                                onValueChange = { newVal ->
-                                    paramsList = paramsList.toMutableList().also {
-                                        it[pIdx] = p.copy(value = newVal)
-                                    }
+                            TextButton(
+                                onClick = {
+                                    paramsList = paramsList + FlagParameter(
+                                        name = "new_param",
+                                        value = "true",
+                                        isSubFlag = true
+                                    )
                                 },
-                                label = { Text("Value", fontSize = 10.sp) },
-                                singleLine = true,
-                                modifier = Modifier.weight(0.9f),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = AccentGreen,
-                                    unfocusedBorderColor = AmoledBorder,
-                                    focusedTextColor = TextPrimary,
-                                    unfocusedTextColor = TextPrimary
-                                )
-                            )
+                                modifier = Modifier.height(28.dp)
+                            ) {
+                                Icon(imageVector = Icons.Default.Add, contentDescription = null, tint = theme.accent, modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Add Param", color = theme.accent, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11.5f))
+                            }
+                        }
 
-                            // Sub Flag Checkbox
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("SubFlag", fontSize = 9.sp, color = TextTertiary)
-                                Checkbox(
-                                    checked = p.isSubFlag,
-                                    onCheckedChange = { checked ->
+                        paramsList.forEachIndexed { pIdx, p ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(theme.inputBackground)
+                                    .padding(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = p.name,
+                                    onValueChange = { newName ->
                                         paramsList = paramsList.toMutableList().also {
-                                            it[pIdx] = p.copy(isSubFlag = checked)
+                                            it[pIdx] = p.copy(name = newName)
                                         }
                                     },
-                                    colors = CheckboxDefaults.colors(checkedColor = AccentGreen)
+                                    label = { Text("Name", fontSize = 10.sp) },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1.2f),
+                                    colors = theme.outlinedFieldColors(theme.dialog)
                                 )
-                            }
 
-                            // Delete button
-                            IconButton(
-                                onClick = {
-                                    paramsList = paramsList.filterIndexed { i, _ -> i != pIdx }
-                                },
-                                modifier = Modifier.size(28.dp)
-                            ) {
-                                Icon(imageVector = Icons.Default.Delete, contentDescription = "Delete", tint = DangerRed, modifier = Modifier.size(16.dp))
+                                OutlinedTextField(
+                                    value = p.value,
+                                    onValueChange = { newVal ->
+                                        paramsList = paramsList.toMutableList().also {
+                                            it[pIdx] = p.copy(value = newVal)
+                                        }
+                                    },
+                                    label = { Text("Value", fontSize = 10.sp) },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(0.9f),
+                                    colors = theme.outlinedFieldColors(theme.dialog)
+                                )
+
+                                // Sub Flag Checkbox
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("SubFlag", fontSize = 9.sp, color = theme.textTertiary)
+                                    Checkbox(
+                                        checked = p.isSubFlag,
+                                        onCheckedChange = { checked ->
+                                            paramsList = paramsList.toMutableList().also {
+                                                it[pIdx] = p.copy(isSubFlag = checked)
+                                            }
+                                        },
+                                        colors = theme.checkboxColors()
+                                    )
+                                }
+
+                                // Delete button
+                                IconButton(
+                                    onClick = {
+                                        paramsList = paramsList.filterIndexed { i, _ -> i != pIdx }
+                                    },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(imageVector = Icons.Default.Delete, contentDescription = "Delete", tint = theme.errorColor, modifier = Modifier.size(16.dp))
+                                }
                             }
                         }
                     }
-                }
 
-                // Use Description
-                OutlinedTextField(
-                    value = useDesc,
-                    onValueChange = { useDesc = it },
-                    label = { Text("Use Description") },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(90.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Color(0xFF161616),
-                        unfocusedContainerColor = Color(0xFF161616),
-                        focusedBorderColor = AccentGreen,
-                        unfocusedBorderColor = AmoledBorder,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary
-                    ),
-                    shape = RoundedCornerShape(8.dp)
-                )
+                    // Use Description
+                    OutlinedTextField(
+                        value = useDesc,
+                        onValueChange = { useDesc = it },
+                        label = { Text("Use Description") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(90.dp),
+                        colors = theme.outlinedFieldColors(theme.inputBackground),
+                        shape = RoundedCornerShape(8.dp)
+                    )
 
-                // Version
-                EditTextField(
-                    label = versionLabel.ifBlank { "Instagram Version" },
-                    value = version,
-                    onValueChange = { version = it }
-                )
+                    // Version
+                    EditTextField(
+                        label = versionLabel.ifBlank { "Instagram Version" },
+                        value = version,
+                        onValueChange = { version = it }
+                    )
 
-                // Buttons: Save Changes & Reset
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            // Reset back to initial
-                            app = initialFlag.application
-                            universe = initialFlag.universe
-                            stableId = initialFlag.stableId
-                            useDesc = initialFlag.useDescription
-                            version = initialFlag.appVersion
-                            paramsList = initialFlag.parameters
-                        },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = WarningYellow)
+                    // Buttons: Save Changes & Reset
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text("Reset", fontSize = 12.sp)
-                    }
+                        OutlinedButton(
+                            onClick = {
+                                app = initialFlag.application
+                                universe = initialFlag.universe
+                                stableId = initialFlag.stableId
+                                useDesc = initialFlag.useDescription
+                                version = initialFlag.appVersion
+                                paramsList = initialFlag.parameters
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(theme.buttonRadius),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.warningColor),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, theme.border)
+                        ) {
+                            Text("Reset", fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f))
+                        }
 
-                    Button(
-                        onClick = {
-                            val updated = initialFlag.copy(
-                                application = app.trim(),
-                                universe = universe.trim(),
-                                stableId = stableId.trim(),
-                                parameters = paramsList,
-                                useDescription = useDesc.trim(),
-                                appVersion = version.trim(),
-                                versionLabel = versionLabel
-                            )
-                            onSave(updated)
-                        },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black)
-                    ) {
-                        Text("Save Changes", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Button(
+                            onClick = {
+                                val updated = initialFlag.copy(
+                                    application = app.trim(),
+                                    universe = universe.trim(),
+                                    stableId = stableId.trim(),
+                                    parameters = paramsList,
+                                    useDescription = useDesc.trim(),
+                                    appVersion = version.trim(),
+                                    versionLabel = versionLabel
+                                )
+                                onSave(updated)
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(theme.buttonRadius),
+                            colors = theme.primaryButtonColors()
+                        ) {
+                            Text("Save Changes", fontFamily = theme.fontButton, fontWeight = FontWeight.Bold, fontSize = theme.scaledSp(12f))
+                        }
                     }
                 }
             }
@@ -1979,20 +1972,14 @@ private fun EditTextField(
     value: String,
     onValueChange: (String) -> Unit
 ) {
+    val theme = LocalMetaTheme.current
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        label = { Text(label, fontSize = 11.sp) },
+        label = { Text(label, fontFamily = theme.fontBody, fontSize = theme.scaledSp(11f)) },
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = Color(0xFF161616),
-            unfocusedContainerColor = Color(0xFF161616),
-            focusedBorderColor = AccentGreen,
-            unfocusedBorderColor = AmoledBorder,
-            focusedTextColor = TextPrimary,
-            unfocusedTextColor = TextPrimary
-        ),
+        colors = theme.outlinedFieldColors(theme.inputBackground),
         shape = RoundedCornerShape(8.dp)
     )
 }

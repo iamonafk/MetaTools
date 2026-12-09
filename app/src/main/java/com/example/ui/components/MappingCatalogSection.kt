@@ -65,19 +65,8 @@ import com.example.model.CatalogSortOption
 import com.example.model.CompareQuickFilter
 import com.example.model.ComparisonReport
 import com.example.model.FlagChangeStatus
-import com.example.ui.theme.AccentGreen
-import com.example.ui.theme.AccentGreenContainer
-import com.example.ui.theme.AmoledBackground
-import com.example.ui.theme.AmoledBorder
-import com.example.ui.theme.AmoledCard
-import com.example.ui.theme.AmoledCardHover
-import com.example.ui.theme.DangerRed
-import com.example.ui.theme.InfoBlue
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
-import com.example.ui.theme.UpdatedOrange
-import com.example.ui.theme.WarningYellow
+import com.example.ui.theme.LocalMetaTheme
+import com.example.ui.theme.ResolvedMetaTheme
 
 @Composable
 fun MappingCatalogSection(
@@ -111,6 +100,7 @@ fun MappingCatalogSection(
     searchIndex: CompareSearchIndex? = null,
     modifier: Modifier = Modifier
 ) {
+    val theme = LocalMetaTheme.current
     var categoryMenuExpanded by remember { mutableStateOf(false) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var visibleLimit by remember(
@@ -256,8 +246,8 @@ fun MappingCatalogSection(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(AmoledCard)
-                        .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+                        .background(theme.cardContainerColor())
+                        .border(1.dp, theme.border, RoundedCornerShape(8.dp))
                         .clickable { categoryMenuExpanded = true }
                         .padding(horizontal = 10.dp, vertical = 9.dp)
                         .testTag("catalog_category_selector"),
@@ -271,8 +261,8 @@ fun MappingCatalogSection(
                     }
                     Text(
                         text = labelText,
-                        color = TextPrimary,
-                        fontSize = 11.5.sp,
+                        color = theme.textPrimary,
+                        fontSize = theme.scaledSp(11.5f),
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         softWrap = false,
@@ -281,7 +271,7 @@ fun MappingCatalogSection(
                     Icon(
                         imageVector = Icons.Default.ArrowDropDown,
                         contentDescription = "Select category",
-                        tint = AccentGreen,
+                        tint = theme.accent,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -290,8 +280,8 @@ fun MappingCatalogSection(
                     expanded = categoryMenuExpanded,
                     onDismissRequest = { categoryMenuExpanded = false },
                     modifier = Modifier
-                        .background(AmoledCard)
-                        .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+                        .background(theme.dialog)
+                        .border(1.dp, theme.border, RoundedCornerShape(8.dp))
                 ) {
                     MetaConfigParser.CATEGORY_NAMES.forEach { catName ->
                         val catCount = if (catName == "See All Flags") {
@@ -307,16 +297,16 @@ fun MappingCatalogSection(
                                 ) {
                                     Text(
                                         text = catName,
-                                        color = if (catName == selectedCategory) AccentGreen else TextPrimary,
-                                        fontSize = 12.5.sp,
+                                        color = if (catName == selectedCategory) theme.accent else theme.textPrimary,
+                                        fontSize = theme.scaledSp(12.5f),
                                         fontWeight = if (catName == selectedCategory) FontWeight.Bold else FontWeight.Normal
                                     )
                                     Spacer(modifier = Modifier.width(12.dp))
                                     Text(
                                         text = "$catCount",
-                                        color = TextTertiary,
-                                        fontSize = 11.sp,
-                                        fontFamily = FontFamily.Monospace
+                                        color = theme.textTertiary,
+                                        fontSize = theme.scaledSp(11f),
+                                        fontFamily = theme.fontFlagCode
                                     )
                                 }
                             },
@@ -333,10 +323,10 @@ fun MappingCatalogSection(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
-                    .background(if (selectedCategories.size > 1) AccentGreenContainer else AmoledCard)
+                    .background(if (selectedCategories.size > 1) theme.accentContainer else theme.cardContainerColor())
                     .border(
                         1.dp,
-                        if (selectedCategories.size > 1) AccentGreen else AmoledBorder,
+                        if (selectedCategories.size > 1) theme.accent else theme.border,
                         RoundedCornerShape(8.dp)
                     )
                     .clickable(onClick = onOpenMultiCategoryDialog)
@@ -346,7 +336,7 @@ fun MappingCatalogSection(
                 Icon(
                     imageVector = Icons.Default.FilterList,
                     contentDescription = "Multi-category filter",
-                    tint = if (selectedCategories.size > 1) AccentGreen else TextSecondary,
+                    tint = if (selectedCategories.size > 1) theme.accent else theme.textSecondary,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -357,8 +347,8 @@ fun MappingCatalogSection(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(AmoledCard)
-                        .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+                        .background(theme.cardContainerColor())
+                        .border(1.dp, theme.border, RoundedCornerShape(8.dp))
                         .clickable { sortMenuExpanded = true }
                         .padding(horizontal = 8.dp, vertical = 9.dp)
                         .testTag("catalog_sort_selector"),
@@ -368,14 +358,14 @@ fun MappingCatalogSection(
                     Icon(
                         imageVector = Icons.Default.Sort,
                         contentDescription = null,
-                        tint = AccentGreen,
+                        tint = theme.accent,
                         modifier = Modifier.size(15.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = sortOption.label,
-                        color = TextPrimary,
-                        fontSize = 11.sp,
+                        color = theme.textPrimary,
+                        fontSize = theme.scaledSp(11f),
                         maxLines = 1,
                         softWrap = false,
                         modifier = Modifier.weight(1f)
@@ -383,7 +373,7 @@ fun MappingCatalogSection(
                     Icon(
                         imageVector = Icons.Default.ArrowDropDown,
                         contentDescription = "Sort options",
-                        tint = TextSecondary,
+                        tint = theme.textSecondary,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -392,16 +382,16 @@ fun MappingCatalogSection(
                     expanded = sortMenuExpanded,
                     onDismissRequest = { sortMenuExpanded = false },
                     modifier = Modifier
-                        .background(AmoledCard)
-                        .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+                        .background(theme.dialog)
+                        .border(1.dp, theme.border, RoundedCornerShape(8.dp))
                 ) {
                     CatalogSortOption.entries.forEach { option ->
                         DropdownMenuItem(
                             text = {
                                 Text(
                                     text = option.label,
-                                    color = if (option == sortOption) AccentGreen else TextPrimary,
-                                    fontSize = 12.5.sp
+                                    color = if (option == sortOption) theme.accent else theme.textPrimary,
+                                    fontSize = theme.scaledSp(12.5f)
                                 )
                             },
                             onClick = {
@@ -427,15 +417,15 @@ fun MappingCatalogSection(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .background(if (isSelected) AccentGreenContainer else AmoledCard)
-                        .border(1.dp, if (isSelected) AccentGreen else AmoledBorder, RoundedCornerShape(6.dp))
+                        .background(if (isSelected) theme.accentContainer else theme.cardContainerColor())
+                        .border(1.dp, if (isSelected) theme.accent else theme.border, RoundedCornerShape(6.dp))
                         .clickable { onScopeSelected(scope) }
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
                     Text(
                         text = scope.label,
-                        color = if (isSelected) AccentGreen else TextSecondary,
-                        fontSize = 11.sp,
+                        color = if (isSelected) theme.accent else theme.textSecondary,
+                        fontSize = theme.scaledSp(11f),
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
                         softWrap = false
@@ -448,8 +438,8 @@ fun MappingCatalogSection(
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
-                    .background(if (isCompact) AccentGreenContainer else AmoledCard)
-                    .border(1.dp, if (isCompact) AccentGreen else AmoledBorder, RoundedCornerShape(6.dp))
+                    .background(if (isCompact) theme.accentContainer else theme.cardContainerColor())
+                    .border(1.dp, if (isCompact) theme.accent else theme.border, RoundedCornerShape(6.dp))
                     .clickable {
                         onDisplayModeChanged(
                             if (isCompact) CatalogDisplayMode.EXPANDED else CatalogDisplayMode.COMPACT
@@ -463,13 +453,13 @@ fun MappingCatalogSection(
                 Icon(
                     imageVector = if (isCompact) Icons.Default.ViewHeadline else Icons.Default.ViewAgenda,
                     contentDescription = "Toggle compact mode",
-                    tint = if (isCompact) AccentGreen else TextSecondary,
+                    tint = if (isCompact) theme.accent else theme.textSecondary,
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
                     text = displayMode.label,
-                    color = if (isCompact) AccentGreen else TextSecondary,
-                    fontSize = 11.sp,
+                    color = if (isCompact) theme.accent else theme.textSecondary,
+                    fontSize = theme.scaledSp(11f),
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     softWrap = false
@@ -481,8 +471,8 @@ fun MappingCatalogSection(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .background(if (expandAllSubflags) AccentGreenContainer else AmoledCard)
-                        .border(1.dp, if (expandAllSubflags) AccentGreen else AmoledBorder, RoundedCornerShape(6.dp))
+                        .background(if (expandAllSubflags) theme.accentContainer else theme.cardContainerColor())
+                        .border(1.dp, if (expandAllSubflags) theme.accent else theme.border, RoundedCornerShape(6.dp))
                         .clickable(onClick = onToggleExpandAll)
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                         .testTag("toggle_expand_all_catalog"),
@@ -492,13 +482,13 @@ fun MappingCatalogSection(
                     Icon(
                         imageVector = if (expandAllSubflags) Icons.Default.UnfoldLess else Icons.Default.UnfoldMore,
                         contentDescription = null,
-                        tint = if (expandAllSubflags) AccentGreen else TextSecondary,
+                        tint = if (expandAllSubflags) theme.accent else theme.textSecondary,
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
                         text = if (expandAllSubflags) "Collapse All" else "Expand All",
-                        color = if (expandAllSubflags) AccentGreen else TextSecondary,
-                        fontSize = 11.sp,
+                        color = if (expandAllSubflags) theme.accent else theme.textSecondary,
+                        fontSize = theme.scaledSp(11f),
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         softWrap = false
@@ -511,8 +501,8 @@ fun MappingCatalogSection(
         val totalMatched = if (scopeFilter == CatalogScopeFilter.SUBFLAGS_ONLY) subFlagOnlyItems.size else filteredCatalog.size
         Text(
             text = "Showing ${minOf(visibleLimit, totalMatched)} of $totalMatched matching entries (Tap flag for detail, ★ pin favorite, ☑ multi-select)",
-            color = TextTertiary,
-            fontSize = 11.sp
+            color = theme.textTertiary,
+            fontSize = theme.scaledSp(11f)
         )
 
         if (totalMatched == 0) {
@@ -524,8 +514,8 @@ fun MappingCatalogSection(
             ) {
                 Text(
                     text = "No catalog entries match the active filters",
-                    color = TextTertiary,
-                    fontSize = 13.sp
+                    color = theme.textTertiary,
+                    fontSize = theme.scaledSp(13f)
                 )
             }
         } else if (scopeFilter == CatalogScopeFilter.SUBFLAGS_ONLY) {
@@ -534,9 +524,9 @@ fun MappingCatalogSection(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(AmoledCard)
-                        .border(1.dp, statusColor.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(theme.cardRadius))
+                        .background(theme.cardContainerColor())
+                        .border(1.dp, statusColor.copy(alpha = 0.4f), RoundedCornerShape(theme.cardRadius))
                         .clickable { onOpenDetail(parent) }
                         .padding(10.dp)
                 ) {
@@ -553,7 +543,7 @@ fun MappingCatalogSection(
                         )
                         Text(
                             text = "${parent.category} • ${parent.namespacePrefix}",
-                            color = TextTertiary,
+                            color = theme.textTertiary,
                             fontSize = 10.sp
                         )
                     }
@@ -565,10 +555,10 @@ fun MappingCatalogSection(
                     ) {
                         Text(
                             text = sub.name,
-                            color = TextPrimary,
-                            fontSize = 13.sp,
+                            color = theme.textPrimary,
+                            fontSize = theme.scaledSp(13f),
                             fontWeight = FontWeight.SemiBold,
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = theme.fontFlagName,
                             modifier = Modifier.weight(1f)
                         )
                         IconButton(
@@ -578,16 +568,16 @@ fun MappingCatalogSection(
                             Icon(
                                 imageVector = Icons.Default.ContentCopy,
                                 contentDescription = "Copy subflag name",
-                                tint = TextTertiary,
+                                tint = theme.textTertiary,
                                 modifier = Modifier.size(14.dp)
                             )
                         }
                     }
                     Text(
                         text = "Parent: ${parent.name} • Old=${sub.oldCode ?: "-"} | New=${sub.newCode ?: "-"}",
-                        color = TextSecondary,
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace
+                        color = theme.textSecondary,
+                        fontSize = theme.scaledSp(11f),
+                        fontFamily = theme.fontFlagCode
                     )
                 }
             }
@@ -615,12 +605,12 @@ fun MappingCatalogSection(
                 onClick = { visibleLimit += 100 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+                    .border(1.dp, theme.border, RoundedCornerShape(8.dp))
             ) {
                 Text(
                     text = "Load More (+${minOf(100, totalMatched - visibleLimit)} of ${totalMatched - visibleLimit} remaining)",
-                    color = AccentGreen,
-                    fontSize = 12.sp,
+                    color = theme.accent,
+                    fontSize = theme.scaledSp(12f),
                     fontWeight = FontWeight.SemiBold
                 )
             }
@@ -643,6 +633,7 @@ fun CatalogUniversalCard(
     onOpenDetail: () -> Unit,
     onCopy: (String, String) -> Unit
 ) {
+    val theme = LocalMetaTheme.current
     var localExpanded by remember(item.name) { mutableStateOf(false) }
     val expanded = forceExpanded || localExpanded
     val accent = statusColor(item.status)
@@ -650,12 +641,12 @@ fun CatalogUniversalCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (isSelected) AccentGreenContainer.copy(alpha = 0.25f) else AmoledCard)
+            .clip(RoundedCornerShape(theme.cardRadius))
+            .background(if (isSelected) theme.accentContainer else theme.cardContainerColor())
             .border(
                 1.dp,
-                if (isSelected) AccentGreen else accent.copy(alpha = 0.45f),
-                RoundedCornerShape(10.dp)
+                if (isSelected) theme.accent else accent.copy(alpha = 0.45f),
+                RoundedCornerShape(theme.cardRadius)
             )
             .clickable(onClick = onOpenDetail)
             .padding(if (isCompact) 9.dp else 12.dp)
@@ -674,7 +665,7 @@ fun CatalogUniversalCard(
                 Icon(
                     imageVector = if (isSelected) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
                     contentDescription = "Select entry",
-                    tint = if (isSelected) AccentGreen else TextTertiary,
+                    tint = if (isSelected) theme.accent else theme.textTertiary,
                     modifier = Modifier
                         .size(18.dp)
                         .clickable(onClick = onToggleSelection)
@@ -696,7 +687,7 @@ fun CatalogUniversalCard(
 
                 Text(
                     text = item.category,
-                    color = InfoBlue,
+                    color = theme.infoColor,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1
@@ -705,7 +696,7 @@ fun CatalogUniversalCard(
                 if (item.isDuplicateInOld || item.isDuplicateInNew) {
                     Text(
                         text = "DUPLICATE",
-                        color = WarningYellow,
+                        color = theme.warningColor,
                         fontSize = 8.5.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -716,7 +707,7 @@ fun CatalogUniversalCard(
                 Icon(
                     imageVector = if (isFavorite) Icons.Default.Star else Icons.Default.StarOutline,
                     contentDescription = if (isFavorite) "Unpin favorite" else "Pin favorite",
-                    tint = if (isFavorite) WarningYellow else TextTertiary,
+                    tint = if (isFavorite) theme.warningColor else theme.textTertiary,
                     modifier = Modifier
                         .size(19.dp)
                         .clickable(onClick = onToggleFavorite)
@@ -733,13 +724,13 @@ fun CatalogUniversalCard(
                     ) {
                         Text(
                             text = "${item.totalDistinctSubFlags} subs",
-                            color = TextSecondary,
+                            color = theme.textSecondary,
                             fontSize = 10.sp
                         )
                         Icon(
                             imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                             contentDescription = "Expand subflags",
-                            tint = TextSecondary,
+                            tint = theme.textSecondary,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -759,9 +750,9 @@ fun CatalogUniversalCard(
         ) {
             Text(
                 text = item.name,
-                color = TextPrimary,
-                fontSize = if (isCompact) 12.sp else 13.sp,
-                fontFamily = FontFamily.Monospace,
+                color = theme.textPrimary,
+                fontSize = theme.scaledSp(if (isCompact) 12f else 13f),
+                fontFamily = theme.fontFlagName,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
                 maxLines = if (isCompact) 1 else 3
@@ -770,7 +761,7 @@ fun CatalogUniversalCard(
             Icon(
                 imageVector = Icons.Default.ContentCopy,
                 contentDescription = "Copy flag name",
-                tint = TextTertiary,
+                tint = theme.textTertiary,
                 modifier = Modifier.size(13.dp)
             )
         }
@@ -784,22 +775,22 @@ fun CatalogUniversalCard(
             ) {
                 Text(
                     text = "${item.availability.label} • ${item.namespacePrefix}",
-                    color = TextTertiary,
+                    color = theme.textTertiary,
                     fontSize = 10.sp
                 )
                 Text(
                     text = "Old: ${item.oldCode ?: "-"}  •  New: ${item.newCode ?: "-"}",
-                    color = TextSecondary,
+                    color = theme.textSecondary,
                     fontSize = 10.5.sp,
-                    fontFamily = FontFamily.Monospace
+                    fontFamily = theme.fontFlagCode
                 )
             }
         } else {
             Text(
                 text = "Old ${item.oldCode ?: "-"} -> New ${item.newCode ?: "-"} • ${item.totalDistinctSubFlags} subs",
-                color = TextTertiary,
+                color = theme.textTertiary,
                 fontSize = 10.sp,
-                fontFamily = FontFamily.Monospace
+                fontFamily = theme.fontFlagCode
             )
         }
 
@@ -810,7 +801,7 @@ fun CatalogUniversalCard(
                     .padding(top = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                HorizontalDivider(color = AmoledBorder)
+                HorizontalDivider(color = theme.divider)
                 item.subFlags.forEach { sub ->
                     val sColor = statusColor(sub.status)
                     val subKey = "${item.name}::${sub.name}"
@@ -825,7 +816,7 @@ fun CatalogUniversalCard(
                         Icon(
                             imageVector = if (isSubSel) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
                             contentDescription = "Select subflag ${sub.name}",
-                            tint = if (isSubSel) AccentGreen else TextTertiary,
+                            tint = if (isSubSel) theme.accent else theme.textTertiary,
                             modifier = Modifier
                                 .size(16.dp)
                                 .clickable { onToggleSubFlagSelection(subKey) }
@@ -834,15 +825,15 @@ fun CatalogUniversalCard(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = sub.name,
-                                color = TextPrimary,
-                                fontSize = 11.5.sp,
-                                fontFamily = FontFamily.Monospace
+                                color = theme.textPrimary,
+                                fontSize = theme.scaledSp(11.5f),
+                                fontFamily = theme.fontFlagName
                             )
                             Text(
                                 text = "Old: ${sub.oldCode ?: "-"} -> New: ${sub.newCode ?: "-"}",
-                                color = TextTertiary,
+                                color = theme.textTertiary,
                                 fontSize = 10.sp,
-                                fontFamily = FontFamily.Monospace
+                                fontFamily = theme.fontFlagCode
                             )
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -856,7 +847,7 @@ fun CatalogUniversalCard(
                             Icon(
                                 imageVector = Icons.Default.ContentCopy,
                                 contentDescription = "Copy subflag name",
-                                tint = TextTertiary,
+                                tint = theme.textTertiary,
                                 modifier = Modifier
                                     .size(13.dp)
                                     .clickable { onCopy(sub.name, "Subflag Name") }
@@ -869,10 +860,14 @@ fun CatalogUniversalCard(
     }
 }
 
-fun statusColor(status: FlagChangeStatus): Color = when (status) {
-    FlagChangeStatus.NEW -> AccentGreen
-    FlagChangeStatus.REMOVED -> DangerRed
-    FlagChangeStatus.UPDATED -> UpdatedOrange
-    FlagChangeStatus.UNCHANGED -> TextSecondary
+@Composable
+fun statusColor(
+    status: FlagChangeStatus,
+    theme: ResolvedMetaTheme = LocalMetaTheme.current
+): Color = when (status) {
+    FlagChangeStatus.NEW -> theme.successColor
+    FlagChangeStatus.REMOVED -> theme.errorColor
+    FlagChangeStatus.UPDATED -> theme.updatedColor
+    FlagChangeStatus.UNCHANGED -> theme.textSecondary
 }
 

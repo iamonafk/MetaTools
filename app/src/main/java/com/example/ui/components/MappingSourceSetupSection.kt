@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,7 +31,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -58,16 +58,7 @@ import com.example.model.CompareMode
 import com.example.model.CompareSource
 import com.example.model.CompareSourceSlot
 import com.example.model.SourcePreviewInfo
-import com.example.ui.theme.AccentGreen
-import com.example.ui.theme.AccentGreenContainer
-import com.example.ui.theme.AmoledBackground
-import com.example.ui.theme.AmoledBorder
-import com.example.ui.theme.AmoledCardHover
-import com.example.ui.theme.DangerRed
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
-import com.example.ui.theme.WarningYellow
+import com.example.ui.theme.LocalMetaTheme
 
 @Composable
 fun CompareModeSelector(
@@ -75,12 +66,13 @@ fun CompareModeSelector(
     onModeSelected: (CompareMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val theme = LocalMetaTheme.current
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .background(AmoledBackground)
-            .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+            .background(theme.inputBackground)
+            .border(1.dp, theme.border, RoundedCornerShape(8.dp))
             .horizontalScroll(rememberScrollState())
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -91,10 +83,10 @@ fun CompareModeSelector(
                 modifier = Modifier
                     .height(36.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(if (selected) AccentGreenContainer else Color.Transparent)
+                    .background(if (selected) theme.accentContainer else Color.Transparent)
                     .border(
                         1.dp,
-                        if (selected) AccentGreen.copy(alpha = 0.6f) else Color.Transparent,
+                        if (selected) theme.accentBorder else Color.Transparent,
                         RoundedCornerShape(6.dp)
                     )
                     .clickable { onModeSelected(mode) }
@@ -104,7 +96,7 @@ fun CompareModeSelector(
             ) {
                 Text(
                     text = mode.label,
-                    color = if (selected) AccentGreen else TextSecondary,
+                    color = if (selected) theme.accent else theme.textSecondary,
                     fontSize = 11.5.sp,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1,
@@ -126,6 +118,7 @@ fun MappingSourceSelectorCard(
     onOpenPasteDialog: () -> Unit,
     testTagPrefix: String
 ) {
+    val theme = LocalMetaTheme.current
     var showPreviewEntries by remember { mutableStateOf(false) }
 
     Column(
@@ -139,16 +132,16 @@ fun MappingSourceSelectorCard(
         ) {
             Text(
                 text = title,
-                color = TextTertiary,
+                color = theme.textTertiary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold
             )
 
             if (previewInfo != null) {
                 val badgeColor = when {
-                    !previewInfo.isValid -> DangerRed
-                    previewInfo.invalidCount > 0 || previewInfo.duplicateCount > 0 -> WarningYellow
-                    else -> AccentGreen
+                    !previewInfo.isValid -> theme.errorColor
+                    previewInfo.invalidCount > 0 || previewInfo.duplicateCount > 0 -> theme.warningColor
+                    else -> theme.successColor
                 }
                 val badgeIcon = when {
                     !previewInfo.isValid -> Icons.Default.ErrorOutline
@@ -183,10 +176,10 @@ fun MappingSourceSelectorCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(8.dp))
-                .background(AmoledBackground)
+                .background(theme.inputBackground)
                 .border(
                     1.dp,
-                    if (previewInfo != null && !previewInfo.isValid) DangerRed.copy(alpha = 0.6f) else AmoledBorder,
+                    if (previewInfo != null && !previewInfo.isValid) theme.errorColor.copy(alpha = 0.6f) else theme.border,
                     RoundedCornerShape(8.dp)
                 )
                 .clickable(enabled = previewInfo != null && previewInfo.previewEntries.isNotEmpty()) {
@@ -202,7 +195,7 @@ fun MappingSourceSelectorCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = selectedSource?.getLabel() ?: "Not selected (Pick file, preset, or paste JSON)",
-                        color = if (selectedSource != null) TextPrimary else TextTertiary,
+                        color = if (selectedSource != null) theme.textPrimary else theme.textTertiary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         fontFamily = if (selectedSource != null) FontFamily.Monospace else FontFamily.Default
@@ -215,7 +208,7 @@ fun MappingSourceSelectorCard(
                             } else {
                                 previewInfo.validationMessage
                             },
-                            color = if (previewInfo.isValid) TextSecondary else DangerRed,
+                            color = if (previewInfo.isValid) theme.textSecondary else theme.errorColor,
                             fontSize = 11.sp
                         )
                     }
@@ -225,14 +218,14 @@ fun MappingSourceSelectorCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = if (showPreviewEntries) "Hide" else "Preview",
-                            color = AccentGreen,
+                            color = theme.accent,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                         Icon(
                             imageVector = if (showPreviewEntries) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                             contentDescription = "Preview sample entries",
-                            tint = AccentGreen,
+                            tint = theme.accent,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -248,14 +241,14 @@ fun MappingSourceSelectorCard(
                 ) {
                     Text(
                         text = "SAMPLE ENTRIES (FIRST ${previewInfo?.previewEntries?.size ?: 0}):",
-                        color = TextTertiary,
+                        color = theme.textTertiary,
                         fontSize = 9.5.sp,
                         fontWeight = FontWeight.Bold
                     )
                     previewInfo?.previewEntries?.forEach { entry ->
                         Text(
                             text = entry,
-                            color = TextSecondary,
+                            color = theme.textSecondary,
                             fontSize = 10.5.sp,
                             fontFamily = FontFamily.Monospace,
                             maxLines = 2
@@ -315,9 +308,10 @@ private fun SourceModeChip(
     testTag: String,
     icon: ImageVector? = null
 ) {
-    val borderColor = if (isSelected) AccentGreen else AmoledBorder
-    val bgColor = if (isSelected) AccentGreenContainer else AmoledBackground
-    val textColor = if (isSelected) AccentGreen else TextSecondary
+    val theme = LocalMetaTheme.current
+    val borderColor = if (isSelected) theme.accent else theme.border
+    val bgColor = if (isSelected) theme.accentContainer else theme.inputBackground
+    val textColor = if (isSelected) theme.accent else theme.textSecondary
 
     Row(
         modifier = Modifier
@@ -361,6 +355,7 @@ fun MultiFileCompareSetupSection(
     onAddSlot: () -> Unit,
     onRunMultiCompare: () -> Unit
 ) {
+    val theme = LocalMetaTheme.current
     val selectedCount = slots.count { it.source != null }
 
     Column(
@@ -369,7 +364,7 @@ fun MultiFileCompareSetupSection(
     ) {
         Text(
             text = "Compare 3 to 8 mappings side-by-side (Built-in, Custom, Storage files, or Pasted JSON).",
-            color = TextSecondary,
+            color = theme.textSecondary,
             fontSize = 11.5.sp
         )
 
@@ -378,8 +373,8 @@ fun MultiFileCompareSetupSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(AmoledBackground)
-                    .border(1.dp, AmoledBorder, RoundedCornerShape(10.dp))
+                    .background(theme.inputBackground)
+                    .border(1.dp, theme.border, RoundedCornerShape(10.dp))
                     .padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -390,7 +385,7 @@ fun MultiFileCompareSetupSection(
                 ) {
                     Text(
                         text = slot.label,
-                        color = AccentGreen,
+                        color = theme.accent,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -402,7 +397,7 @@ fun MultiFileCompareSetupSection(
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = "Remove mapping slot",
-                                tint = TextTertiary,
+                                tint = theme.textTertiary,
                                 modifier = Modifier.size(15.dp)
                             )
                         }
@@ -430,26 +425,21 @@ fun MultiFileCompareSetupSection(
                 OutlinedButton(
                     onClick = onAddSlot,
                     shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, theme.border),
                     modifier = Modifier
                         .weight(1f)
                         .height(44.dp)
-                        .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.Add, contentDescription = null, tint = theme.accent, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Add Mapping", color = AccentGreen, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                    Text("Add Mapping", color = theme.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                 }
             }
 
             Button(
                 onClick = onRunMultiCompare,
                 enabled = !isComparing && selectedCount >= 2,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = AccentGreen,
-                    contentColor = Color.Black,
-                    disabledContainerColor = AmoledCardHover,
-                    disabledContentColor = TextTertiary
-                ),
+                colors = theme.primaryButtonColors(),
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier
                     .weight(1.3f)
@@ -457,7 +447,7 @@ fun MultiFileCompareSetupSection(
                     .testTag("button_compare_multi_files")
             ) {
                 if (isComparing) {
-                    CircularProgressIndicator(color = Color.Black, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                    CircularProgressIndicator(color = theme.onAccent, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Comparing...", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
                 } else {
@@ -476,6 +466,7 @@ fun SessionDiffSetupSection(
     isComparing: Boolean,
     onCompareSessions: (CompareHistoryRecord, CompareHistoryRecord) -> Unit
 ) {
+    val theme = LocalMetaTheme.current
     val snapshotHistory = remember(history) { history.filter { it.hasSnapshotFile } }
     var sessionAId by remember(snapshotHistory) { mutableStateOf(snapshotHistory.getOrNull(1)?.id) }
     var sessionBId by remember(snapshotHistory) { mutableStateOf(snapshotHistory.firstOrNull()?.id) }
@@ -486,7 +477,7 @@ fun SessionDiffSetupSection(
     ) {
         Text(
             text = "Compare two saved comparison sessions to track newly appearing or shifting flags over time.",
-            color = TextSecondary,
+            color = theme.textSecondary,
             fontSize = 11.5.sp
         )
 
@@ -495,29 +486,29 @@ fun SessionDiffSetupSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
-                    .background(AmoledBackground)
-                    .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+                    .background(theme.inputBackground)
+                    .border(1.dp, theme.border, RoundedCornerShape(8.dp))
                     .padding(14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Icon(Icons.Default.History, contentDescription = null, tint = TextTertiary, modifier = Modifier.size(24.dp))
+                Icon(Icons.Default.History, contentDescription = null, tint = theme.textTertiary, modifier = Modifier.size(24.dp))
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "Need at least 2 saved comparison sessions with snapshots (${snapshotHistory.size}/2 available). Run 2-File comparisons first.",
-                    color = TextTertiary,
+                    color = theme.textTertiary,
                     fontSize = 11.5.sp
                 )
             }
         } else {
-            Text("SESSION A (EARLIER):", color = TextTertiary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("SESSION A (EARLIER):", color = theme.textTertiary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             snapshotHistory.take(6).forEach { rec ->
                 val isA = sessionAId == rec.id
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (isA) AccentGreenContainer else AmoledBackground)
-                        .border(1.dp, if (isA) AccentGreen else AmoledBorder, RoundedCornerShape(8.dp))
+                        .background(if (isA) theme.accentContainer else theme.inputBackground)
+                        .border(1.dp, if (isA) theme.accent else theme.border, RoundedCornerShape(8.dp))
                         .clickable { sessionAId = rec.id }
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -525,30 +516,30 @@ fun SessionDiffSetupSection(
                 ) {
                     Text(
                         text = "${rec.oldSourceName} → ${rec.newSourceName}",
-                        color = if (isA) AccentGreen else TextPrimary,
+                        color = if (isA) theme.accent else theme.textPrimary,
                         fontSize = 11.5.sp,
                         fontFamily = FontFamily.Monospace,
                         modifier = Modifier.weight(1f)
                     )
                     Text(
                         text = "+${rec.newCount} / -${rec.removedCount}",
-                        color = TextSecondary,
+                        color = theme.textSecondary,
                         fontSize = 10.5.sp,
                         fontFamily = FontFamily.Monospace
                     )
                 }
             }
 
-            HorizontalDivider(color = AmoledBorder)
-            Text("SESSION B (LATER):", color = TextTertiary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            HorizontalDivider(color = theme.divider)
+            Text("SESSION B (LATER):", color = theme.textTertiary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             snapshotHistory.take(6).forEach { rec ->
                 val isB = sessionBId == rec.id
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (isB) AccentGreenContainer else AmoledBackground)
-                        .border(1.dp, if (isB) AccentGreen else AmoledBorder, RoundedCornerShape(8.dp))
+                        .background(if (isB) theme.accentContainer else theme.inputBackground)
+                        .border(1.dp, if (isB) theme.accent else theme.border, RoundedCornerShape(8.dp))
                         .clickable { sessionBId = rec.id }
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -556,14 +547,14 @@ fun SessionDiffSetupSection(
                 ) {
                     Text(
                         text = "${rec.oldSourceName} → ${rec.newSourceName}",
-                        color = if (isB) AccentGreen else TextPrimary,
+                        color = if (isB) theme.accent else theme.textPrimary,
                         fontSize = 11.5.sp,
                         fontFamily = FontFamily.Monospace,
                         modifier = Modifier.weight(1f)
                     )
                     Text(
                         text = "+${rec.newCount} / -${rec.removedCount}",
-                        color = TextSecondary,
+                        color = theme.textSecondary,
                         fontSize = 10.5.sp,
                         fontFamily = FontFamily.Monospace
                     )
@@ -575,12 +566,7 @@ fun SessionDiffSetupSection(
             Button(
                 onClick = { if (recA != null && recB != null) onCompareSessions(recA, recB) },
                 enabled = !isComparing && recA != null && recB != null && recA.id != recB.id,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = AccentGreen,
-                    contentColor = Color.Black,
-                    disabledContainerColor = AmoledCardHover,
-                    disabledContentColor = TextTertiary
-                ),
+                colors = theme.primaryButtonColors(),
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier
                     .fillMaxWidth()

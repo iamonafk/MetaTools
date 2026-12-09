@@ -39,14 +39,7 @@ import androidx.compose.ui.unit.sp
 import com.example.model.FlagCategory
 import com.example.model.SubFlag
 import com.example.model.UniversalFlag
-import com.example.ui.theme.AccentGreen
-import com.example.ui.theme.AmoledBackground
-import com.example.ui.theme.AmoledBorder
-import com.example.ui.theme.AmoledCard
 import com.example.ui.theme.LocalMetaTheme
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
 
 @Composable
 fun CategoryCard(
@@ -167,7 +160,7 @@ fun CategoryCard(
                         contentAlignment = Alignment.Center
                     ) {
                         CircularProgressIndicator(
-                            color = AccentGreen,
+                            color = theme.progressActive,
                             modifier = Modifier.size(28.dp),
                             strokeWidth = 2.5.dp
                         )
@@ -181,8 +174,9 @@ fun CategoryCard(
                     ) {
                         Text(
                             text = "No flags available in this category",
-                            color = TextTertiary,
-                            fontSize = 13.sp
+                            color = theme.textTertiary,
+                            fontFamily = theme.fontBody,
+                            fontSize = theme.scaledSp(13f)
                         )
                     }
                 } else {

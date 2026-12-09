@@ -79,18 +79,7 @@ import com.example.model.MappingGovernanceAuditReport
 import com.example.model.MappingSnapshotRecord
 import com.example.model.MultiFileComparisonReport
 import com.example.model.SessionDiffReport
-import com.example.ui.theme.AccentGreen
-import com.example.ui.theme.AccentGreenContainer
-import com.example.ui.theme.AmoledBackground
-import com.example.ui.theme.AmoledBorder
-import com.example.ui.theme.AmoledCard
-import com.example.ui.theme.DangerRed
-import com.example.ui.theme.InfoBlue
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
-import com.example.ui.theme.UpdatedOrange
-import com.example.ui.theme.WarningYellow
+import com.example.ui.theme.LocalMetaTheme
 
 @Composable
 fun MappingResultSectionsHub(
@@ -169,6 +158,7 @@ fun MappingResultSectionsHub(
     onDeleteHistoryRecord: (String) -> Unit,
     onClearAllHistory: () -> Unit
 ) {
+    val theme = LocalMetaTheme.current
     var prefixMenuExpanded by remember { mutableStateOf(false) }
 
     val updatedUniversalTotal = remember(report) {
@@ -225,19 +215,19 @@ fun MappingResultSectionsHub(
                 val isSelected = activeSection == sec
                 val count = sectionBadgeCount(sec)
                 val accent = when (sec) {
-                    CompareResultSection.NEW_FLAGS, CompareResultSection.NEW_SUBFLAGS -> AccentGreen
-                    CompareResultSection.REMOVED_FLAGS, CompareResultSection.REMOVED_SUBFLAGS, CompareResultSection.INVALID_ENTRIES -> DangerRed
-                    CompareResultSection.UPDATED_FLAGS, CompareResultSection.UPDATED_SUBFLAGS -> UpdatedOrange
-                    CompareResultSection.DUPLICATES -> WarningYellow
-                    CompareResultSection.UNKNOWN_CATEGORIES -> InfoBlue
-                    else -> AccentGreen
+                    CompareResultSection.NEW_FLAGS, CompareResultSection.NEW_SUBFLAGS -> theme.successColor
+                    CompareResultSection.REMOVED_FLAGS, CompareResultSection.REMOVED_SUBFLAGS, CompareResultSection.INVALID_ENTRIES -> theme.errorColor
+                    CompareResultSection.UPDATED_FLAGS, CompareResultSection.UPDATED_SUBFLAGS -> theme.updatedColor
+                    CompareResultSection.DUPLICATES -> theme.warningColor
+                    CompareResultSection.UNKNOWN_CATEGORIES -> theme.infoColor
+                    else -> theme.accent
                 }
 
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (isSelected) accent.copy(alpha = 0.16f) else AmoledCard)
-                        .border(1.dp, if (isSelected) accent else AmoledBorder, RoundedCornerShape(8.dp))
+                        .background(if (isSelected) accent.copy(alpha = 0.16f) else theme.cardContainerColor())
+                        .border(theme.cardBorderWidth, if (isSelected) accent else theme.border, RoundedCornerShape(8.dp))
                         .clickable { onSelectSection(sec) }
                         .padding(horizontal = 10.dp, vertical = 7.dp)
                         .testTag("result_section_${sec.name.lowercase()}"),
@@ -246,8 +236,8 @@ fun MappingResultSectionsHub(
                 ) {
                     Text(
                         text = sec.label,
-                        color = if (isSelected) accent else TextSecondary,
-                        fontSize = 11.5.sp,
+                        color = if (isSelected) accent else theme.textSecondary,
+                        fontSize = theme.scaledSp(11.5f),
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
                         softWrap = false
@@ -255,9 +245,9 @@ fun MappingResultSectionsHub(
                     if (count != null) {
                         Text(
                             text = if (sec == CompareResultSection.MAPPING_HEALTH) "$count%" else "$count",
-                            color = if (isSelected) accent else TextTertiary,
-                            fontSize = 10.5.sp,
-                            fontFamily = FontFamily.Monospace,
+                            color = if (isSelected) accent else theme.textTertiary,
+                            fontSize = theme.scaledSp(10.5f),
+                            fontFamily = theme.fontFlagCode,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             softWrap = false
@@ -275,21 +265,21 @@ fun MappingResultSectionsHub(
                 placeholder = {
                     Text(
                         text = "Search universal, subflag, code, prefix, or multi-keyword...",
-                        color = TextTertiary,
-                        fontSize = 12.sp
+                        color = theme.textTertiary,
+                        fontSize = theme.scaledSp(12f)
                     )
                 },
                 leadingIcon = {
-                    Icon(Icons.Default.Search, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.Search, contentDescription = null, tint = theme.textSecondary, modifier = Modifier.size(18.dp))
                 },
                 trailingIcon = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (searchQuery.isNotBlank()) {
                             IconButton(onClick = { onCommitSearchHistory(searchQuery) }) {
-                                Icon(Icons.Default.History, contentDescription = "Save search", tint = AccentGreen, modifier = Modifier.size(17.dp))
+                                Icon(Icons.Default.History, contentDescription = "Save search", tint = theme.accent, modifier = Modifier.size(17.dp))
                             }
                             IconButton(onClick = onClearSearch) {
-                                Icon(Icons.Default.Clear, contentDescription = "Clear search", tint = TextSecondary, modifier = Modifier.size(17.dp))
+                                Icon(Icons.Default.Clear, contentDescription = "Clear search", tint = theme.textSecondary, modifier = Modifier.size(17.dp))
                             }
                         }
                     }
@@ -297,15 +287,8 @@ fun MappingResultSectionsHub(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onCommitSearchHistory(searchQuery) }),
                 singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = AmoledCard,
-                    unfocusedContainerColor = AmoledCard,
-                    focusedBorderColor = AccentGreen,
-                    unfocusedBorderColor = AmoledBorder,
-                    focusedTextColor = TextPrimary,
-                    unfocusedTextColor = TextPrimary
-                ),
-                shape = RoundedCornerShape(10.dp),
+                colors = theme.outlinedFieldColors(theme.cardContainerColor()),
+                shape = RoundedCornerShape(theme.searchRadius),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("compare_search_input")
@@ -320,21 +303,21 @@ fun MappingResultSectionsHub(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Recent:", color = TextTertiary, fontSize = 10.sp)
+                    Text("Recent:", color = theme.textTertiary, fontSize = theme.scaledSp(10f))
                     compareSearchHistory.take(8).forEach { hist ->
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(AmoledCard)
-                                .border(1.dp, AmoledBorder, RoundedCornerShape(6.dp))
+                                .background(theme.cardContainerColor())
+                                .border(1.dp, theme.border, RoundedCornerShape(6.dp))
                                 .clickable { onSearchQueryChanged(hist) }
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             Text(
                                 text = hist,
-                                color = TextSecondary,
-                                fontSize = 10.5.sp,
-                                fontFamily = FontFamily.Monospace,
+                                color = theme.textSecondary,
+                                fontSize = theme.scaledSp(10.5f),
+                                fontFamily = theme.fontFlagCode,
                                 maxLines = 1,
                                 softWrap = false
                             )
@@ -347,7 +330,7 @@ fun MappingResultSectionsHub(
                         Icon(
                             imageVector = Icons.Default.DeleteSweep,
                             contentDescription = "Clear search history",
-                            tint = TextTertiary,
+                            tint = theme.textTertiary,
                             modifier = Modifier.size(14.dp)
                         )
                     }
@@ -365,14 +348,14 @@ fun MappingResultSectionsHub(
                 FilterToggleChip(
                     label = "★ Favorites (${favoriteFlagNames.size})",
                     selected = favoritesOnly,
-                    accent = WarningYellow,
+                    accent = theme.warningColor,
                     onClick = { onToggleFavoritesOnly(!favoritesOnly) }
                 )
 
                 FilterToggleChip(
                     label = "Only 1 Mapping",
                     selected = onlyInOneMapping,
-                    accent = InfoBlue,
+                    accent = theme.infoColor,
                     onClick = { onToggleOnlyInOneMapping(!onlyInOneMapping) }
                 )
 
@@ -380,7 +363,7 @@ fun MappingResultSectionsHub(
                 FilterToggleChip(
                     label = exactSubLabel,
                     selected = exactSubflagCount != null,
-                    accent = AccentGreen,
+                    accent = theme.accent,
                     onClick = {
                         val next = when (exactSubflagCount) {
                             null -> 0
@@ -398,18 +381,18 @@ fun MappingResultSectionsHub(
                     FilterToggleChip(
                         label = "Prefix: $namespaceFilter",
                         selected = namespaceFilter != "All",
-                        accent = AccentGreen,
+                        accent = theme.accent,
                         onClick = { prefixMenuExpanded = true }
                     )
                     DropdownMenu(
                         expanded = prefixMenuExpanded,
                         onDismissRequest = { prefixMenuExpanded = false },
                         modifier = Modifier
-                            .background(AmoledCard)
-                            .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+                            .background(theme.dialog)
+                            .border(1.dp, theme.border, RoundedCornerShape(8.dp))
                     ) {
                         DropdownMenuItem(
-                            text = { Text("All Prefixes", color = if (namespaceFilter == "All") AccentGreen else TextPrimary, fontSize = 12.sp) },
+                            text = { Text("All Prefixes", color = if (namespaceFilter == "All") theme.accent else theme.textPrimary, fontSize = theme.scaledSp(12f)) },
                             onClick = {
                                 onSelectNamespaceFilter("All")
                                 prefixMenuExpanded = false
@@ -420,8 +403,8 @@ fun MappingResultSectionsHub(
                                 text = {
                                     Text(
                                         text = "${ns.prefix} (${ns.newCount})${if (ns.isThreadsP92) " [P92]" else ""}",
-                                        color = if (namespaceFilter == ns.prefix) AccentGreen else TextPrimary,
-                                        fontSize = 12.sp
+                                        color = if (namespaceFilter == ns.prefix) theme.accent else theme.textPrimary,
+                                        fontSize = theme.scaledSp(12f)
                                     )
                                 },
                                 onClick = {
@@ -441,8 +424,8 @@ fun MappingResultSectionsHub(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(AccentGreenContainer)
-                    .border(1.dp, AccentGreen, RoundedCornerShape(10.dp))
+                    .background(theme.accentContainer)
+                    .border(1.dp, theme.accent, RoundedCornerShape(10.dp))
                     .padding(horizontal = 10.dp, vertical = 8.dp)
                     .testTag("bulk_selection_bar"),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -450,41 +433,41 @@ fun MappingResultSectionsHub(
             ) {
                 Text(
                     text = "${selectedResultKeys.size} selected",
-                    color = AccentGreen,
-                    fontSize = 12.sp,
+                    color = theme.accent,
+                    fontSize = theme.scaledSp(12f),
                     fontWeight = FontWeight.Bold
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "Copy",
-                        color = TextPrimary,
-                        fontSize = 11.5.sp,
+                        color = theme.textPrimary,
+                        fontSize = theme.scaledSp(11.5f),
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .background(AmoledBackground)
+                            .background(theme.background)
                             .clickable(onClick = onBulkCopySelected)
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                     Text(
                         text = "Export",
-                        color = AccentGreen,
-                        fontSize = 11.5.sp,
+                        color = theme.accent,
+                        fontSize = theme.scaledSp(11.5f),
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .background(AmoledBackground)
+                            .background(theme.background)
                             .clickable { onOpenExportDialog(ExportReportType.COMPLETE_CATALOG, null) }
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                     Text(
                         text = "Clear",
-                        color = DangerRed,
-                        fontSize = 11.5.sp,
+                        color = theme.errorColor,
+                        fontSize = theme.scaledSp(11.5f),
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .background(AmoledBackground)
+                            .background(theme.background)
                             .clickable(onClick = onClearResultSelection)
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     )
@@ -526,8 +509,8 @@ fun MappingResultSectionsHub(
                 if (report.parentChildChanges.isNotEmpty()) {
                     Text(
                         text = "PARENT-CHILD RELATIONSHIP MOVEMENTS (${report.parentChildChanges.size})",
-                        color = UpdatedOrange,
-                        fontSize = 11.sp,
+                        color = theme.updatedColor,
+                        fontSize = theme.scaledSp(11f),
                         fontWeight = FontWeight.Bold
                     )
                     report.parentChildChanges.take(8).forEach { pch ->
@@ -719,8 +702,8 @@ fun MappingResultSectionsHub(
                     if (filteredParentMoves.isNotEmpty()) {
                         Text(
                             text = "PARENT-CHILD MOVEMENTS (${filteredParentMoves.size})",
-                            color = UpdatedOrange,
-                            fontSize = 11.sp,
+                            color = theme.updatedColor,
+                            fontSize = theme.scaledSp(11f),
                             fontWeight = FontWeight.Bold
                         )
                         filteredParentMoves.take(40).forEach { pch ->
@@ -895,6 +878,7 @@ private fun ExportReportsHub(
     onDirectCopy: (ExportReportType, ExportFileFormat, String?) -> Unit,
     onDirectShare: (ExportReportType, ExportFileFormat, String?) -> Unit
 ) {
+    val theme = LocalMetaTheme.current
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -905,30 +889,30 @@ private fun ExportReportsHub(
         ) {
             OutlinedButton(
                 onClick = { onOpenExportDialog(ExportReportType.COMPLETE_COMPARISON, null) },
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentGreen),
-                shape = RoundedCornerShape(8.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.accent),
+                shape = RoundedCornerShape(theme.buttonRadius),
                 modifier = Modifier
                     .weight(1f)
-                    .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+                    .border(1.dp, theme.border, RoundedCornerShape(theme.buttonRadius))
                     .testTag("button_export_report")
             ) {
                 Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Custom Save As", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("Custom Save As", fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f), fontWeight = FontWeight.SemiBold)
             }
 
             if (selectedCount > 0) {
                 OutlinedButton(
                     onClick = { onDirectSave(ExportReportType.COMPLETE_CATALOG, ExportFileFormat.JSON, null, true) },
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = WarningYellow),
-                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.warningColor),
+                    shape = RoundedCornerShape(theme.buttonRadius),
                     modifier = Modifier
                         .weight(1f)
-                        .border(1.dp, WarningYellow.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                        .border(1.dp, theme.warningColor.copy(alpha = 0.6f), RoundedCornerShape(theme.buttonRadius))
                 ) {
                     Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Save Selected ($selectedCount)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Save Selected ($selectedCount)", fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f), fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -939,37 +923,39 @@ private fun ExportReportsHub(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(AmoledCard)
-                    .border(1.dp, AmoledBorder, RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(theme.cardRadius))
+                    .background(theme.cardContainerColor())
+                    .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
                     text = type.title + if (catOverride != null) " ($catOverride)" else "",
-                    color = TextPrimary,
-                    fontSize = 13.sp,
+                    color = theme.textPrimary,
+                    fontFamily = theme.fontHeading,
+                    fontSize = theme.scaledSp(13f),
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = type.description,
-                    color = TextSecondary,
-                    fontSize = 11.sp
+                    color = theme.textSecondary,
+                    fontFamily = theme.fontBody,
+                    fontSize = theme.scaledSp(11f)
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    SmallExportAction("JSON", AccentGreen) {
+                    SmallExportAction("JSON", theme.accent) {
                         onDirectSave(type, ExportFileFormat.JSON, catOverride, false)
                     }
-                    SmallExportAction("TXT", InfoBlue) {
+                    SmallExportAction("TXT", theme.infoColor) {
                         onDirectSave(type, ExportFileFormat.TXT, catOverride, false)
                     }
-                    SmallExportAction("Copy", TextPrimary) {
+                    SmallExportAction("Copy", theme.textPrimary) {
                         onDirectCopy(type, ExportFileFormat.TXT, catOverride)
                     }
-                    SmallExportAction("Share", TextSecondary) {
+                    SmallExportAction("Share", theme.textSecondary) {
                         onDirectShare(type, ExportFileFormat.TXT, catOverride)
                     }
                 }
@@ -980,16 +966,17 @@ private fun ExportReportsHub(
 
 @Composable
 private fun SmallExportAction(label: String, color: Color, onClick: () -> Unit) {
+    val theme = LocalMetaTheme.current
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(6.dp))
-            .background(AmoledBackground)
-            .border(1.dp, AmoledBorder, RoundedCornerShape(6.dp))
+            .background(theme.background)
+            .border(1.dp, theme.border, RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text = label, color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Text(text = label, color = color, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11f), fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -1000,18 +987,19 @@ private fun FilterToggleChip(
     accent: Color,
     onClick: () -> Unit
 ) {
+    val theme = LocalMetaTheme.current
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(6.dp))
-            .background(if (selected) accent.copy(alpha = 0.16f) else AmoledCard)
-            .border(1.dp, if (selected) accent else AmoledBorder, RoundedCornerShape(6.dp))
+            .background(if (selected) accent.copy(alpha = 0.16f) else theme.cardContainerColor())
+            .border(1.dp, if (selected) accent else theme.border, RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 9.dp, vertical = 5.dp)
     ) {
         Text(
             text = label,
-            color = if (selected) accent else TextSecondary,
-            fontSize = 11.sp,
+            color = if (selected) accent else theme.textSecondary,
+            fontSize = theme.scaledSp(11f),
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
             softWrap = false
@@ -1025,6 +1013,7 @@ private fun <T> PaginatedSectionList(
     emptyText: String,
     itemContent: @Composable (T) -> Unit
 ) {
+    val theme = LocalMetaTheme.current
     var visibleLimit by remember(items.size) { mutableIntStateOf(60) }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1035,26 +1024,28 @@ private fun <T> PaginatedSectionList(
                     .padding(vertical = 28.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(text = emptyText, color = TextTertiary, fontSize = 13.sp)
+                Text(text = emptyText, color = theme.textTertiary, fontSize = theme.scaledSp(13f))
             }
         } else {
             Text(
                 text = "Showing ${minOf(visibleLimit, items.size)} of ${items.size} entries",
-                color = TextTertiary,
-                fontSize = 11.sp
+                color = theme.textTertiary,
+                fontSize = theme.scaledSp(11f)
             )
             items.take(visibleLimit).forEach { itemContent(it) }
             if (items.size > visibleLimit) {
                 OutlinedButton(
                     onClick = { visibleLimit += 100 },
+                    shape = RoundedCornerShape(theme.buttonRadius),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+                        .border(1.dp, theme.border, RoundedCornerShape(theme.buttonRadius))
                 ) {
                     Text(
                         text = "Load More (+${minOf(100, items.size - visibleLimit)} of ${items.size - visibleLimit} remaining)",
-                        color = AccentGreen,
-                        fontSize = 12.sp,
+                        color = theme.accent,
+                        fontFamily = theme.fontButton,
+                        fontSize = theme.scaledSp(12f),
                         fontWeight = FontWeight.SemiBold
                     )
                 }

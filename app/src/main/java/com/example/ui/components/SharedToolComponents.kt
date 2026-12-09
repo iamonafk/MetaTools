@@ -32,7 +32,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -49,7 +48,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,18 +55,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.data.RecentFileEntry
 import com.example.data.RecentOperationEntry
-import com.example.ui.theme.AccentGreen
-import com.example.ui.theme.AccentGreenContainer
-import com.example.ui.theme.AmoledBackground
-import com.example.ui.theme.AmoledBorder
-import com.example.ui.theme.AmoledCard
-import com.example.ui.theme.AmoledCardHover
-import com.example.ui.theme.DangerRed
-import com.example.ui.theme.InfoBlue
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
-import com.example.ui.theme.WarningYellow
+import com.example.model.AppScreenTarget
+import com.example.ui.theme.LocalMetaTheme
+import com.example.ui.theme.ResolvedMetaTheme
+import com.example.ui.theme.ScreenThemeScope
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -77,7 +67,7 @@ data class ToolSubTabItem<T>(
     val key: T,
     val label: String,
     val badge: String? = null,
-    val accent: Color = AccentGreen,
+    val accent: Color? = null,
     val testTag: String
 )
 
@@ -88,6 +78,7 @@ fun <T> ToolSubTabStrip(
     onSelectTab: (T) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val theme = LocalMetaTheme.current
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -97,15 +88,16 @@ fun <T> ToolSubTabStrip(
     ) {
         tabs.forEach { tab ->
             val selected = tab.key == selectedTab
+            val tabAccent = tab.accent ?: theme.accent
             Row(
                 modifier = Modifier
                     .heightIn(min = 40.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (selected) tab.accent.copy(alpha = 0.16f) else AmoledCard)
+                    .clip(RoundedCornerShape(theme.buttonRadius))
+                    .background(if (selected) tabAccent.copy(alpha = 0.14f) else theme.cardContainerColor())
                     .border(
                         width = 1.dp,
-                        color = if (selected) tab.accent else AmoledBorder,
-                        shape = RoundedCornerShape(10.dp)
+                        color = if (selected) tabAccent else theme.border,
+                        shape = RoundedCornerShape(theme.buttonRadius)
                     )
                     .clickable { onSelectTab(tab.key) }
                     .padding(horizontal = 12.dp, vertical = 8.dp)
@@ -115,8 +107,9 @@ fun <T> ToolSubTabStrip(
             ) {
                 Text(
                     text = tab.label,
-                    color = if (selected) tab.accent else TextSecondary,
-                    fontSize = 12.sp,
+                    color = if (selected) tabAccent else theme.textSecondary,
+                    fontFamily = theme.fontButton,
+                    fontSize = theme.scaledSp(12f),
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1,
                     softWrap = false
@@ -125,14 +118,14 @@ fun <T> ToolSubTabStrip(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .background(if (selected) tab.accent.copy(alpha = 0.22f) else AmoledCardHover)
+                            .background(if (selected) tabAccent.copy(alpha = 0.22f) else theme.cardHover)
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Text(
                             text = tab.badge,
-                            color = if (selected) tab.accent else TextTertiary,
-                            fontSize = 10.sp,
-                            fontFamily = FontFamily.Monospace,
+                            color = if (selected) tabAccent else theme.textTertiary,
+                            fontSize = theme.scaledSp(10f),
+                            fontFamily = theme.fontFlagCode,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             softWrap = false
@@ -144,11 +137,18 @@ fun <T> ToolSubTabStrip(
     }
 }
 
-enum class BannerTone(val accent: Color, val icon: ImageVector) {
-    SUCCESS(AccentGreen, Icons.Default.CheckCircle),
-    WARNING(WarningYellow, Icons.Default.Warning),
-    ERROR(DangerRed, Icons.Default.ErrorOutline),
-    INFO(InfoBlue, Icons.Default.Info)
+enum class BannerTone(val icon: ImageVector) {
+    SUCCESS(Icons.Default.CheckCircle),
+    WARNING(Icons.Default.Warning),
+    ERROR(Icons.Default.ErrorOutline),
+    INFO(Icons.Default.Info);
+
+    fun color(theme: ResolvedMetaTheme): Color = when (this) {
+        SUCCESS -> theme.successColor
+        WARNING -> theme.warningColor
+        ERROR -> theme.errorColor
+        INFO -> theme.infoColor
+    }
 }
 
 @Composable
@@ -161,12 +161,14 @@ fun ValidationNoticeBanner(
     onDismiss: (() -> Unit)? = null,
     testTag: String = "validation_notice_banner"
 ) {
+    val theme = LocalMetaTheme.current
+    val accent = tone.color(theme)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(tone.accent.copy(alpha = 0.12f))
-            .border(1.dp, tone.accent.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(theme.cardRadius))
+            .background(accent.copy(alpha = 0.12f))
+            .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(theme.cardRadius))
             .padding(12.dp)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
@@ -175,27 +177,30 @@ fun ValidationNoticeBanner(
         Icon(
             imageVector = tone.icon,
             contentDescription = title,
-            tint = tone.accent,
+            tint = accent,
             modifier = Modifier.size(20.dp)
         )
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = title,
-                color = tone.accent,
-                fontSize = 12.5.sp,
+                color = accent,
+                fontFamily = theme.fontHeading,
+                fontSize = theme.scaledSp(12.5f),
                 fontWeight = FontWeight.Bold
             )
             Text(
                 text = message,
-                color = TextSecondary,
-                fontSize = 11.5.sp,
+                color = theme.textSecondary,
+                fontFamily = theme.fontBody,
+                fontSize = theme.scaledSp(11.5f),
                 lineHeight = 15.sp
             )
             if (actionLabel != null && onAction != null) {
                 Text(
                     text = actionLabel,
-                    color = tone.accent,
-                    fontSize = 12.sp,
+                    color = accent,
+                    fontFamily = theme.fontButton,
+                    fontSize = theme.scaledSp(12f),
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
                         .padding(top = 4.dp)
@@ -214,7 +219,7 @@ fun ValidationNoticeBanner(
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = "Dismiss notice",
-                    tint = TextSecondary,
+                    tint = theme.textSecondary,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -233,14 +238,15 @@ fun BatchProgressBanner(
     onCancel: () -> Unit,
     testTag: String = "batch_progress_banner"
 ) {
+    val theme = LocalMetaTheme.current
     val progress = if (totalCount <= 0) 0f else (processedCount.toFloat() / totalCount.toFloat()).coerceIn(0f, 1f)
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, AccentGreen.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+            .border(1.dp, theme.accentBorder, RoundedCornerShape(theme.cardRadius))
             .testTag(testTag),
-        colors = CardDefaults.cardColors(containerColor = AmoledCard),
-        shape = RoundedCornerShape(12.dp)
+        colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+        shape = RoundedCornerShape(theme.cardRadius)
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
@@ -254,14 +260,16 @@ fun BatchProgressBanner(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = if (isPaused) "$title (Paused)" else title,
-                        color = TextPrimary,
-                        fontSize = 13.sp,
+                        color = theme.textPrimary,
+                        fontFamily = theme.fontHeading,
+                        fontSize = theme.scaledSp(13f),
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "$processedCount / $totalCount • $currentLabel",
-                        color = TextSecondary,
-                        fontSize = 11.sp,
+                        color = theme.textSecondary,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(11f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -274,7 +282,7 @@ fun BatchProgressBanner(
                         Icon(
                             imageVector = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
                             contentDescription = if (isPaused) "Resume batch" else "Pause batch",
-                            tint = AccentGreen
+                            tint = theme.accent
                         )
                     }
                     IconButton(
@@ -284,15 +292,15 @@ fun BatchProgressBanner(
                         Icon(
                             imageVector = Icons.Default.Cancel,
                             contentDescription = "Cancel batch",
-                            tint = DangerRed
+                            tint = theme.errorColor
                         )
                     }
                 }
             }
             LinearProgressIndicator(
                 progress = { progress },
-                color = AccentGreen,
-                trackColor = AmoledCardHover,
+                color = theme.progressActive,
+                trackColor = theme.progressTrack,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(6.dp)
@@ -310,26 +318,28 @@ fun RecentActivityDrawerCard(
     testTag: String = "recent_activity_card"
 ) {
     if (recentFiles.isEmpty() && recentOps.isEmpty()) return
+    val theme = LocalMetaTheme.current
     val fmt = SimpleDateFormat("MM-dd HH:mm", Locale.US)
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, AmoledBorder, RoundedCornerShape(12.dp))
+            .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
             .testTag(testTag),
-        colors = CardDefaults.cardColors(containerColor = AmoledCard),
-        shape = RoundedCornerShape(12.dp)
+        colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+        shape = RoundedCornerShape(theme.cardRadius)
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(Icons.Default.History, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(16.dp))
+                Icon(Icons.Default.History, contentDescription = null, tint = theme.accent, modifier = Modifier.size(16.dp))
                 Text(
                     text = "RECENT FILES & OPERATIONS",
-                    color = TextTertiary,
-                    fontSize = 11.sp,
+                    color = theme.textTertiary,
+                    fontFamily = theme.fontCategoryHeader,
+                    fontSize = theme.scaledSp(11f),
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.5.sp
                 )
@@ -346,8 +356,8 @@ fun RecentActivityDrawerCard(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(AmoledCardHover)
-                                .border(1.dp, AmoledBorder, RoundedCornerShape(8.dp))
+                                .background(theme.cardHover)
+                                .border(1.dp, theme.border, RoundedCornerShape(8.dp))
                                 .clickable(enabled = onPickRecentFile != null) {
                                     onPickRecentFile?.invoke(file)
                                 }
@@ -356,8 +366,9 @@ fun RecentActivityDrawerCard(
                             Column {
                                 Text(
                                     text = file.fileName,
-                                    color = TextPrimary,
-                                    fontSize = 11.sp,
+                                    color = theme.textPrimary,
+                                    fontFamily = theme.fontBody,
+                                    fontSize = theme.scaledSp(11f),
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     softWrap = false
@@ -365,8 +376,9 @@ fun RecentActivityDrawerCard(
                                 if (file.summary.isNotBlank()) {
                                     Text(
                                         text = file.summary,
-                                        color = TextTertiary,
-                                        fontSize = 10.sp,
+                                        color = theme.textTertiary,
+                                        fontFamily = theme.fontBody,
+                                        fontSize = theme.scaledSp(10f),
                                         maxLines = 1,
                                         softWrap = false
                                     )
@@ -386,25 +398,27 @@ fun RecentActivityDrawerCard(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = op.title,
-                            color = if (op.success) TextPrimary else DangerRed,
-                            fontSize = 11.5.sp,
+                            color = if (op.success) theme.textPrimary else theme.errorColor,
+                            fontFamily = theme.fontBody,
+                            fontSize = theme.scaledSp(11.5f),
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = op.detail,
-                            color = TextTertiary,
-                            fontSize = 10.5.sp,
+                            color = theme.textTertiary,
+                            fontFamily = theme.fontBody,
+                            fontSize = theme.scaledSp(10.5f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                     Text(
                         text = fmt.format(Date(op.timestamp)),
-                        color = TextTertiary,
-                        fontSize = 10.sp,
-                        fontFamily = FontFamily.Monospace
+                        color = theme.textTertiary,
+                        fontSize = theme.scaledSp(10f),
+                        fontFamily = theme.fontFlagCode
                     )
                 }
             }
@@ -421,13 +435,14 @@ fun ToolEmptyStateCard(
     onAction: (() -> Unit)? = null,
     testTag: String = "tool_empty_state"
 ) {
+    val theme = LocalMetaTheme.current
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, AmoledBorder, RoundedCornerShape(14.dp))
+            .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
             .testTag(testTag),
-        colors = CardDefaults.cardColors(containerColor = AmoledCard),
-        shape = RoundedCornerShape(14.dp)
+        colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+        shape = RoundedCornerShape(theme.cardRadius)
     ) {
         Column(
             modifier = Modifier
@@ -440,22 +455,22 @@ fun ToolEmptyStateCard(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(AccentGreenContainer),
+                    .background(theme.accentContainer),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(22.dp))
+                Icon(icon, contentDescription = null, tint = theme.accent, modifier = Modifier.size(22.dp))
             }
-            Text(title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            Text(subtitle, color = TextSecondary, fontSize = 12.sp, lineHeight = 16.sp)
+            Text(title, color = theme.textPrimary, fontFamily = theme.fontHeading, fontSize = theme.scaledSp(14f), fontWeight = FontWeight.Bold)
+            Text(subtitle, color = theme.textSecondary, fontFamily = theme.fontBody, fontSize = theme.scaledSp(12f), lineHeight = 16.sp)
             if (actionLabel != null && onAction != null) {
                 Spacer(modifier = Modifier.height(4.dp))
                 Button(
                     onClick = onAction,
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.heightIn(min = 48.dp)
+                    colors = theme.primaryButtonColors(),
+                    shape = RoundedCornerShape(theme.buttonRadius),
+                    modifier = Modifier.heightIn(min = theme.minTouchTarget)
                 ) {
-                    Text(actionLabel, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text(actionLabel, fontFamily = theme.fontButton, fontWeight = FontWeight.Bold, fontSize = theme.scaledSp(13f))
                 }
             }
         }
@@ -472,95 +487,100 @@ fun QuickTextExportModal(
     onDismiss: () -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, AmoledBorder, RoundedCornerShape(16.dp)),
-            colors = CardDefaults.cardColors(containerColor = AmoledCard),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+        ScreenThemeScope(AppScreenTarget.DIALOGS) {
+            val theme = LocalMetaTheme.current
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, theme.borderHighlight, RoundedCornerShape(theme.dialogRadius)),
+                colors = CardDefaults.cardColors(containerColor = theme.dialog),
+                shape = RoundedCornerShape(theme.dialogRadius)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier.padding(theme.dialogPadding),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        text = title,
-                        color = TextPrimary,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Close export preview", tint = TextSecondary)
-                    }
-                }
-                HorizontalDivider(color = AmoledBorder)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 140.dp, max = 320.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(AmoledBackground)
-                        .border(1.dp, AmoledBorder, RoundedCornerShape(10.dp))
-                        .verticalScroll(rememberScrollState())
-                        .padding(10.dp)
-                ) {
-                    Text(
-                        text = content,
-                        color = TextSecondary,
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                        lineHeight = 15.sp
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = onCopy,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .testTag("export_modal_copy")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp), tint = AccentGreen)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Copy", color = TextPrimary, fontSize = 12.sp)
+                        Text(
+                            text = title,
+                            color = theme.textPrimary,
+                            fontFamily = theme.fontDialog,
+                            fontSize = theme.scaledSp(15f),
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = onDismiss) {
+                            Icon(Icons.Default.Close, contentDescription = "Close export preview", tint = theme.textSecondary)
+                        }
                     }
-                    OutlinedButton(
-                        onClick = onShare,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .testTag("export_modal_share")
-                    ) {
-                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp), tint = InfoBlue)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Share", color = TextPrimary, fontSize = 12.sp)
-                    }
-                }
-                if (onSaveToDevice != null) {
-                    Button(
-                        onClick = onSaveToDevice,
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.Black),
+                    HorizontalDivider(color = theme.divider)
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("export_modal_save")
+                            .heightIn(min = 140.dp, max = 320.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(theme.background)
+                            .border(1.dp, theme.border, RoundedCornerShape(10.dp))
+                            .verticalScroll(rememberScrollState())
+                            .padding(10.dp)
                     ) {
-                        Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Save to Device Storage", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text(
+                            text = content,
+                            color = theme.textSecondary,
+                            fontSize = theme.scaledSp(11f),
+                            fontFamily = theme.fontFlagCode,
+                            lineHeight = 15.sp
+                        )
                     }
-                } else {
-                    TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
-                        Text("Close", color = TextSecondary)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onCopy,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = theme.minTouchTarget)
+                                .testTag("export_modal_copy")
+                        ) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp), tint = theme.accent)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Copy", color = theme.textPrimary, fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f))
+                        }
+                        OutlinedButton(
+                            onClick = onShare,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = theme.minTouchTarget)
+                                .testTag("export_modal_share")
+                        ) {
+                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp), tint = theme.infoColor)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Share", color = theme.textPrimary, fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f))
+                        }
+                    }
+                    if (onSaveToDevice != null) {
+                        Button(
+                            onClick = onSaveToDevice,
+                            colors = theme.primaryButtonColors(),
+                            shape = RoundedCornerShape(theme.buttonRadius),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = theme.minTouchTarget)
+                                .testTag("export_modal_save")
+                        ) {
+                            Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Save to Device Storage", fontFamily = theme.fontButton, fontWeight = FontWeight.Bold, fontSize = theme.scaledSp(13f))
+                        }
+                    } else {
+                        TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
+                            Text("Close", color = theme.textSecondary)
+                        }
                     }
                 }
             }
