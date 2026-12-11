@@ -105,7 +105,8 @@ enum class ActiveToolTab {
     FLAG_ANALYSIS,
     IBACKUP_CONVERTER,
     FLAG_TRANSFER_MANAGER,
-    BACKUP_FILE_MAKER
+    BACKUP_FILE_MAKER,
+    MAPPING_COMPARATOR_BACKUP_UPDATER
 }
 
 data class CategoryCountsSummary(

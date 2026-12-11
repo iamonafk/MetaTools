@@ -63,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.res.stringResource
 import com.example.R
 import com.example.model.CompareMode
 import com.example.model.ExportFileFormat
@@ -141,6 +142,14 @@ fun ToolsScreen(
     if (activeToolTab == ActiveToolTab.BACKUP_FILE_MAKER) {
         BackupFileMakerScreen(
             metaToolsViewModel = viewModel,
+            onBack = { viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARE) },
+            modifier = modifier
+        )
+        return
+    }
+
+    if (activeToolTab == ActiveToolTab.MAPPING_COMPARATOR_BACKUP_UPDATER) {
+        MappingComparatorBackupUpdaterScreen(
             onBack = { viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARE) },
             modifier = modifier
         )
@@ -384,6 +393,13 @@ fun ToolsScreen(
                 isSelected = activeToolTab == ActiveToolTab.BACKUP_FILE_MAKER,
                 onClick = { viewModel.selectToolTab(ActiveToolTab.BACKUP_FILE_MAKER) },
                 testTag = "tab_backup_maker"
+            )
+            ToolSwitcherTab(
+                title = stringResource(R.string.tool_updater_studio_short_tab),
+                icon = Icons.Default.CompareArrows,
+                isSelected = activeToolTab == ActiveToolTab.MAPPING_COMPARATOR_BACKUP_UPDATER,
+                onClick = { viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARATOR_BACKUP_UPDATER) },
+                testTag = "tab_mapping_updater_studio"
             )
         }
 
@@ -736,6 +752,65 @@ fun ToolsScreen(
                     )
                     Text(
                         text = "Create MetaConfig backups from mapping or scratch; export as iBackup, Standard JSON, InstaAir, or HushGram",
+                        color = theme.textSecondary,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(12f),
+                        lineHeight = 15.sp
+                    )
+                }
+
+                Icon(
+                    imageVector = Icons.Default.ChevronRight,
+                    contentDescription = null,
+                    tint = theme.textTertiary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+
+        // Quick Launch Card for Mapping Comparator & Backup Updater Studio
+        Card(
+            onClick = { viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARATOR_BACKUP_UPDATER) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(theme.cardBorderWidth, theme.accentBorder, RoundedCornerShape(theme.cardRadius))
+                .testTag("card_open_mapping_updater_studio"),
+            shape = RoundedCornerShape(theme.cardRadius),
+            colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor())
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(theme.accentContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CompareArrows,
+                        contentDescription = null,
+                        tint = theme.accent,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Mapping Comparator & Backup Updater",
+                        color = theme.textPrimary,
+                        fontFamily = theme.fontHeading,
+                        fontSize = theme.scaledSp(14f),
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Automatically compare a new Instagram mapping with your active mapping, detect new flags and integrate selected entries into an existing backup safely.",
                         color = theme.textSecondary,
                         fontFamily = theme.fontBody,
                         fontSize = theme.scaledSp(12f),

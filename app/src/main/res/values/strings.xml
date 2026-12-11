@@ -1,3 +1,19 @@
 <resources>
     <string name="app_name">MetaTools</string>
+    <string name="tool_updater_studio_title">Mapping Comparator &amp; Backup Updater</string>
+    <string name="tool_updater_studio_short_tab">Updater Studio</string>
+    <string name="tool_updater_studio_description">Automatically compare a new Instagram mapping with your active mapping, detect new flags and integrate selected entries into an existing backup safely.</string>
+    <string name="tool_updater_step_import_mapping">1. Mapping</string>
+    <string name="tool_updater_step_compare">2. Compare</string>
+    <string name="tool_updater_step_import_backup">3. Backup</string>
+    <string name="tool_updater_step_select_flags">4. Select</string>
+    <string name="tool_updater_step_configure_values">5. Configure</string>
+    <string name="tool_updater_step_preview">6. Preview</string>
+    <string name="tool_updater_step_export">7. Export</string>
+    <string name="tool_updater_back_cd">Back to Tools</string>
+    <string name="tool_updater_undo_cd">Undo last action</string>
+    <string name="tool_updater_redo_cd">Redo last action</string>
+    <string name="tool_updater_menu_cd">Studio options menu</string>
+    <string name="tool_updater_scroll_top_cd">Scroll to beginning</string>
+    <string name="tool_updater_save_session_cd">Save studio session</string>
 </resources>
