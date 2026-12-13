@@ -51,6 +51,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -129,6 +130,12 @@ fun MappingComparatorBackupUpdaterScreen(
         val state by viewModel.uiState.collectAsStateWithLifecycle()
         val listState = rememberLazyListState()
         val scope = rememberCoroutineScope()
+
+        LaunchedEffect(Unit) {
+            com.example.data.MappingCompareHandoff.consumePending()?.let { payload ->
+                viewModel.loadComparedMappingsFromHandoff(payload)
+            }
+        }
         val showScrollTop by remember { derivedStateOf { listState.firstVisibleItemIndex >= 3 } }
 
         // Local UI-only overlay/dialog states

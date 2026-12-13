@@ -62,10 +62,16 @@ import com.example.model.CatalogFlagItem
 import com.example.model.CatalogScopeFilter
 import com.example.model.CatalogSortOption
 import com.example.model.CategoryValidationResult
+import com.example.model.ChangelogCompareResult
+import com.example.model.ChangelogDocument
+import com.example.model.ChangelogExportFormat
+import com.example.model.ChangelogSectionType
+import com.example.model.ChangelogTemplateConfig
 import com.example.model.CompareFilterTab
 import com.example.model.CompareHistoryRecord
 import com.example.model.CompareQuickFilter
 import com.example.model.CompareResultSection
+import com.example.model.ComparisonFilterConfig
 import com.example.model.ComparisonReport
 import com.example.model.CustomRuleType
 import com.example.model.CustomValidationRule
@@ -73,13 +79,80 @@ import com.example.model.ExportFileFormat
 import com.example.model.ExportReportType
 import com.example.model.FlagActivityHistoryItem
 import com.example.model.FlagChangeStatus
+import com.example.model.FlagVersionLifecycle
 import com.example.model.FrequentlyModifiedFlagItem
 import com.example.model.GrowthForecastReport
+import com.example.model.MappingAnalyticsSummaryMetrics
 import com.example.model.MappingGovernanceAuditReport
 import com.example.model.MappingSnapshotRecord
 import com.example.model.MultiFileComparisonReport
+import com.example.model.SavedChangelogRecord
+import com.example.model.SavedMappingVersionEntry
 import com.example.model.SessionDiffReport
 import com.example.ui.theme.LocalMetaTheme
+
+data class MappingToolUpgradeState(
+    val changelogDocument: ChangelogDocument? = null,
+    val changelogRawText: String = "",
+    val changelogApplication: String = "Instagram",
+    val changelogVersion: String = "",
+    val activeTemplate: ChangelogTemplateConfig = ChangelogTemplateConfig(),
+    val availableTemplates: List<ChangelogTemplateConfig> = emptyList(),
+    val canUndoChangelog: Boolean = false,
+    val canRedoChangelog: Boolean = false,
+    val savedChangelogs: List<SavedChangelogRecord> = emptyList(),
+    val changelogCompareResult: ChangelogCompareResult? = null,
+    val filterConfig: ComparisonFilterConfig = ComparisonFilterConfig(),
+    val savedFilterPresets: List<ComparisonFilterConfig> = emptyList(),
+    val analyticsMetrics: MappingAnalyticsSummaryMetrics? = null,
+    val versionHistory: List<SavedMappingVersionEntry> = emptyList(),
+    val flagTimelineQuery: String = "",
+    val flagTimelineResult: FlagVersionLifecycle? = null
+)
+
+data class MappingToolUpgradeCallbacks(
+    val onChangelogAppChange: (String) -> Unit = {},
+    val onChangelogVersionChange: (String) -> Unit = {},
+    val onSelectChangelogTemplate: (String) -> Unit = {},
+    val onSaveChangelogTemplate: (ChangelogTemplateConfig) -> Unit = {},
+    val onDeleteChangelogTemplate: (String) -> Unit = {},
+    val onRestoreDefaultTemplates: () -> Unit = {},
+    val onEditChangelogRaw: (String) -> Unit = {},
+    val onUpdateChangelogCustomSection: (String, String) -> Unit = { _, _ -> },
+    val onUndoChangelog: () -> Unit = {},
+    val onRedoChangelog: () -> Unit = {},
+    val onRegenerateChangelog: () -> Unit = {},
+    val onCopyChangelogComplete: () -> Unit = {},
+    val onCopyChangelogSection: (ChangelogSectionType) -> Unit = {},
+    val onShareChangelogText: () -> Unit = {},
+    val onShareChangelogFile: (ChangelogExportFormat) -> Unit = {},
+    val onSaveChangelogSaf: (ChangelogExportFormat) -> Unit = {},
+    val onSaveChangelogToLibrary: (String) -> Unit = {},
+    val onLoadSavedChangelog: (SavedChangelogRecord) -> Unit = {},
+    val onRenameSavedChangelog: (String, String) -> Unit = { _, _ -> },
+    val onDuplicateSavedChangelog: (String) -> Unit = {},
+    val onToggleFavoriteSavedChangelog: (String) -> Unit = {},
+    val onTogglePinSavedChangelog: (String) -> Unit = {},
+    val onDeleteSavedChangelog: (String) -> Unit = {},
+    val onCompareSavedChangelogs: (SavedChangelogRecord, SavedChangelogRecord) -> Unit = { _, _ -> },
+    val onClearChangelogCompare: () -> Unit = {},
+    val onMultiExportSavedChangelogs: (List<SavedChangelogRecord>, ChangelogExportFormat) -> Unit = { _, _ -> },
+    val onUpdateFilterConfig: (ComparisonFilterConfig) -> Unit = {},
+    val onResetComparisonFilters: () -> Unit = {},
+    val onSaveFilterPreset: (String) -> Unit = {},
+    val onApplyFilterPreset: (ComparisonFilterConfig) -> Unit = {},
+    val onDeleteFilterPreset: (String) -> Unit = {},
+    val onRevalidateMapping: () -> Unit = {},
+    val onExportValidationReport: () -> Unit = {},
+    val onSendToBackupUpdater: () -> Unit = {},
+    val onSaveMappingVersion: (Boolean, String, String?) -> Unit = { _, _, _ -> },
+    val onRenameMappingVersion: (String, String, String?) -> Unit = { _, _, _ -> },
+    val onDeleteMappingVersion: (String) -> Unit = {},
+    val onCompareTwoMappingVersions: (SavedMappingVersionEntry, SavedMappingVersionEntry) -> Unit = { _, _ -> },
+    val onRestoreMappingVersion: (SavedMappingVersionEntry, Boolean) -> Unit = { _, _ -> },
+    val onLookupFlagTimeline: (String) -> Unit = {},
+    val onExportMappingHistory: (Boolean) -> Unit = {}
+)
 
 @Composable
 fun MappingResultSectionsHub(
@@ -156,7 +229,9 @@ fun MappingResultSectionsHub(
     compareHistory: List<CompareHistoryRecord>,
     onLoadHistoryRecord: (CompareHistoryRecord) -> Unit,
     onDeleteHistoryRecord: (String) -> Unit,
-    onClearAllHistory: () -> Unit
+    onClearAllHistory: () -> Unit,
+    upgradeState: MappingToolUpgradeState = MappingToolUpgradeState(),
+    upgradeCallbacks: MappingToolUpgradeCallbacks = MappingToolUpgradeCallbacks()
 ) {
     val theme = LocalMetaTheme.current
     var prefixMenuExpanded by remember { mutableStateOf(false) }
@@ -180,6 +255,10 @@ fun MappingResultSectionsHub(
 
     fun sectionBadgeCount(sec: CompareResultSection): Int? = when (sec) {
         CompareResultSection.OVERVIEW -> null
+        CompareResultSection.CHANGELOG -> upgradeState.changelogDocument?.summary?.let { it.newFlagsCount + it.modifiedUniversalFlagsCount + it.removedFlagsCount }
+        CompareResultSection.ANALYTICS -> upgradeState.analyticsMetrics?.newUniversalCount
+        CompareResultSection.SIDE_BY_SIDE -> report.newFlags.size + report.removedFlags.size + updatedUniversalTotal
+        CompareResultSection.VERSION_HISTORY -> upgradeState.versionHistory.size
         CompareResultSection.COMPLETE_CATALOG -> report.catalogFlags.size
         CompareResultSection.NEW_FLAGS -> report.newFlags.size
         CompareResultSection.REMOVED_FLAGS -> report.removedFlags.size
@@ -257,8 +336,31 @@ fun MappingResultSectionsHub(
             }
         }
 
-        // 2. Global Search Box + Recent Searches + Advanced Filters
-        if (activeSection !in setOf(CompareResultSection.EXPORT_REPORTS, CompareResultSection.GOVERNANCE, CompareResultSection.GRAPHS_TRENDS, CompareResultSection.SNAPSHOTS_RULES)) {
+        // 2. Scope Filters, Validation & Backup Updater Handoff Bar
+        MappingCompareControlsAndHandoffBar(
+            filterConfig = upgradeState.filterConfig,
+            savedPresets = upgradeState.savedFilterPresets,
+            onUpdateFilterConfig = upgradeCallbacks.onUpdateFilterConfig,
+            onResetFilters = upgradeCallbacks.onResetComparisonFilters,
+            onSavePreset = upgradeCallbacks.onSaveFilterPreset,
+            onApplyPreset = upgradeCallbacks.onApplyFilterPreset,
+            onDeletePreset = upgradeCallbacks.onDeleteFilterPreset,
+            onRevalidateMapping = upgradeCallbacks.onRevalidateMapping,
+            onExportValidationReport = upgradeCallbacks.onExportValidationReport,
+            onSendToBackupUpdater = upgradeCallbacks.onSendToBackupUpdater
+        )
+
+        // 3. Global Search Box + Recent Searches + Advanced Filters
+        if (activeSection !in setOf(
+                CompareResultSection.EXPORT_REPORTS,
+                CompareResultSection.GOVERNANCE,
+                CompareResultSection.GRAPHS_TRENDS,
+                CompareResultSection.SNAPSHOTS_RULES,
+                CompareResultSection.CHANGELOG,
+                CompareResultSection.VERSION_HISTORY,
+                CompareResultSection.ANALYTICS
+            )
+        ) {
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = onSearchQueryChanged,
@@ -529,6 +631,90 @@ fun MappingResultSectionsHub(
                     onLoadRecord = onLoadHistoryRecord,
                     onDeleteRecord = onDeleteHistoryRecord,
                     onClearAll = onClearAllHistory
+                )
+            }
+
+            CompareResultSection.CHANGELOG -> {
+                MappingChangelogSection(
+                    document = upgradeState.changelogDocument,
+                    rawText = upgradeState.changelogRawText,
+                    applicationInput = upgradeState.changelogApplication,
+                    versionInput = upgradeState.changelogVersion,
+                    activeTemplate = upgradeState.activeTemplate,
+                    availableTemplates = upgradeState.availableTemplates,
+                    canUndo = upgradeState.canUndoChangelog,
+                    canRedo = upgradeState.canRedoChangelog,
+                    savedChangelogs = upgradeState.savedChangelogs,
+                    changelogCompareResult = upgradeState.changelogCompareResult,
+                    onApplicationChange = upgradeCallbacks.onChangelogAppChange,
+                    onVersionChange = upgradeCallbacks.onChangelogVersionChange,
+                    onSelectTemplate = upgradeCallbacks.onSelectChangelogTemplate,
+                    onSaveTemplate = upgradeCallbacks.onSaveChangelogTemplate,
+                    onDeleteTemplate = upgradeCallbacks.onDeleteChangelogTemplate,
+                    onRestoreDefaultTemplates = upgradeCallbacks.onRestoreDefaultTemplates,
+                    onEditRawText = upgradeCallbacks.onEditChangelogRaw,
+                    onUpdateCustomSection = upgradeCallbacks.onUpdateChangelogCustomSection,
+                    onUndo = upgradeCallbacks.onUndoChangelog,
+                    onRedo = upgradeCallbacks.onRedoChangelog,
+                    onRegenerate = upgradeCallbacks.onRegenerateChangelog,
+                    onCopyComplete = upgradeCallbacks.onCopyChangelogComplete,
+                    onCopySection = upgradeCallbacks.onCopyChangelogSection,
+                    onShareText = upgradeCallbacks.onShareChangelogText,
+                    onShareFile = upgradeCallbacks.onShareChangelogFile,
+                    onSaveExportViaSaf = upgradeCallbacks.onSaveChangelogSaf,
+                    onSaveToLibrary = upgradeCallbacks.onSaveChangelogToLibrary,
+                    onLoadSavedChangelog = upgradeCallbacks.onLoadSavedChangelog,
+                    onRenameSavedChangelog = upgradeCallbacks.onRenameSavedChangelog,
+                    onDuplicateSavedChangelog = upgradeCallbacks.onDuplicateSavedChangelog,
+                    onToggleFavoriteSavedChangelog = upgradeCallbacks.onToggleFavoriteSavedChangelog,
+                    onTogglePinSavedChangelog = upgradeCallbacks.onTogglePinSavedChangelog,
+                    onDeleteSavedChangelog = upgradeCallbacks.onDeleteSavedChangelog,
+                    onCompareSavedChangelogs = upgradeCallbacks.onCompareSavedChangelogs,
+                    onClearChangelogCompare = upgradeCallbacks.onClearChangelogCompare,
+                    onMultiExportSavedChangelogs = upgradeCallbacks.onMultiExportSavedChangelogs
+                )
+            }
+
+            CompareResultSection.ANALYTICS -> {
+                MappingAnalyticsSummaryDashboard(
+                    report = report,
+                    metrics = upgradeState.analyticsMetrics,
+                    onSelectCategoryInCatalog = { cat ->
+                        onSelectCatalogCategory(cat)
+                        onSelectSection(CompareResultSection.COMPLETE_CATALOG)
+                    },
+                    onOpenFlagDetail = onOpenFlagDetail,
+                    onCopyCategoryFlags = onCopyAllInCategory,
+                    onExportCategory = { cat ->
+                        onOpenExportDialog(ExportReportType.SINGLE_CATEGORY_EXPORT, cat)
+                    },
+                    onFilterByNamespace = { prefix ->
+                        onSelectNamespaceFilter(prefix)
+                        onSelectSection(CompareResultSection.COMPLETE_CATALOG)
+                    }
+                )
+            }
+
+            CompareResultSection.SIDE_BY_SIDE -> {
+                SideBySideComparisonSection(
+                    report = report,
+                    searchQuery = searchQuery,
+                    onOpenFlagDetail = onOpenFlagDetail
+                )
+            }
+
+            CompareResultSection.VERSION_HISTORY -> {
+                MappingVersionHistoryAndTimelineSection(
+                    versions = upgradeState.versionHistory,
+                    timelineQuery = upgradeState.flagTimelineQuery,
+                    timelineResult = upgradeState.flagTimelineResult,
+                    onSaveCurrentVersion = upgradeCallbacks.onSaveMappingVersion,
+                    onRenameVersion = upgradeCallbacks.onRenameMappingVersion,
+                    onDeleteVersion = upgradeCallbacks.onDeleteMappingVersion,
+                    onCompareTwoVersions = upgradeCallbacks.onCompareTwoMappingVersions,
+                    onRestoreVersionIntoCompare = upgradeCallbacks.onRestoreMappingVersion,
+                    onLookupFlagTimeline = upgradeCallbacks.onLookupFlagTimeline,
+                    onExportHistory = upgradeCallbacks.onExportMappingHistory
                 )
             }
 

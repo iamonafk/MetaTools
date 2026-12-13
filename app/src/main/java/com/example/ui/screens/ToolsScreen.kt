@@ -65,6 +65,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.res.stringResource
 import com.example.R
+import com.example.data.MappingChangelogEngine
+import com.example.model.ChangelogExportFormat
 import com.example.model.CompareMode
 import com.example.model.ExportFileFormat
 import com.example.model.ExportReportType
@@ -75,6 +77,9 @@ import com.example.ui.components.MappingHistorySection
 import com.example.ui.components.MappingResultSectionsHub
 import com.example.ui.components.MappingSourceSelectorCard
 import com.example.ui.components.MappingThreeWaySetupAndResultsCard
+import com.example.ui.components.MappingToolUpgradeCallbacks
+import com.example.ui.components.MappingToolUpgradeState
+import com.example.ui.components.MappingVersionHistoryAndTimelineSection
 import com.example.ui.components.MultiCategoryFilterDialog
 import com.example.ui.components.MultiFileCompareSetupSection
 import com.example.ui.components.PasteMappingJsonDialog
@@ -204,6 +209,22 @@ fun ToolsScreen(
     val frequentlyModified by viewModel.frequentlyModifiedFlags.collectAsStateWithLifecycle()
     val flagActivityTimeline by viewModel.flagActivityTimeline.collectAsStateWithLifecycle()
     val activitySearchQuery by viewModel.activitySearchQuery.collectAsStateWithLifecycle()
+    val changelogDocument by viewModel.currentChangelogDoc.collectAsStateWithLifecycle()
+    val changelogRawText by viewModel.changelogRawText.collectAsStateWithLifecycle()
+    val changelogApplication by viewModel.changelogApplication.collectAsStateWithLifecycle()
+    val changelogVersion by viewModel.changelogVersion.collectAsStateWithLifecycle()
+    val activeChangelogTemplate by viewModel.activeChangelogTemplate.collectAsStateWithLifecycle()
+    val availableChangelogTemplates by viewModel.availableChangelogTemplates.collectAsStateWithLifecycle()
+    val canUndoChangelog by viewModel.canUndoChangelog.collectAsStateWithLifecycle()
+    val canRedoChangelog by viewModel.canRedoChangelog.collectAsStateWithLifecycle()
+    val savedChangelogs by viewModel.savedChangelogs.collectAsStateWithLifecycle()
+    val changelogCompareResult by viewModel.changelogCompareResult.collectAsStateWithLifecycle()
+    val comparisonFilterConfig by viewModel.comparisonFilterConfig.collectAsStateWithLifecycle()
+    val savedFilterPresets by viewModel.savedFilterPresets.collectAsStateWithLifecycle()
+    val analyticsMetrics by viewModel.analyticsMetrics.collectAsStateWithLifecycle()
+    val mappingVersionHistory by viewModel.mappingVersionHistory.collectAsStateWithLifecycle()
+    val flagTimelineQuery by viewModel.flagTimelineQuery.collectAsStateWithLifecycle()
+    val flagTimelineResult by viewModel.flagTimelineResult.collectAsStateWithLifecycle()
 
     var showExportDialog by remember { mutableStateOf(false) }
     var showMultiCategoryDialog by remember { mutableStateOf(false) }
@@ -218,6 +239,8 @@ fun ToolsScreen(
     var pendingExportSelectedOnly by remember { mutableStateOf(false) }
     var pendingSpecializedKind by remember { mutableStateOf<String?>(null) }
     var pendingSpecializedFormat by remember { mutableStateOf(ExportFileFormat.JSON) }
+    var pendingTextExportContent by remember { mutableStateOf<String?>(null) }
+    var pendingTextExportToast by remember { mutableStateOf("Export saved") }
 
     val multiSlotFileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -277,6 +300,16 @@ fun ToolsScreen(
                 selectedOnly = pendingExportSelectedOnly
             )
         }
+    }
+
+    val genericTextExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("*/*")
+    ) { uri: Uri? ->
+        val content = pendingTextExportContent
+        if (uri != null && content != null) {
+            viewModel.saveRawTextToUri(uri, content, pendingTextExportToast)
+        }
+        pendingTextExportContent = null
     }
 
     LaunchedEffect(Unit) {
@@ -1111,15 +1144,130 @@ fun ToolsScreen(
                 compareHistory = compareHistory,
                 onLoadHistoryRecord = { viewModel.loadHistorySession(it) },
                 onDeleteHistoryRecord = { viewModel.deleteHistorySession(it) },
-                onClearAllHistory = { viewModel.clearAllCompareHistory() }
+                onClearAllHistory = { viewModel.clearAllCompareHistory() },
+                upgradeState = MappingToolUpgradeState(
+                    changelogDocument = changelogDocument,
+                    changelogRawText = changelogRawText,
+                    changelogApplication = changelogApplication,
+                    changelogVersion = changelogVersion,
+                    activeTemplate = activeChangelogTemplate,
+                    availableTemplates = availableChangelogTemplates,
+                    canUndoChangelog = canUndoChangelog,
+                    canRedoChangelog = canRedoChangelog,
+                    savedChangelogs = savedChangelogs,
+                    changelogCompareResult = changelogCompareResult,
+                    filterConfig = comparisonFilterConfig,
+                    savedFilterPresets = savedFilterPresets,
+                    analyticsMetrics = analyticsMetrics,
+                    versionHistory = mappingVersionHistory,
+                    flagTimelineQuery = flagTimelineQuery,
+                    flagTimelineResult = flagTimelineResult
+                ),
+                upgradeCallbacks = MappingToolUpgradeCallbacks(
+                    onChangelogAppChange = { viewModel.setChangelogApplication(it) },
+                    onChangelogVersionChange = { viewModel.setChangelogVersion(it) },
+                    onSelectChangelogTemplate = { viewModel.selectChangelogTemplate(it) },
+                    onSaveChangelogTemplate = { viewModel.saveOrUpdateChangelogTemplate(it) },
+                    onDeleteChangelogTemplate = { viewModel.deleteChangelogTemplate(it) },
+                    onRestoreDefaultTemplates = { viewModel.restoreDefaultChangelogTemplates() },
+                    onEditChangelogRaw = { viewModel.editChangelogRawText(it) },
+                    onUpdateChangelogCustomSection = { t, b -> viewModel.updateChangelogCustomSection(t, b) },
+                    onUndoChangelog = { viewModel.undoChangelogEdit() },
+                    onRedoChangelog = { viewModel.redoChangelogEdit() },
+                    onRegenerateChangelog = { viewModel.regenerateChangelog() },
+                    onCopyChangelogComplete = { viewModel.copyChangelogComplete() },
+                    onCopyChangelogSection = { viewModel.copyChangelogSection(it) },
+                    onShareChangelogText = { viewModel.shareChangelogAsText() },
+                    onShareChangelogFile = { viewModel.shareChangelogAsFile(it) },
+                    onSaveChangelogSaf = { fmt ->
+                        val doc = changelogDocument
+                        val content = viewModel.buildChangelogExportContent(fmt)
+                        if (doc != null && content.isNotBlank()) {
+                            pendingTextExportContent = content
+                            pendingTextExportToast = "Saved ${fmt.label} changelog"
+                            genericTextExportLauncher.launch(
+                                MappingChangelogEngine.suggestedFileName(doc.application, doc.version, fmt.extension)
+                            )
+                        }
+                    },
+                    onSaveChangelogToLibrary = { viewModel.saveCurrentChangelogToLibrary(it) },
+                    onLoadSavedChangelog = { viewModel.loadSavedChangelog(it) },
+                    onRenameSavedChangelog = { id, title -> viewModel.renameSavedChangelog(id, title) },
+                    onDuplicateSavedChangelog = { viewModel.duplicateSavedChangelog(it) },
+                    onToggleFavoriteSavedChangelog = { viewModel.toggleSavedChangelogFavorite(it) },
+                    onTogglePinSavedChangelog = { viewModel.toggleSavedChangelogPin(it) },
+                    onDeleteSavedChangelog = { viewModel.deleteSavedChangelog(it) },
+                    onCompareSavedChangelogs = { l, r -> viewModel.compareTwoSavedChangelogs(l, r) },
+                    onClearChangelogCompare = { viewModel.clearChangelogCompareResult() },
+                    onMultiExportSavedChangelogs = { records, fmt ->
+                        val bundled = MappingChangelogEngine.buildMultiChangelogExport(records, fmt)
+                        if (bundled.isNotBlank()) {
+                            pendingTextExportContent = bundled
+                            pendingTextExportToast = "Exported ${records.size} changelogs (${fmt.label})"
+                            genericTextExportLauncher.launch("MetaTools_Changelogs_Bundle.${fmt.extension}")
+                        }
+                    },
+                    onUpdateFilterConfig = { viewModel.updateComparisonFilterConfig(it) },
+                    onResetComparisonFilters = { viewModel.resetComparisonFilters() },
+                    onSaveFilterPreset = { viewModel.saveComparisonFilterPreset(it) },
+                    onApplyFilterPreset = { viewModel.applyComparisonFilterPreset(it) },
+                    onDeleteFilterPreset = { viewModel.deleteComparisonFilterPreset(it) },
+                    onRevalidateMapping = { viewModel.revalidateCurrentComparison() },
+                    onExportValidationReport = {
+                        val txt = viewModel.buildValidationReportText()
+                        if (txt.isNotBlank()) {
+                            pendingTextExportContent = txt
+                            pendingTextExportToast = "Saved validation report"
+                            genericTextExportLauncher.launch("Mapping_Validation_Report.txt")
+                        }
+                    },
+                    onSendToBackupUpdater = { viewModel.sendComparisonToBackupUpdater() },
+                    onSaveMappingVersion = { isNew, lbl, ver -> viewModel.saveCurrentMappingVersion(isNew, lbl, ver) },
+                    onRenameMappingVersion = { id, lbl, ver -> viewModel.renameMappingVersion(id, lbl, ver) },
+                    onDeleteMappingVersion = { viewModel.deleteMappingVersion(it) },
+                    onCompareTwoMappingVersions = { a, b -> viewModel.compareTwoMappingVersions(a, b) },
+                    onRestoreMappingVersion = { e, asOld -> viewModel.restoreMappingVersionIntoCompare(e, asOld) },
+                    onLookupFlagTimeline = { viewModel.lookupFlagTimeline(it) },
+                    onExportMappingHistory = { asJson ->
+                        val content = viewModel.buildMappingHistoryExportText(asJson)
+                        if (content.isNotBlank()) {
+                            pendingTextExportContent = content
+                            pendingTextExportToast = "Saved mapping version history"
+                            genericTextExportLauncher.launch(if (asJson) "Mapping_History.json" else "Mapping_History.txt")
+                        }
+                    }
+                )
             )
-        } else if (compareHistory.isNotEmpty()) {
-            MappingHistorySection(
-                history = compareHistory,
-                onLoadRecord = { viewModel.loadHistorySession(it) },
-                onDeleteRecord = { viewModel.deleteHistorySession(it) },
-                onClearAll = { viewModel.clearAllCompareHistory() }
-            )
+        } else {
+            if (compareHistory.isNotEmpty()) {
+                MappingHistorySection(
+                    history = compareHistory,
+                    onLoadRecord = { viewModel.loadHistorySession(it) },
+                    onDeleteRecord = { viewModel.deleteHistorySession(it) },
+                    onClearAll = { viewModel.clearAllCompareHistory() }
+                )
+            }
+            if (mappingVersionHistory.isNotEmpty() || newSource != null) {
+                MappingVersionHistoryAndTimelineSection(
+                    versions = mappingVersionHistory,
+                    timelineQuery = flagTimelineQuery,
+                    timelineResult = flagTimelineResult,
+                    onSaveCurrentVersion = { isNew, lbl, ver -> viewModel.saveCurrentMappingVersion(isNew, lbl, ver) },
+                    onRenameVersion = { id, lbl, ver -> viewModel.renameMappingVersion(id, lbl, ver) },
+                    onDeleteVersion = { viewModel.deleteMappingVersion(it) },
+                    onCompareTwoVersions = { a, b -> viewModel.compareTwoMappingVersions(a, b) },
+                    onRestoreVersionIntoCompare = { e, asOld -> viewModel.restoreMappingVersionIntoCompare(e, asOld) },
+                    onLookupFlagTimeline = { viewModel.lookupFlagTimeline(it) },
+                    onExportHistory = { asJson ->
+                        val content = viewModel.buildMappingHistoryExportText(asJson)
+                        if (content.isNotBlank()) {
+                            pendingTextExportContent = content
+                            pendingTextExportToast = "Saved mapping version history"
+                            genericTextExportLauncher.launch(if (asJson) "Mapping_History.json" else "Mapping_History.txt")
+                        }
+                    }
+                )
+            }
         }
 
         // Section: Other Utilities

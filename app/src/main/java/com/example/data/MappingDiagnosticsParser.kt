@@ -195,6 +195,18 @@ object MappingDiagnosticsParser {
             val universalName = parts[1].trim()
 
             if (universalCode.isEmpty() || universalName.isEmpty()) {
+                if (parts.size > 2) {
+                    subFlagConsistencyIssues.add(
+                        DiagnosticIssue(
+                            type = DiagnosticIssueType.MISSING_PARENT_RELATIONSHIP,
+                            entryIndex = idx,
+                            rawEntry = trimmed,
+                            flagName = universalName,
+                            flagCode = universalCode,
+                            reason = "Sub-flags found without a valid parent universal flag (missing parent code or name)"
+                        )
+                    )
+                }
                 missingNameEntries.add(
                     DiagnosticIssue(
                         type = DiagnosticIssueType.MISSING_NAME,

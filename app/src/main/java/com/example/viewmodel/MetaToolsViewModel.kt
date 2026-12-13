@@ -11,13 +11,19 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.CompareSearchIndex
 import com.example.data.FlagAnalysisAdvancedEngine
 import com.example.data.FlagAnalysisEngine
+import com.example.data.FlagAnalysisSearchEngine
+import com.example.data.MappingChangelogEngine
+import com.example.data.MappingChangelogStorage
 import com.example.data.MappingCompareEngine
+import com.example.data.MappingCompareHandoff
+import com.example.data.MappingCompareHandoffPayload
 import com.example.data.MappingDiagnosticsParser
 import com.example.data.MappingGovernanceEngine
 import com.example.data.MappingIndex
 import com.example.data.MappingIndexService
 import com.example.data.MappingIntelligenceAnalyzer
 import com.example.data.MappingResult
+import com.example.data.MappingVersionHistoryEngine
 import com.example.data.MetaConfigRepository
 import com.example.data.MetaToolsSharedUtils
 import com.example.data.StreamingJsonIo
@@ -35,6 +41,12 @@ import com.example.model.CatalogScopeFilter
 import com.example.model.CatalogSortOption
 import com.example.model.CategoryDistributionStat
 import com.example.model.CategoryValidationResult
+import com.example.model.ChangelogCompareResult
+import com.example.model.ChangelogDocument
+import com.example.model.ChangelogEditorSnapshot
+import com.example.model.ChangelogExportFormat
+import com.example.model.ChangelogSectionType
+import com.example.model.ChangelogTemplateConfig
 import com.example.model.CollectionComparisonResult
 import com.example.model.CompareFilterPreferences
 import com.example.model.CompareFilterTab
@@ -45,19 +57,24 @@ import com.example.model.CompareResultSection
 import com.example.model.CompareSectionTab
 import com.example.model.CompareSource
 import com.example.model.CompareSourceSlot
+import com.example.model.ComparisonFilterConfig
 import com.example.model.ComparisonReport
 import com.example.model.CustomRuleType
 import com.example.model.CustomValidationRule
 import com.example.model.ExportFileFormat
 import com.example.model.ExportReportType
 import com.example.model.FlagActivityHistoryItem
+import com.example.model.FlagAnalysisDisplayItem
 import com.example.model.FlagAnalysisFilter
+import com.example.model.FlagAnalysisSearchMode
 import com.example.model.FlagCategory
 import com.example.model.FlagChangeHistoryEntry
 import com.example.model.FlagSearchResult
+import com.example.model.FlagVersionLifecycle
 import com.example.model.FrequentlyModifiedFlagItem
 import com.example.model.GrowthForecastReport
 import com.example.model.LoadedBackupSlot
+import com.example.model.MappingAnalyticsSummaryMetrics
 import com.example.model.MappingGovernanceAuditReport
 import com.example.model.MappingSnapshotRecord
 import com.example.model.MappingSource
@@ -65,7 +82,10 @@ import com.example.model.ModifiedStateFilter
 import com.example.model.MultiFileComparisonReport
 import com.example.model.OriginalStateFilter
 import com.example.model.ParsedBackupState
+import com.example.model.SavedChangelogRecord
+import com.example.model.SavedChangelogRevision
 import com.example.model.SavedFlagCollection
+import com.example.model.SavedMappingVersionEntry
 import com.example.model.SessionDiffReport
 import com.example.model.SourcePreviewInfo
 import com.example.model.SubFlag
@@ -119,12 +139,15 @@ data class FlagAnalysisUiComputedState(
     val stats: AnalysisDashboardStats = AnalysisDashboardStats(0, 0, 0, 0, 0, 0, 0f),
     val filteredFlags: List<AnalyzedUniversalFlag> = emptyList(),
     val categoryGroups: Map<String, List<AnalyzedUniversalFlag>> = emptyMap(),
-    val categoryCounts: Map<String, CategoryCountsSummary> = emptyMap()
+    val categoryCounts: Map<String, CategoryCountsSummary> = emptyMap(),
+    val displayItems: List<FlagAnalysisDisplayItem> = emptyList(),
+    val categoryDisplayGroups: Map<String, List<FlagAnalysisDisplayItem>> = emptyMap()
 )
 
 sealed class UiEvent {
     data class ShowToast(val message: String) : UiEvent()
     data class ShareText(val text: String, val title: String) : UiEvent()
+    data class ShareFile(val uri: Uri, val mimeType: String, val title: String) : UiEvent()
 }
 
 @OptIn(FlowPreview::class)
@@ -399,6 +422,78 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
     private val _analysisCategoryDisplayLimits = MutableStateFlow<Map<String, Int>>(emptyMap())
     val analysisCategoryDisplayLimits: StateFlow<Map<String, Int>> = _analysisCategoryDisplayLimits.asStateFlow()
 
+    // Flag Analysis Advanced Search State
+    private val _flagAnalysisSearchMode = MutableStateFlow(FlagAnalysisSearchMode.PARTIAL)
+    val flagAnalysisSearchMode: StateFlow<FlagAnalysisSearchMode> = _flagAnalysisSearchMode.asStateFlow()
+
+    private val _flagAnalysisSubFlagsOnly = MutableStateFlow(false)
+    val flagAnalysisSubFlagsOnly: StateFlow<Boolean> = _flagAnalysisSubFlagsOnly.asStateFlow()
+
+    private val _flagAnalysisMappedOnly = MutableStateFlow(false)
+    val flagAnalysisMappedOnly: StateFlow<Boolean> = _flagAnalysisMappedOnly.asStateFlow()
+
+    private val _flagAnalysisSelectedOnly = MutableStateFlow(false)
+    val flagAnalysisSelectedOnly: StateFlow<Boolean> = _flagAnalysisSelectedOnly.asStateFlow()
+
+    private val _flagAnalysisRecentSearches = MutableStateFlow<List<String>>(emptyList())
+    val flagAnalysisRecentSearches: StateFlow<List<String>> = _flagAnalysisRecentSearches.asStateFlow()
+
+    private val _flagAnalysisFavoriteSearches = MutableStateFlow<List<String>>(emptyList())
+    val flagAnalysisFavoriteSearches: StateFlow<List<String>> = _flagAnalysisFavoriteSearches.asStateFlow()
+
+    // Smart Changelog, Filter Presets, Analytics & Mapping Version History State
+    private var unfilteredComparisonReport: ComparisonReport? = null
+    private val changelogUndoStack = ArrayDeque<ChangelogEditorSnapshot>(30)
+    private val changelogRedoStack = ArrayDeque<ChangelogEditorSnapshot>(30)
+
+    private val _changelogApplication = MutableStateFlow("Instagram")
+    val changelogApplication: StateFlow<String> = _changelogApplication.asStateFlow()
+
+    private val _changelogVersion = MutableStateFlow("")
+    val changelogVersion: StateFlow<String> = _changelogVersion.asStateFlow()
+
+    private val _availableChangelogTemplates = MutableStateFlow(MappingChangelogEngine.builtInTemplates())
+    val availableChangelogTemplates: StateFlow<List<ChangelogTemplateConfig>> = _availableChangelogTemplates.asStateFlow()
+
+    private val _activeChangelogTemplate = MutableStateFlow(MappingChangelogEngine.builtInTemplates().first())
+    val activeChangelogTemplate: StateFlow<ChangelogTemplateConfig> = _activeChangelogTemplate.asStateFlow()
+
+    private val _currentChangelogDoc = MutableStateFlow<ChangelogDocument?>(null)
+    val currentChangelogDoc: StateFlow<ChangelogDocument?> = _currentChangelogDoc.asStateFlow()
+
+    private val _changelogRawText = MutableStateFlow("")
+    val changelogRawText: StateFlow<String> = _changelogRawText.asStateFlow()
+
+    private val _canUndoChangelog = MutableStateFlow(false)
+    val canUndoChangelog: StateFlow<Boolean> = _canUndoChangelog.asStateFlow()
+
+    private val _canRedoChangelog = MutableStateFlow(false)
+    val canRedoChangelog: StateFlow<Boolean> = _canRedoChangelog.asStateFlow()
+
+    private val _savedChangelogs = MutableStateFlow<List<SavedChangelogRecord>>(emptyList())
+    val savedChangelogs: StateFlow<List<SavedChangelogRecord>> = _savedChangelogs.asStateFlow()
+
+    private val _changelogCompareResult = MutableStateFlow<ChangelogCompareResult?>(null)
+    val changelogCompareResult: StateFlow<ChangelogCompareResult?> = _changelogCompareResult.asStateFlow()
+
+    private val _comparisonFilterConfig = MutableStateFlow(ComparisonFilterConfig())
+    val comparisonFilterConfig: StateFlow<ComparisonFilterConfig> = _comparisonFilterConfig.asStateFlow()
+
+    private val _savedFilterPresets = MutableStateFlow<List<ComparisonFilterConfig>>(emptyList())
+    val savedFilterPresets: StateFlow<List<ComparisonFilterConfig>> = _savedFilterPresets.asStateFlow()
+
+    private val _analyticsMetrics = MutableStateFlow<MappingAnalyticsSummaryMetrics?>(null)
+    val analyticsMetrics: StateFlow<MappingAnalyticsSummaryMetrics?> = _analyticsMetrics.asStateFlow()
+
+    private val _mappingVersionHistory = MutableStateFlow<List<SavedMappingVersionEntry>>(emptyList())
+    val mappingVersionHistory: StateFlow<List<SavedMappingVersionEntry>> = _mappingVersionHistory.asStateFlow()
+
+    private val _flagTimelineQuery = MutableStateFlow("")
+    val flagTimelineQuery: StateFlow<String> = _flagTimelineQuery.asStateFlow()
+
+    private val _flagTimelineResult = MutableStateFlow<FlagVersionLifecycle?>(null)
+    val flagTimelineResult: StateFlow<FlagVersionLifecycle?> = _flagTimelineResult.asStateFlow()
+
     private var rawLoadedBackupContent: String = ""
     private var compareJob: Job? = null
     private var analysisImportJob: Job? = null
@@ -415,6 +510,7 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
         previewMultiSlotAsync("slot_1", CompareSource.BuiltIn)
         loadCompareHistoryAndLastSession()
         loadFlagAnalysisSavedData()
+        loadChangelogAndVersionHistoryState()
 
         // Debounced Flags search trigger (250ms) backed by indexed MappingIndex
         viewModelScope.launch {
@@ -437,34 +533,61 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
         // Background computed stats + debounced search/filter/grouping for Flag Analysis (never runs on Main)
         viewModelScope.launch {
             val debouncedQueryFlow = _flagAnalysisSearchQuery.debounce(250).distinctUntilChanged()
+            val searchOptionsFlow = combine(
+                _flagAnalysisSearchMode,
+                _flagAnalysisSubFlagsOnly,
+                _flagAnalysisMappedOnly,
+                _flagAnalysisSelectedOnly,
+                _selectedAnalysisSubFlags
+            ) { mode, subsOnly, mappedOnly, selOnly, selKeys ->
+                SearchFilterOptionsTuple(mode, subsOnly, mappedOnly, selOnly, selKeys)
+            }
             combine(
                 _flagAnalysisState,
                 debouncedQueryFlow,
                 _flagAnalysisFilter,
                 _originalStateFilter,
-                _modifiedStateFilter
-            ) { state, query, activeFilter, origFilter, modFilter ->
-                Triple(state, query, Triple(activeFilter, origFilter, modFilter))
-            }.collectLatest { (state, query, filters) ->
+                _modifiedStateFilter,
+                searchOptionsFlow
+            ) { values ->
+                @Suppress("UNCHECKED_CAST")
+                val state = values[0] as ParsedBackupState?
+                val query = values[1] as String
+                val activeFilter = values[2] as FlagAnalysisFilter
+                val origFilter = values[3] as OriginalStateFilter
+                val modFilter = values[4] as ModifiedStateFilter
+                val opts = values[5] as SearchFilterOptionsTuple
+                AnalysisPipelineInputs(state, query, activeFilter, origFilter, modFilter, opts)
+            }.collectLatest { inp ->
+                val state = inp.state
                 if (state == null) {
                     _flagAnalysisComputed.value = FlagAnalysisUiComputedState()
                     return@collectLatest
                 }
                 val computed = withContext(Dispatchers.Default) {
+                    ensureActive()
                     val estBytes = FlagAnalysisEngine.estimateExportSizeBytes(state)
                     val stats = FlagAnalysisEngine.calculateDashboardStats(
                         flags = state.flags,
                         originalByteSize = state.byteSize,
                         estimatedExportBytes = estBytes
                     )
-                    val filtered = filterAnalysisFlagsInternal(
+                    val displayItems = FlagAnalysisSearchEngine.filterAndClassifyFlags(
                         flags = state.flags,
-                        query = query,
-                        filter = filters.first,
-                        origFilter = filters.second,
-                        modFilter = filters.third
+                        query = inp.query,
+                        filter = inp.activeFilter,
+                        origFilter = inp.origFilter,
+                        modFilter = inp.modFilter,
+                        searchMode = inp.opts.searchMode,
+                        subFlagsOnlySearch = inp.opts.subFlagsOnly,
+                        mappedOnly = inp.opts.mappedOnly,
+                        selectedOnly = inp.opts.selectedOnly,
+                        selectedSubKeys = inp.opts.selectedSubKeys
                     )
+                    ensureActive()
+                    val filtered = displayItems.map { it.flag }
                     val grouped = filtered.groupBy { it.category }
+                    val groupedDisplay = displayItems.groupBy { it.flag.category }
                     val counts = HashMap<String, CategoryCountsSummary>(grouped.size)
                     for ((cat, list) in grouped) {
                         var subTot = 0
@@ -483,7 +606,9 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
                         stats = stats,
                         filteredFlags = filtered,
                         categoryGroups = grouped,
-                        categoryCounts = counts
+                        categoryCounts = counts,
+                        displayItems = displayItems,
+                        categoryDisplayGroups = groupedDisplay
                     )
                 }
                 _flagAnalysisComputed.value = computed
@@ -890,7 +1015,7 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
                 jobId = jobId
             )
             try {
-                val report = PerformanceDiagnosticsManager.measureStage(
+                val rawReport = PerformanceDiagnosticsManager.measureStage(
                     toolId = "mapping_compare",
                     stage = ProcessingStage.COMPARING_FILES,
                     itemCountProvider = { it.catalogFlags.size }
@@ -898,6 +1023,10 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
                     repository.compareMappings(old, new)
                 }
                 ensureActive()
+                unfilteredComparisonReport = rawReport
+                val report = withContext(Dispatchers.Default) {
+                    MappingChangelogEngine.applyComparisonFilters(rawReport, _comparisonFilterConfig.value)
+                }
                 _comparisonReport.value = report
                 _multiFileReport.value = null
                 _sessionDiffReport.value = null
@@ -909,6 +1038,7 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
                 _compareQuickFilter.value = CompareQuickFilter.ALL
                 rebuildSearchIndexAsync(report)
                 rebuildGovernanceAsync(report)
+                refreshChangelogAndAnalyticsAsync(report, resetUndo = true)
                 repository.saveComparisonToHistory(report)
                 _compareHistory.value = repository.loadCompareHistoryList()
                 PerformanceDiagnosticsManager.finishJob(jobId, success = true)
@@ -1083,11 +1213,19 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun clearComparison() {
+        unfilteredComparisonReport = null
         _comparisonReport.value = null
         _multiFileReport.value = null
         _sessionDiffReport.value = null
         _governanceAudit.value = null
         _growthForecast.value = null
+        _analyticsMetrics.value = null
+        _currentChangelogDoc.value = null
+        _changelogRawText.value = ""
+        changelogUndoStack.clear()
+        changelogRedoStack.clear()
+        _canUndoChangelog.value = false
+        _canRedoChangelog.value = false
         _bulkCategoryValidation.value = emptyList()
         _compareSearchIndex.value = null
         _compareSearchQuery.value = ""
@@ -1354,6 +1492,7 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
             try {
                 val restored = repository.loadComparisonHistorySnapshot(record.id)
                 if (restored != null) {
+                    unfilteredComparisonReport = restored
                     _comparisonReport.value = restored
                     _multiFileReport.value = null
                     _sessionDiffReport.value = null
@@ -1363,6 +1502,7 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
                     _compareQuickFilter.value = CompareQuickFilter.ALL
                     rebuildSearchIndexAsync(restored)
                     rebuildGovernanceAsync(restored)
+                    refreshChangelogAndAnalyticsAsync(restored, resetUndo = true)
                     _uiEvents.emit(UiEvent.ShowToast("Loaded saved comparison: ${record.oldSourceName} vs ${record.newSourceName}"))
                 } else {
                     _uiEvents.emit(UiEvent.ShowToast("Snapshot file unavailable for this history entry"))
@@ -2538,6 +2678,81 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
         _flagAnalysisSearchQuery.value = query
     }
 
+    fun setFlagAnalysisSearchMode(mode: FlagAnalysisSearchMode) {
+        _flagAnalysisSearchMode.value = mode
+    }
+
+    fun setFlagAnalysisSubFlagsOnly(enabled: Boolean) {
+        _flagAnalysisSubFlagsOnly.value = enabled
+    }
+
+    fun setFlagAnalysisMappedOnly(enabled: Boolean) {
+        _flagAnalysisMappedOnly.value = enabled
+    }
+
+    fun setFlagAnalysisSelectedOnly(enabled: Boolean) {
+        _flagAnalysisSelectedOnly.value = enabled
+    }
+
+    fun commitFlagAnalysisSearchHistory(query: String = _flagAnalysisSearchQuery.value) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return
+        val updated = (listOf(trimmed) + _flagAnalysisRecentSearches.value.filterNot { it == trimmed }).take(12)
+        _flagAnalysisRecentSearches.value = updated
+        prefs.edit().putString("fa_recent_searches", updated.joinToString("\n")).apply()
+    }
+
+    fun toggleFavoriteFlagAnalysisSearch(query: String = _flagAnalysisSearchQuery.value) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return
+        val current = _flagAnalysisFavoriteSearches.value
+        val updated = if (current.contains(trimmed)) current.filterNot { it == trimmed } else (listOf(trimmed) + current).take(12)
+        _flagAnalysisFavoriteSearches.value = updated
+        prefs.edit().putString("fa_fav_searches", updated.joinToString("\n")).apply()
+    }
+
+    fun clearFlagAnalysisRecentSearches() {
+        _flagAnalysisRecentSearches.value = emptyList()
+        prefs.edit().remove("fa_recent_searches").apply()
+    }
+
+    fun clearAllFlagAnalysisFilters() {
+        _flagAnalysisSearchQuery.value = ""
+        _flagAnalysisFilter.value = FlagAnalysisFilter.ALL
+        _originalStateFilter.value = OriginalStateFilter.ANY
+        _modifiedStateFilter.value = ModifiedStateFilter.ANY
+        _flagAnalysisSearchMode.value = FlagAnalysisSearchMode.PARTIAL
+        _flagAnalysisSubFlagsOnly.value = false
+        _flagAnalysisMappedOnly.value = false
+        _flagAnalysisSelectedOnly.value = false
+    }
+
+    fun editAnalysisSubFlagValue(universalCode: String, subCode: String, newRawValue: String) {
+        val current = _flagAnalysisState.value ?: return
+        val parentFlag = current.flags.firstOrNull { it.code == universalCode }
+        val targetSub = parentFlag?.subFlags?.firstOrNull { it.subCode == subCode }
+        val updatedFlags = FlagAnalysisSearchEngine.updateSubFlagValue(current.flags, universalCode, subCode, newRawValue)
+        val newHistory = if (parentFlag != null && targetSub != null) {
+            listOf(
+                FlagChangeHistoryEntry(
+                    universalCode = universalCode,
+                    universalName = parentFlag.name,
+                    subCode = subCode,
+                    subName = targetSub.name,
+                    category = parentFlag.category,
+                    previousState = targetSub.isEnabled,
+                    newState = newRawValue.trim().equals("true", ignoreCase = true),
+                    actionSource = "Value Edit ($newRawValue)"
+                )
+            ) + _analysisChangeHistory.value
+        } else _analysisChangeHistory.value
+        val updatedState = current.copy(flags = updatedFlags)
+        _flagAnalysisState.value = updatedState
+        _analysisChangeHistory.value = newHistory.take(300)
+        scheduleRefreshAnalysisMetrics(updatedState, _analysisChangeHistory.value)
+        viewModelScope.launch { _uiEvents.emit(UiEvent.ShowToast("Updated ${targetSub?.name ?: subCode}")) }
+    }
+
     fun setFlagAnalysisFilter(filter: FlagAnalysisFilter) {
         _flagAnalysisFilter.value = filter
     }
@@ -2559,6 +2774,10 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
         _flagAnalysisFilter.value = FlagAnalysisFilter.ALL
         _originalStateFilter.value = OriginalStateFilter.ANY
         _modifiedStateFilter.value = ModifiedStateFilter.ANY
+        _flagAnalysisSearchMode.value = FlagAnalysisSearchMode.PARTIAL
+        _flagAnalysisSubFlagsOnly.value = false
+        _flagAnalysisMappedOnly.value = false
+        _flagAnalysisSelectedOnly.value = false
         _selectedAnalysisSubFlags.value = emptySet()
         _expandedAnalysisCategories.value = emptySet()
         _analysisCategoryDisplayLimits.value = emptyMap()
@@ -2570,44 +2789,565 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
         _activeBackupSlotId.value = null
     }
 
-    private fun filterAnalysisFlagsInternal(
-        flags: List<AnalyzedUniversalFlag>,
-        query: String,
-        filter: FlagAnalysisFilter,
-        origFilter: OriginalStateFilter,
-        modFilter: ModifiedStateFilter
-    ): List<AnalyzedUniversalFlag> {
-        val trimmed = query.trim().lowercase(Locale.ROOT)
-        return flags.mapNotNull { uFlag ->
-            if (!FlagAnalysisAdvancedEngine.matchesOriginalAndModifiedFilters(uFlag, origFilter, modFilter)) {
-                return@mapNotNull null
-            }
-            val matchesQuery = if (trimmed.isEmpty()) {
-                true
-            } else {
-                uFlag.name.lowercase(Locale.ROOT).contains(trimmed) ||
-                    uFlag.code.contains(trimmed) ||
-                    uFlag.category.lowercase(Locale.ROOT).contains(trimmed) ||
-                    uFlag.subFlags.any {
-                        it.name.lowercase(Locale.ROOT).contains(trimmed) || it.subCode.contains(trimmed)
-                    }
-            }
-            if (!matchesQuery) return@mapNotNull null
+    // =========================================================================
+    // Smart Changelog, Comparison Filter Presets, Analytics & Version History
+    // =========================================================================
 
-            val filteredSubFlags = when (filter) {
-                FlagAnalysisFilter.ALL -> uFlag.subFlags
-                FlagAnalysisFilter.ENABLED -> uFlag.subFlags.filter { it.isEnabled }
-                FlagAnalysisFilter.DISABLED -> uFlag.subFlags.filter { !it.isEnabled }
-                FlagAnalysisFilter.MODIFIED -> uFlag.subFlags.filter { it.isModified }
-                FlagAnalysisFilter.UNKNOWN -> uFlag.subFlags.filter { it.isUnknown || uFlag.isUnknown }
-            }
+    private fun loadChangelogAndVersionHistoryState() {
+        val app = getApplication<Application>()
+        _changelogApplication.value = MappingChangelogStorage.loadLastApplicationName(app)
+        val templates = MappingChangelogStorage.loadTemplates(app)
+        _availableChangelogTemplates.value = templates
+        val activeId = MappingChangelogStorage.loadActiveTemplateId(app)
+        _activeChangelogTemplate.value = templates.firstOrNull { it.id == activeId } ?: templates.first()
+        _savedChangelogs.value = MappingChangelogStorage.loadSavedChangelogs(app)
+        _savedFilterPresets.value = MappingChangelogStorage.loadFilterPresets(app)
+        _mappingVersionHistory.value = MappingVersionHistoryEngine.loadVersionEntries(app)
+        _flagAnalysisRecentSearches.value = prefs.getString("fa_recent_searches", "")
+            ?.split('\n')?.filter { it.isNotBlank() }.orEmpty()
+        _flagAnalysisFavoriteSearches.value = prefs.getString("fa_fav_searches", "")
+            ?.split('\n')?.filter { it.isNotBlank() }.orEmpty()
+    }
 
-            if (filteredSubFlags.isNotEmpty() || (filter == FlagAnalysisFilter.UNKNOWN && uFlag.isUnknown)) {
-                if (filteredSubFlags === uFlag.subFlags) uFlag
-                else uFlag.copy(subFlags = if (filteredSubFlags.isNotEmpty()) filteredSubFlags else uFlag.subFlags)
+    private fun refreshChangelogAndAnalyticsAsync(report: ComparisonReport, resetUndo: Boolean) {
+        viewModelScope.launch(Dispatchers.Default) {
+            val metrics = MappingChangelogEngine.computeAnalyticsMetrics(report)
+            _analyticsMetrics.value = metrics
+            val doc = MappingChangelogEngine.generateChangelog(
+                report = report,
+                application = _changelogApplication.value,
+                version = _changelogVersion.value,
+                template = _activeChangelogTemplate.value
+            )
+            val txt = MappingChangelogEngine.formatAsTxt(doc, _activeChangelogTemplate.value)
+            if (resetUndo) {
+                changelogUndoStack.clear()
+                changelogRedoStack.clear()
+                _canUndoChangelog.value = false
+                _canRedoChangelog.value = false
+            }
+            _currentChangelogDoc.value = doc
+            _changelogRawText.value = txt
+        }
+    }
+
+    private fun pushChangelogUndoSnapshot(description: String) {
+        val current = _currentChangelogDoc.value ?: return
+        if (changelogUndoStack.size >= 30) changelogUndoStack.removeFirst()
+        changelogUndoStack.addLast(ChangelogEditorSnapshot(current, description))
+        changelogRedoStack.clear()
+        _canUndoChangelog.value = changelogUndoStack.isNotEmpty()
+        _canRedoChangelog.value = false
+    }
+
+    fun setChangelogApplication(applicationName: String) {
+        _changelogApplication.value = applicationName
+        MappingChangelogStorage.saveLastApplicationName(getApplication(), applicationName)
+        val doc = _currentChangelogDoc.value ?: return
+        val updated = doc.copy(
+            application = applicationName.ifBlank { "Instagram" },
+            rawTextOverride = null,
+            isManuallyEdited = false
+        )
+        _currentChangelogDoc.value = updated
+        _changelogRawText.value = MappingChangelogEngine.formatAsTxt(updated, _activeChangelogTemplate.value)
+    }
+
+    fun setChangelogVersion(version: String) {
+        _changelogVersion.value = version
+        val doc = _currentChangelogDoc.value ?: return
+        val updated = doc.copy(
+            version = version.trim(),
+            rawTextOverride = null,
+            isManuallyEdited = false
+        )
+        _currentChangelogDoc.value = updated
+        _changelogRawText.value = MappingChangelogEngine.formatAsTxt(updated, _activeChangelogTemplate.value)
+    }
+
+    fun selectChangelogTemplate(templateId: String) {
+        val tpl = _availableChangelogTemplates.value.firstOrNull { it.id == templateId } ?: return
+        _activeChangelogTemplate.value = tpl
+        MappingChangelogStorage.saveActiveTemplateId(getApplication(), tpl.id)
+        val report = _comparisonReport.value ?: return
+        val doc = MappingChangelogEngine.generateChangelog(
+            report = report,
+            application = _changelogApplication.value,
+            version = _changelogVersion.value,
+            template = tpl
+        )
+        _currentChangelogDoc.value = doc
+        _changelogRawText.value = MappingChangelogEngine.formatAsTxt(doc, tpl)
+    }
+
+    fun saveOrUpdateChangelogTemplate(template: ChangelogTemplateConfig) {
+        val current = _availableChangelogTemplates.value
+        val updatedList = if (current.any { it.id == template.id && !it.isBuiltIn }) {
+            current.map { if (it.id == template.id) template.copy(isBuiltIn = false) else it }
+        } else {
+            val copyAsCustom = if (template.isBuiltIn) {
+                template.copy(
+                    id = "tpl_${System.currentTimeMillis()}",
+                    name = "${template.name} (Custom)",
+                    isBuiltIn = false
+                )
+            } else template
+            current + copyAsCustom
+        }
+        val savedTpl = updatedList.lastOrNull { it.name == template.name } ?: template
+        _availableChangelogTemplates.value = updatedList
+        _activeChangelogTemplate.value = savedTpl
+        MappingChangelogStorage.saveCustomTemplates(getApplication(), updatedList)
+        MappingChangelogStorage.saveActiveTemplateId(getApplication(), savedTpl.id)
+        _comparisonReport.value?.let { refreshChangelogAndAnalyticsAsync(it, resetUndo = false) }
+        viewModelScope.launch { _uiEvents.emit(UiEvent.ShowToast("Saved template '${savedTpl.name}'")) }
+    }
+
+    fun deleteChangelogTemplate(templateId: String) {
+        val target = _availableChangelogTemplates.value.firstOrNull { it.id == templateId } ?: return
+        if (target.isBuiltIn) return
+        val updated = _availableChangelogTemplates.value.filterNot { it.id == templateId }
+        _availableChangelogTemplates.value = updated
+        MappingChangelogStorage.saveCustomTemplates(getApplication(), updated)
+        if (_activeChangelogTemplate.value.id == templateId) {
+            selectChangelogTemplate("tpl_default")
+        }
+    }
+
+    fun restoreDefaultChangelogTemplates() {
+        val builtIn = MappingChangelogEngine.builtInTemplates()
+        _availableChangelogTemplates.value = builtIn
+        MappingChangelogStorage.saveCustomTemplates(getApplication(), builtIn)
+        selectChangelogTemplate("tpl_default")
+        viewModelScope.launch { _uiEvents.emit(UiEvent.ShowToast("Restored default changelog templates")) }
+    }
+
+    fun editChangelogRawText(newText: String) {
+        val current = _currentChangelogDoc.value ?: return
+        if (newText == _changelogRawText.value) return
+        pushChangelogUndoSnapshot("Edit changelog text")
+        val updated = current.copy(rawTextOverride = newText, isManuallyEdited = true)
+        _currentChangelogDoc.value = updated
+        _changelogRawText.value = newText
+    }
+
+    fun updateChangelogCustomSection(title: String, body: String) {
+        val current = _currentChangelogDoc.value ?: return
+        pushChangelogUndoSnapshot("Update custom section")
+        val updated = current.copy(
+            customSectionTitle = title,
+            customSectionBody = body,
+            rawTextOverride = null,
+            isManuallyEdited = true
+        )
+        _currentChangelogDoc.value = updated
+        _changelogRawText.value = MappingChangelogEngine.formatAsTxt(updated, _activeChangelogTemplate.value)
+    }
+
+    fun undoChangelogEdit() {
+        val snap = changelogUndoStack.removeLastOrNull() ?: return
+        val current = _currentChangelogDoc.value
+        if (current != null) {
+            changelogRedoStack.addLast(ChangelogEditorSnapshot(current, snap.description))
+        }
+        _currentChangelogDoc.value = snap.document
+        _changelogRawText.value = MappingChangelogEngine.formatAsTxt(snap.document, _activeChangelogTemplate.value)
+        _canUndoChangelog.value = changelogUndoStack.isNotEmpty()
+        _canRedoChangelog.value = changelogRedoStack.isNotEmpty()
+    }
+
+    fun redoChangelogEdit() {
+        val snap = changelogRedoStack.removeLastOrNull() ?: return
+        val current = _currentChangelogDoc.value
+        if (current != null) {
+            changelogUndoStack.addLast(ChangelogEditorSnapshot(current, snap.description))
+        }
+        _currentChangelogDoc.value = snap.document
+        _changelogRawText.value = MappingChangelogEngine.formatAsTxt(snap.document, _activeChangelogTemplate.value)
+        _canUndoChangelog.value = changelogUndoStack.isNotEmpty()
+        _canRedoChangelog.value = changelogRedoStack.isNotEmpty()
+    }
+
+    fun regenerateChangelog() {
+        val report = _comparisonReport.value ?: return
+        pushChangelogUndoSnapshot("Regenerate auto changelog")
+        val regenerated = MappingChangelogEngine.generateChangelog(
+            report = report,
+            application = _changelogApplication.value,
+            version = _changelogVersion.value,
+            template = _activeChangelogTemplate.value
+        )
+        _currentChangelogDoc.value = regenerated
+        _changelogRawText.value = MappingChangelogEngine.formatAsTxt(regenerated, _activeChangelogTemplate.value)
+        viewModelScope.launch { _uiEvents.emit(UiEvent.ShowToast("Restored auto-generated changelog")) }
+    }
+
+    fun copyChangelogComplete() {
+        val txt = _changelogRawText.value
+        if (txt.isNotBlank()) copyToClipboard(txt, "Copied complete changelog")
+    }
+
+    fun copyChangelogSection(section: ChangelogSectionType) {
+        val doc = _currentChangelogDoc.value ?: return
+        val txt = MappingChangelogEngine.formatSectionAsTxt(doc, section, _activeChangelogTemplate.value)
+        copyToClipboard(txt, "Copied ${section.title}")
+    }
+
+    fun shareChangelogAsText() {
+        val txt = _changelogRawText.value
+        if (txt.isBlank()) return
+        val doc = _currentChangelogDoc.value
+        val title = buildString {
+            append(doc?.application ?: "Instagram")
+            if (!doc?.version.isNullOrBlank()) append(" ${doc?.version}")
+            append(" Changelog")
+        }
+        viewModelScope.launch { _uiEvents.emit(UiEvent.ShareText(txt, title)) }
+    }
+
+    fun shareChangelogAsFile(format: ChangelogExportFormat) {
+        val doc = _currentChangelogDoc.value ?: return
+        viewModelScope.launch {
+            val content = buildChangelogExportContent(format)
+            val fileName = MappingChangelogEngine.suggestedFileName(doc.application, doc.version, format.extension)
+            val uri = withContext(Dispatchers.IO) {
+                MappingChangelogEngine.writeShareTempFile(getApplication(), fileName, content)
+            }
+            _uiEvents.emit(UiEvent.ShareFile(uri, format.mimeType, "Share $fileName"))
+        }
+    }
+
+    fun buildChangelogExportContent(format: ChangelogExportFormat): String {
+        val doc = _currentChangelogDoc.value ?: return ""
+        val tpl = _activeChangelogTemplate.value
+        return when (format) {
+            ChangelogExportFormat.TXT -> MappingChangelogEngine.formatAsTxt(doc, tpl)
+            ChangelogExportFormat.JSON -> MappingChangelogEngine.formatAsJson(doc, tpl)
+            ChangelogExportFormat.HTML -> MappingChangelogEngine.formatAsHtml(doc, tpl)
+        }
+    }
+
+    fun saveCurrentChangelogToLibrary(customTitle: String) {
+        val doc = _currentChangelogDoc.value ?: return
+        val report = _comparisonReport.value
+        val tpl = _activeChangelogTemplate.value
+        val txt = MappingChangelogEngine.formatAsTxt(doc, tpl)
+        val json = MappingChangelogEngine.formatAsJson(doc, tpl)
+        val html = MappingChangelogEngine.formatAsHtml(doc, tpl)
+        val resolvedTitle = customTitle.trim().ifBlank {
+            buildString {
+                append(doc.application)
+                if (doc.version.isNotBlank()) append(" ${doc.version}")
+                append(" Changelog")
+            }
+        }
+        val rev = SavedChangelogRevision(
+            revisionNumber = 1,
+            savedAt = System.currentTimeMillis(),
+            application = doc.application,
+            version = doc.version,
+            txtContent = txt,
+            note = if (doc.isManuallyEdited) "Manual edit" else "Auto-generated"
+        )
+        val rec = SavedChangelogRecord(
+            title = resolvedTitle,
+            application = doc.application,
+            version = doc.version,
+            oldSourceName = report?.summary?.oldSourceName ?: "",
+            newSourceName = report?.summary?.newSourceName ?: "",
+            txtContent = txt,
+            jsonContent = json,
+            htmlContent = html,
+            templateId = tpl.id,
+            summary = doc.summary,
+            revisions = listOf(rev)
+        )
+        val updated = listOf(rec) + _savedChangelogs.value
+        _savedChangelogs.value = updated
+        MappingChangelogStorage.saveSavedChangelogs(getApplication(), updated)
+        viewModelScope.launch { _uiEvents.emit(UiEvent.ShowToast("Saved changelog '$resolvedTitle'")) }
+    }
+
+    fun loadSavedChangelog(record: SavedChangelogRecord) {
+        _changelogApplication.value = record.application
+        _changelogVersion.value = record.version
+        val currentDoc = _currentChangelogDoc.value ?: ChangelogDocument(
+            application = record.application,
+            version = record.version,
+            summary = record.summary
+        )
+        val updated = currentDoc.copy(
+            application = record.application,
+            version = record.version,
+            summary = record.summary,
+            rawTextOverride = record.txtContent,
+            isManuallyEdited = true
+        )
+        _currentChangelogDoc.value = updated
+        _changelogRawText.value = record.txtContent
+        viewModelScope.launch { _uiEvents.emit(UiEvent.ShowToast("Loaded '${record.title}'")) }
+    }
+
+    fun renameSavedChangelog(id: String, newTitle: String) {
+        val clean = newTitle.trim()
+        if (clean.isEmpty()) return
+        val updated = _savedChangelogs.value.map {
+            if (it.id == id) it.copy(title = clean, updatedAt = System.currentTimeMillis()) else it
+        }
+        _savedChangelogs.value = updated
+        MappingChangelogStorage.saveSavedChangelogs(getApplication(), updated)
+    }
+
+    fun duplicateSavedChangelog(id: String) {
+        val target = _savedChangelogs.value.firstOrNull { it.id == id } ?: return
+        val copy = target.copy(
+            id = "chg_${java.util.UUID.randomUUID().toString().take(8)}",
+            title = "${target.title} (Copy)",
+            createdAt = System.currentTimeMillis(),
+            updatedAt = System.currentTimeMillis(),
+            isPinned = false
+        )
+        val updated = listOf(copy) + _savedChangelogs.value
+        _savedChangelogs.value = updated
+        MappingChangelogStorage.saveSavedChangelogs(getApplication(), updated)
+    }
+
+    fun toggleSavedChangelogFavorite(id: String) {
+        val updated = _savedChangelogs.value.map {
+            if (it.id == id) it.copy(isFavorite = !it.isFavorite) else it
+        }
+        _savedChangelogs.value = updated
+        MappingChangelogStorage.saveSavedChangelogs(getApplication(), updated)
+    }
+
+    fun toggleSavedChangelogPin(id: String) {
+        val updated = _savedChangelogs.value.map {
+            if (it.id == id) it.copy(isPinned = !it.isPinned) else it
+        }.sortedWith(compareByDescending<SavedChangelogRecord> { it.isPinned }.thenByDescending { it.updatedAt })
+        _savedChangelogs.value = updated
+        MappingChangelogStorage.saveSavedChangelogs(getApplication(), updated)
+    }
+
+    fun deleteSavedChangelog(id: String) {
+        val updated = _savedChangelogs.value.filterNot { it.id == id }
+        _savedChangelogs.value = updated
+        MappingChangelogStorage.saveSavedChangelogs(getApplication(), updated)
+    }
+
+    fun compareTwoSavedChangelogs(left: SavedChangelogRecord, right: SavedChangelogRecord) {
+        _changelogCompareResult.value = MappingChangelogEngine.compareSavedChangelogs(left, right)
+    }
+
+    fun clearChangelogCompareResult() {
+        _changelogCompareResult.value = null
+    }
+
+    // Comparison Filters & Presets
+    fun updateComparisonFilterConfig(config: ComparisonFilterConfig) {
+        _comparisonFilterConfig.value = config
+        val raw = unfilteredComparisonReport ?: return
+        viewModelScope.launch {
+            val filtered = withContext(Dispatchers.Default) {
+                MappingChangelogEngine.applyComparisonFilters(raw, config)
+            }
+            _comparisonReport.value = filtered
+            rebuildSearchIndexAsync(filtered)
+            refreshChangelogAndAnalyticsAsync(filtered, resetUndo = false)
+        }
+    }
+
+    fun resetComparisonFilters() {
+        updateComparisonFilterConfig(ComparisonFilterConfig())
+    }
+
+    fun saveComparisonFilterPreset(name: String) {
+        val clean = name.trim().ifEmpty { "Preset ${_savedFilterPresets.value.size + 1}" }
+        val preset = _comparisonFilterConfig.value.copy(
+            id = "flt_${System.currentTimeMillis()}",
+            name = clean
+        )
+        val updated = listOf(preset) + _savedFilterPresets.value
+        _savedFilterPresets.value = updated
+        MappingChangelogStorage.saveFilterPresets(getApplication(), updated)
+        viewModelScope.launch { _uiEvents.emit(UiEvent.ShowToast("Saved filter preset '$clean'")) }
+    }
+
+    fun applyComparisonFilterPreset(preset: ComparisonFilterConfig) {
+        updateComparisonFilterConfig(preset)
+        viewModelScope.launch { _uiEvents.emit(UiEvent.ShowToast("Applied preset '${preset.name}'")) }
+    }
+
+    fun deleteComparisonFilterPreset(id: String) {
+        val updated = _savedFilterPresets.value.filterNot { it.id == id }
+        _savedFilterPresets.value = updated
+        MappingChangelogStorage.saveFilterPresets(getApplication(), updated)
+    }
+
+    fun revalidateCurrentComparison() {
+        runComparison()
+    }
+
+    fun buildValidationReportText(): String {
+        val rep = _comparisonReport.value ?: return ""
+        return MappingChangelogEngine.buildValidationReportText(rep)
+    }
+
+    fun sendComparisonToBackupUpdater() {
+        val rep = unfilteredComparisonReport ?: _comparisonReport.value
+        if (rep == null) {
+            viewModelScope.launch { _uiEvents.emit(UiEvent.ShowToast("Run a comparison first")) }
+            return
+        }
+        viewModelScope.launch {
+            val oldFlags = rep.oldDiagnostics?.validFlags?.takeIf { it.isNotEmpty() }
+                ?: runCatching { repository.loadFlagsFromSource(_oldCompareSource.value) }.getOrDefault(emptyList())
+            val newFlags = rep.newDiagnostics?.validFlags?.takeIf { it.isNotEmpty() }
+                ?: _newCompareSource.value?.let { runCatching { repository.loadFlagsFromSource(it) }.getOrNull() }
+                ?: emptyList()
+            if (oldFlags.isEmpty() || newFlags.isEmpty()) {
+                _uiEvents.emit(UiEvent.ShowToast("Both Old and New mappings are required for Backup Updater"))
+                return@launch
+            }
+            MappingCompareHandoff.setPending(
+                MappingCompareHandoffPayload(
+                    oldSourceName = rep.summary.oldSourceName,
+                    oldFlags = oldFlags,
+                    newSourceName = rep.summary.newSourceName,
+                    newFlags = newFlags
+                )
+            )
+            _activeToolTab.value = ActiveToolTab.MAPPING_COMPARATOR_BACKUP_UPDATER
+        }
+    }
+
+    // Mapping Version History & Flag Timeline
+    fun saveCurrentMappingVersion(isNewSide: Boolean, customLabel: String, userVersion: String?) {
+        val rep = unfilteredComparisonReport ?: _comparisonReport.value
+        viewModelScope.launch {
+            val flags = withContext(Dispatchers.IO) {
+                if (isNewSide) {
+                    rep?.newDiagnostics?.validFlags?.takeIf { it.isNotEmpty() }
+                        ?: _newCompareSource.value?.let { repository.loadFlagsFromSource(it) }
+                        ?: emptyList()
+                } else {
+                    rep?.oldDiagnostics?.validFlags?.takeIf { it.isNotEmpty() }
+                        ?: repository.loadFlagsFromSource(_oldCompareSource.value)
+                }
+            }
+            if (flags.isEmpty()) {
+                _uiEvents.emit(UiEvent.ShowToast("No flags loaded on selected side"))
+                return@launch
+            }
+            val srcName = if (isNewSide) {
+                rep?.summary?.newSourceName ?: _newCompareSource.value?.getLabel() ?: "New Mapping"
             } else {
-                null
+                rep?.summary?.oldSourceName ?: _oldCompareSource.value.getLabel()
+            }
+            val byteSize = if (isNewSide) rep?.summary?.newByteSize ?: 0L else rep?.summary?.oldByteSize ?: 0L
+            val health = if (isNewSide) rep?.summary?.newHealthScore ?: 100 else rep?.summary?.oldHealthScore ?: 100
+            val saved = withContext(Dispatchers.IO) {
+                MappingVersionHistoryEngine.saveMappingVersion(
+                    context = getApplication(),
+                    flags = flags,
+                    sourceName = srcName,
+                    customLabel = customLabel,
+                    userVersion = userVersion,
+                    byteSize = byteSize,
+                    healthScore = health
+                )
+            }
+            _mappingVersionHistory.value = MappingVersionHistoryEngine.loadVersionEntries(getApplication())
+            _uiEvents.emit(UiEvent.ShowToast("Saved version '${saved.label}' (${saved.universalCount} flags)"))
+        }
+    }
+
+    fun renameMappingVersion(id: String, newLabel: String, newUserVersion: String?) {
+        _mappingVersionHistory.value = MappingVersionHistoryEngine.renameVersion(
+            context = getApplication(),
+            versionId = id,
+            newLabel = newLabel,
+            newUserVersion = newUserVersion
+        )
+    }
+
+    fun deleteMappingVersion(id: String) {
+        _mappingVersionHistory.value = MappingVersionHistoryEngine.deleteVersion(getApplication(), id)
+        if (_flagTimelineQuery.value.isNotBlank()) lookupFlagTimeline(_flagTimelineQuery.value)
+    }
+
+    fun compareTwoMappingVersions(older: SavedMappingVersionEntry, newer: SavedMappingVersionEntry) {
+        viewModelScope.launch {
+            _isComparing.value = true
+            try {
+                val rep = withContext(Dispatchers.Default) {
+                    MappingVersionHistoryEngine.compareSavedVersions(getApplication(), older, newer)
+                }
+                if (rep == null) {
+                    _uiEvents.emit(UiEvent.ShowToast("Unable to load saved version files"))
+                    return@launch
+                }
+                unfilteredComparisonReport = rep
+                val filtered = withContext(Dispatchers.Default) {
+                    MappingChangelogEngine.applyComparisonFilters(rep, _comparisonFilterConfig.value)
+                }
+                _comparisonReport.value = filtered
+                rebuildSearchIndexAsync(filtered)
+                rebuildGovernanceAsync(filtered)
+                refreshChangelogAndAnalyticsAsync(filtered, resetUndo = true)
+                _uiEvents.emit(UiEvent.ShowToast("Compared '${older.label}' -> '${newer.label}'"))
+            } finally {
+                _isComparing.value = false
             }
         }
     }
+
+    fun restoreMappingVersionIntoCompare(entry: SavedMappingVersionEntry, asOld: Boolean) {
+        viewModelScope.launch {
+            val file = java.io.File(java.io.File(getApplication<Application>().filesDir, "mapping_versions"), "${entry.id}.json")
+            if (!file.exists()) {
+                _uiEvents.emit(UiEvent.ShowToast("Version snapshot file not found"))
+                return@launch
+            }
+            val uri = Uri.fromFile(file)
+            val src = CompareSource.DeviceFile(uri, entry.label)
+            if (asOld) setOldCompareSource(src) else setNewCompareSource(src)
+            _uiEvents.emit(UiEvent.ShowToast("Restored '${entry.label}' to ${if (asOld) "Old" else "New"} Mapping"))
+        }
+    }
+
+    fun lookupFlagTimeline(query: String) {
+        _flagTimelineQuery.value = query
+        if (query.trim().isEmpty()) {
+            _flagTimelineResult.value = null
+            return
+        }
+        viewModelScope.launch(Dispatchers.Default) {
+            _flagTimelineResult.value = MappingVersionHistoryEngine.computeFlagLifecycle(getApplication(), query)
+        }
+    }
+
+    fun buildMappingHistoryExportText(asJson: Boolean): String {
+        return MappingVersionHistoryEngine.exportHistoryReport(
+            entries = _mappingVersionHistory.value,
+            lifecycle = _flagTimelineResult.value,
+            asJson = asJson
+        )
+    }
+
+    private data class SearchFilterOptionsTuple(
+        val searchMode: FlagAnalysisSearchMode,
+        val subFlagsOnly: Boolean,
+        val mappedOnly: Boolean,
+        val selectedOnly: Boolean,
+        val selectedSubKeys: Set<String>
+    )
+
+    private data class AnalysisPipelineInputs(
+        val state: ParsedBackupState?,
+        val query: String,
+        val activeFilter: FlagAnalysisFilter,
+        val origFilter: OriginalStateFilter,
+        val modFilter: ModifiedStateFilter,
+        val opts: SearchFilterOptionsTuple
+    )
 }

@@ -150,6 +150,14 @@ fun MainScreen(
                     }
                     context.startActivity(Intent.createChooser(shareIntent, event.title))
                 }
+                is UiEvent.ShareFile -> {
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = event.mimeType
+                        putExtra(Intent.EXTRA_STREAM, event.uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(Intent.createChooser(shareIntent, event.title))
+                }
             }
         }
     }

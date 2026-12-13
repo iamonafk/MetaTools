@@ -209,6 +209,8 @@ fun FlagAnalysisBulkSelectionBar(
     onInvertSelection: () -> Unit,
     onCopySelectedText: () -> Unit,
     onCopySelectedJson: () -> Unit,
+    onExportSelectedTxt: () -> Unit = {},
+    onExportSelectedJson: () -> Unit = {},
     onSaveAsCollection: () -> Unit,
     onClearSelection: () -> Unit
 ) {
@@ -254,6 +256,8 @@ fun FlagAnalysisBulkSelectionBar(
                 BulkChip("Invert", theme.infoColor, onInvertSelection)
                 BulkChip("Copy Text", theme.textPrimary, onCopySelectedText)
                 BulkChip("Copy JSON", theme.textPrimary, onCopySelectedJson)
+                BulkChip("Export TXT", theme.infoColor, onExportSelectedTxt)
+                BulkChip("Export JSON", theme.accent, onExportSelectedJson)
                 BulkChip("+ Collection", theme.accent, onSaveAsCollection)
             }
         }

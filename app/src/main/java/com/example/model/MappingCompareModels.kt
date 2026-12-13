@@ -35,6 +35,7 @@ enum class DiagnosticIssueType {
     MISSING_NAME,
     EMPTY_SUBFLAG,
     SUBFLAG_CODE_CONFLICT,
+    MISSING_PARENT_RELATIONSHIP,
     UNKNOWN_CATEGORY
 }
 
@@ -400,6 +401,10 @@ enum class CompareSectionTab(val label: String) {
  */
 enum class CompareResultSection(val label: String) {
     OVERVIEW("Overview"),
+    CHANGELOG("Changelog"),
+    ANALYTICS("Analytics"),
+    SIDE_BY_SIDE("Side-by-Side"),
+    VERSION_HISTORY("Version History"),
     COMPLETE_CATALOG("Complete Catalog"),
     NEW_FLAGS("New Flags"),
     REMOVED_FLAGS("Removed Flags"),

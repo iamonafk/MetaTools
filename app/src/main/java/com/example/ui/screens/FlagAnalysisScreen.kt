@@ -29,6 +29,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -39,17 +41,21 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -85,12 +91,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.FlagAnalysisAdvancedEngine
 import com.example.data.FlagAnalysisEngine
+import com.example.data.FlagAnalysisSearchEngine
 import com.example.data.MetaToolsSharedUtils
 import com.example.data.StreamingJsonIo
 import com.example.model.AnalysisExportOptions
@@ -100,8 +108,11 @@ import com.example.model.AnalysisInstaAirExportMeta
 import com.example.model.AnalyzedSubFlag
 import com.example.model.AnalyzedUniversalFlag
 import com.example.model.BackupFileType
+import com.example.model.FlagAnalysisDisplayItem
 import com.example.model.FlagAnalysisExportFormat
 import com.example.model.FlagAnalysisFilter
+import com.example.model.FlagAnalysisMatchKind
+import com.example.model.FlagAnalysisSearchMode
 import com.example.model.ModifiedStateFilter
 import com.example.model.OriginalStateFilter
 import com.example.model.ParsedBackupState
@@ -169,6 +180,12 @@ fun FlagAnalysisScreen(
     val expandedCategorySet by viewModel.expandedAnalysisCategories.collectAsStateWithLifecycle()
     val categoryDisplayLimits by viewModel.analysisCategoryDisplayLimits.collectAsStateWithLifecycle()
     val operationProgress by viewModel.operationProgress.collectAsStateWithLifecycle()
+    val searchMode by viewModel.flagAnalysisSearchMode.collectAsStateWithLifecycle()
+    val subFlagsOnly by viewModel.flagAnalysisSubFlagsOnly.collectAsStateWithLifecycle()
+    val mappedOnly by viewModel.flagAnalysisMappedOnly.collectAsStateWithLifecycle()
+    val selectedOnly by viewModel.flagAnalysisSelectedOnly.collectAsStateWithLifecycle()
+    val recentSearches by viewModel.flagAnalysisRecentSearches.collectAsStateWithLifecycle()
+    val favoriteSearches by viewModel.flagAnalysisFavoriteSearches.collectAsStateWithLifecycle()
 
     var activeSubTab by remember { mutableStateOf(FlagAnalysisSubTab.INSPECTOR) }
     var showCompareDialog by remember { mutableStateOf(false) }
@@ -176,6 +193,8 @@ fun FlagAnalysisScreen(
     var showCategorySummaryDialog by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
     var showSaveCollectionDialog by remember { mutableStateOf(false) }
+    var editSubFlagTarget by remember { mutableStateOf<Pair<String, AnalyzedSubFlag>?>(null) }
+    var pendingSelectedExportContent by remember { mutableStateOf<String?>(null) }
     var exportFileNameInput by remember { mutableStateOf("") }
     var exportOptions by remember { mutableStateOf(AnalysisExportOptions()) }
     var exportValidationErrors by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -270,6 +289,30 @@ fun FlagAnalysisScreen(
         }
     }
 
+    val selectedExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("*/*")
+    ) { uri: Uri? ->
+        val content = pendingSelectedExportContent
+        if (uri != null && content != null) {
+            coroutineScope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        StreamingJsonIo.writeTextToUriStreaming(
+                            context = context,
+                            uri = uri,
+                            content = content,
+                            toolId = "flag_analysis_selected"
+                        )
+                    }
+                    Toast.makeText(context, "Exported selected entries", Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Export failed: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        pendingSelectedExportContent = null
+    }
+
     fun openQuickExport(title: String, content: String, suggestedFileName: String) {
         quickModalTitle = title
         quickModalContent = content
@@ -355,7 +398,7 @@ fun FlagAnalysisScreen(
             val currentState = state!!
             val stats = computed.stats
             val filteredFlags = computed.filteredFlags
-            val categoryGroups = computed.categoryGroups
+            val categoryDisplayGroups = computed.categoryDisplayGroups
             val categoryCounts = computed.categoryCounts
 
             ToolSubTabStrip(
@@ -452,6 +495,22 @@ fun FlagAnalysisScreen(
                                         clipboardManager.setText(AnnotatedString(jsonTxt))
                                         Toast.makeText(context, "Copied selected flags as JSON", Toast.LENGTH_SHORT).show()
                                     },
+                                    onExportSelectedTxt = {
+                                        pendingSelectedExportContent = FlagAnalysisAdvancedEngine.formatSelectedEntriesForCopy(
+                                            currentState.flags,
+                                            selectedSubKeys,
+                                            asJson = false
+                                        )
+                                        selectedExportLauncher.launch("selected_flags_${selectedSubKeys.size}.txt")
+                                    },
+                                    onExportSelectedJson = {
+                                        pendingSelectedExportContent = FlagAnalysisAdvancedEngine.formatSelectedEntriesForCopy(
+                                            currentState.flags,
+                                            selectedSubKeys,
+                                            asJson = true
+                                        )
+                                        selectedExportLauncher.launch("selected_flags_${selectedSubKeys.size}.json")
+                                    },
                                     onSaveAsCollection = { showSaveCollectionDialog = true },
                                     onClearSelection = { viewModel.clearAnalysisSelection() }
                                 )
@@ -469,6 +528,20 @@ fun FlagAnalysisScreen(
                                 onOriginalFilterSelected = { viewModel.setOriginalStateFilter(it) },
                                 modifiedFilter = modifiedStateFilter,
                                 onModifiedFilterSelected = { viewModel.setModifiedStateFilter(it) },
+                                searchMode = searchMode,
+                                onSearchModeSelected = { viewModel.setFlagAnalysisSearchMode(it) },
+                                subFlagsOnly = subFlagsOnly,
+                                onToggleSubFlagsOnly = { viewModel.setFlagAnalysisSubFlagsOnly(it) },
+                                mappedOnly = mappedOnly,
+                                onToggleMappedOnly = { viewModel.setFlagAnalysisMappedOnly(it) },
+                                selectedOnly = selectedOnly,
+                                onToggleSelectedOnly = { viewModel.setFlagAnalysisSelectedOnly(it) },
+                                recentSearches = recentSearches,
+                                favoriteSearches = favoriteSearches,
+                                onCommitSearchHistory = { viewModel.commitFlagAnalysisSearchHistory() },
+                                onToggleFavoriteSearch = { viewModel.toggleFavoriteFlagAnalysisSearch() },
+                                onClearRecentSearches = { viewModel.clearFlagAnalysisRecentSearches() },
+                                onClearAllFilters = { viewModel.clearAllFlagAnalysisFilters() },
                                 stats = stats
                             )
                         }
@@ -512,18 +585,20 @@ fun FlagAnalysisScreen(
                                 }
                             }
                         } else {
-                            // Flattened & Paginated Category Accordion List (scales smoothly to 50,000+ flags)
-                            categoryGroups.forEach { (categoryName, flagsInCat) ->
-                                val isExpanded = expandedCategorySet.contains(categoryName)
+                            // Auto-expand categories when search yields focused results so sub-flag matches are visible immediately
+                            val autoExpandSearch = searchQuery.isNotBlank() && categoryDisplayGroups.size <= 15
+
+                            categoryDisplayGroups.forEach { (categoryName, displayItemsInCat) ->
+                                val isExpanded = expandedCategorySet.contains(categoryName) || autoExpandSearch
                                 val counts = categoryCounts[categoryName]
-                                val catTotalSub = counts?.totalSubFlags ?: flagsInCat.sumOf { it.totalSubFlags }
-                                val catEnabledCount = counts?.enabledSubFlags ?: flagsInCat.sumOf { it.enabledSubFlags }
-                                val catModifiedCount = counts?.modifiedCount ?: flagsInCat.sumOf { f -> f.subFlags.count { it.isModified } }
+                                val catTotalSub = counts?.totalSubFlags ?: displayItemsInCat.sumOf { it.flag.totalSubFlags }
+                                val catEnabledCount = counts?.enabledSubFlags ?: displayItemsInCat.sumOf { it.flag.enabledSubFlags }
+                                val catModifiedCount = counts?.modifiedCount ?: displayItemsInCat.sumOf { d -> d.flag.subFlags.count { it.isModified } }
 
                                 item(key = "fa_hdr_$categoryName") {
                                     CategoryAccordionHeaderCard(
                                         categoryName = categoryName,
-                                        flagCount = flagsInCat.size,
+                                        flagCount = displayItemsInCat.size,
                                         totalSubFlags = catTotalSub,
                                         enabledSubFlags = catEnabledCount,
                                         modifiedCount = catModifiedCount,
@@ -543,14 +618,15 @@ fun FlagAnalysisScreen(
                                     )
                                 }
 
-                                if (isExpanded && flagsInCat.isNotEmpty()) {
+                                if (isExpanded && displayItemsInCat.isNotEmpty()) {
                                     val limit = categoryDisplayLimits[categoryName] ?: 50
-                                    val visibleFlags = if (flagsInCat.size <= limit) flagsInCat else flagsInCat.take(limit)
+                                    val visibleItems = if (displayItemsInCat.size <= limit) displayItemsInCat else displayItemsInCat.take(limit)
 
                                     itemsIndexed(
-                                        items = visibleFlags,
-                                        key = { idx, uFlag -> "fa_u_${categoryName}_${uFlag.code}_$idx" }
-                                    ) { _, uFlag ->
+                                        items = visibleItems,
+                                        key = { idx, dItem -> "fa_u_${categoryName}_${dItem.flag.code}_$idx" }
+                                    ) { _, dItem ->
+                                        val uFlag = dItem.flag
                                         Card(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -564,18 +640,20 @@ fun FlagAnalysisScreen(
                                                     .padding(horizontal = 12.dp, vertical = 8.dp)
                                             ) {
                                                 UniversalFlagSection(
-                                                    flag = uFlag,
+                                                    displayItem = dItem,
+                                                    searchQuery = searchQuery,
                                                     selectedSubKeys = selectedSubKeys,
                                                     onSelectUniversal = { viewModel.selectUniversalFlagForAnalysis(uFlag.code) },
                                                     onToggleSelectSubFlag = { key -> viewModel.toggleSelectAnalysisSubFlag(key) },
                                                     onToggleSubFlag = { uCode, sCode -> viewModel.toggleAnalysisSubFlag(uCode, sCode) },
-                                                    onResetSubFlag = { uCode, sCode -> viewModel.resetAnalysisSubFlag(uCode, sCode) }
+                                                    onResetSubFlag = { uCode, sCode -> viewModel.resetAnalysisSubFlag(uCode, sCode) },
+                                                    onEditSubFlagValue = { sub -> editSubFlagTarget = uFlag.code to sub }
                                                 )
                                             }
                                         }
                                     }
 
-                                    if (visibleFlags.size < flagsInCat.size) {
+                                    if (visibleItems.size < displayItemsInCat.size) {
                                         item(key = "fa_more_$categoryName") {
                                             OutlinedButton(
                                                 onClick = { viewModel.loadMoreAnalysisCategoryFlags(categoryName) },
@@ -586,7 +664,7 @@ fun FlagAnalysisScreen(
                                                     .testTag("fa_load_more_$categoryName")
                                             ) {
                                                 Text(
-                                                    text = "Show 50 more in $categoryName (${visibleFlags.size} of ${flagsInCat.size})",
+                                                    text = "Show 50 more in $categoryName (${visibleItems.size} of ${displayItemsInCat.size})",
                                                     fontFamily = theme.fontButton,
                                                     fontSize = theme.scaledSp(12f),
                                                     fontWeight = FontWeight.Bold
@@ -890,6 +968,17 @@ fun FlagAnalysisScreen(
                     exportFileNameInput = finalName
                     exportLauncher.launch(finalName)
                 }
+            }
+        )
+    }
+
+    editSubFlagTarget?.let { (uCode, sub) ->
+        SubFlagValueEditorDialog(
+            subFlag = sub,
+            onDismiss = { editSubFlagTarget = null },
+            onSaveValue = { newRaw ->
+                viewModel.editAnalysisSubFlagValue(uCode, sub.subCode, newRaw)
+                editSubFlagTarget = null
             }
         )
     }
@@ -1629,9 +1718,33 @@ private fun AnalysisSearchAndFilterBar(
     onOriginalFilterSelected: (OriginalStateFilter) -> Unit,
     modifiedFilter: ModifiedStateFilter,
     onModifiedFilterSelected: (ModifiedStateFilter) -> Unit,
+    searchMode: FlagAnalysisSearchMode,
+    onSearchModeSelected: (FlagAnalysisSearchMode) -> Unit,
+    subFlagsOnly: Boolean,
+    onToggleSubFlagsOnly: (Boolean) -> Unit,
+    mappedOnly: Boolean,
+    onToggleMappedOnly: (Boolean) -> Unit,
+    selectedOnly: Boolean,
+    onToggleSelectedOnly: (Boolean) -> Unit,
+    recentSearches: List<String>,
+    favoriteSearches: List<String>,
+    onCommitSearchHistory: () -> Unit,
+    onToggleFavoriteSearch: () -> Unit,
+    onClearRecentSearches: () -> Unit,
+    onClearAllFilters: () -> Unit,
     stats: com.example.model.AnalysisDashboardStats
 ) {
     val theme = LocalMetaTheme.current
+    val isFavorited = searchQuery.trim().isNotEmpty() && favoriteSearches.contains(searchQuery.trim())
+    val hasAnyFilter = searchQuery.isNotBlank() ||
+        activeFilter != FlagAnalysisFilter.ALL ||
+        originalFilter != OriginalStateFilter.ANY ||
+        modifiedFilter != ModifiedStateFilter.ANY ||
+        searchMode != FlagAnalysisSearchMode.PARTIAL ||
+        subFlagsOnly ||
+        mappedOnly ||
+        selectedOnly
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Search Input
         OutlinedTextField(
@@ -1658,20 +1771,112 @@ private fun AnalysisSearchAndFilterBar(
             },
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { onQueryChanged("") }) {
-                        Icon(
-                            imageVector = Icons.Default.Clear,
-                            contentDescription = "Clear",
-                            tint = theme.textSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onCommitSearchHistory) {
+                            Icon(
+                                imageVector = Icons.Default.History,
+                                contentDescription = "Save search to history",
+                                tint = theme.accent,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                        IconButton(onClick = onToggleFavoriteSearch) {
+                            Icon(
+                                imageVector = if (isFavorited) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                                contentDescription = "Favorite search",
+                                tint = if (isFavorited) theme.warningColor else theme.textSecondary,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                        IconButton(onClick = { onQueryChanged("") }) {
+                            Icon(
+                                imageVector = Icons.Default.Clear,
+                                contentDescription = "Clear",
+                                tint = theme.textSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { onCommitSearchHistory() }),
             singleLine = true,
             shape = RoundedCornerShape(theme.searchRadius),
             colors = theme.outlinedFieldColors(theme.cardContainerColor())
         )
+
+        // Search Modes & Scope Toggles row
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            FlagAnalysisSearchMode.entries.forEach { mode ->
+                AnalysisFilterChip(
+                    label = mode.label,
+                    selected = searchMode == mode,
+                    onClick = { onSearchModeSelected(mode) }
+                )
+            }
+            AnalysisFilterChip(
+                label = "Sub-Flags Only",
+                selected = subFlagsOnly,
+                onClick = { onToggleSubFlagsOnly(!subFlagsOnly) }
+            )
+            AnalysisFilterChip(
+                label = "Mapped Only",
+                selected = mappedOnly,
+                onClick = { onToggleMappedOnly(!mappedOnly) }
+            )
+            AnalysisFilterChip(
+                label = "Selected Only",
+                selected = selectedOnly,
+                onClick = { onToggleSelectedOnly(!selectedOnly) }
+            )
+            if (hasAnyFilter) {
+                AnalysisFilterChip(
+                    label = "Clear Filters",
+                    selected = true,
+                    onClick = onClearAllFilters
+                )
+            }
+        }
+
+        // Favorite & Recent search pills
+        if (favoriteSearches.isNotEmpty() || recentSearches.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                favoriteSearches.forEach { fav ->
+                    AnalysisFilterChip(
+                        label = "★ $fav",
+                        selected = searchQuery == fav,
+                        onClick = { onQueryChanged(fav) }
+                    )
+                }
+                recentSearches.forEach { rec ->
+                    if (!favoriteSearches.contains(rec)) {
+                        AnalysisFilterChip(
+                            label = rec,
+                            selected = searchQuery == rec,
+                            onClick = { onQueryChanged(rec) }
+                        )
+                    }
+                }
+                if (recentSearches.isNotEmpty()) {
+                    TextButton(onClick = onClearRecentSearches) {
+                        Text("Clear History", color = theme.textTertiary, fontSize = theme.scaledSp(11f))
+                    }
+                }
+            }
+        }
 
         // Filter chips row
         Row(
@@ -1885,19 +2090,28 @@ private fun CategoryAccordionHeaderCard(
 
 @Composable
 private fun UniversalFlagSection(
-    flag: AnalyzedUniversalFlag,
+    displayItem: FlagAnalysisDisplayItem,
+    searchQuery: String,
     selectedSubKeys: Set<String>,
     onSelectUniversal: () -> Unit,
     onToggleSelectSubFlag: (String) -> Unit,
     onToggleSubFlag: (String, String) -> Unit,
-    onResetSubFlag: (String, String) -> Unit
+    onResetSubFlag: (String, String) -> Unit,
+    onEditSubFlagValue: (AnalyzedSubFlag) -> Unit
 ) {
+    val flag = displayItem.flag
     val theme = LocalMetaTheme.current
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
     val rollupState = remember(flag) { FlagAnalysisAdvancedEngine.getUniversalRollupState(flag) }
     val allSubSelected = flag.subFlags.isNotEmpty() && flag.subFlags.all {
         selectedSubKeys.contains("${flag.code}::${it.subCode}")
+    }
+    val parentNameText = remember(flag.name, searchQuery, theme.accentContainer, theme.accent) {
+        FlagAnalysisSearchEngine.buildHighlightedAnnotatedString(flag.name, searchQuery, theme.accentContainer, theme.accent)
+    }
+    val parentCodeText = remember(flag.code, searchQuery, theme.accentContainer, theme.accent) {
+        FlagAnalysisSearchEngine.buildHighlightedAnnotatedString("Code: ${flag.code}", searchQuery, theme.accentContainer, theme.accent)
     }
 
     Column(
@@ -1906,7 +2120,38 @@ private fun UniversalFlagSection(
             .padding(vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Universal Flag Header (flat inside CategoryAccordionCard to prevent nested rounded boxes)
+        // Search Match Classification Pill when query is active
+        if (displayItem.matchKind != FlagAnalysisMatchKind.NONE) {
+            val badgeText = when (displayItem.matchKind) {
+                FlagAnalysisMatchKind.SUBFLAG_MATCH ->
+                    "Sub-Flag Match (${flag.subFlags.size} of ${displayItem.totalStateFilteredSubCount})"
+                FlagAnalysisMatchKind.BOTH_PARENT_AND_SUB ->
+                    "Parent + Sub Match (${displayItem.matchingSubCodes.size} sub hits)"
+                else -> displayItem.matchKind.badgeLabel
+            }
+            val badgeTint = when (displayItem.matchKind) {
+                FlagAnalysisMatchKind.SUBFLAG_MATCH -> theme.infoColor
+                FlagAnalysisMatchKind.BOTH_PARENT_AND_SUB -> theme.updatedColor
+                FlagAnalysisMatchKind.PARENT_MATCH -> theme.accent
+                else -> theme.textSecondary
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(badgeTint.copy(alpha = 0.14f))
+                    .border(1.dp, badgeTint.copy(alpha = 0.45f), RoundedCornerShape(5.dp))
+                    .padding(horizontal = 7.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = badgeText,
+                    color = badgeTint,
+                    fontSize = theme.scaledSp(10f),
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
+        // Universal Flag Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1935,7 +2180,7 @@ private fun UniversalFlagSection(
                     }
                 ) {
                     Text(
-                        text = flag.name,
+                        text = parentNameText,
                         color = if (flag.isUnknown) theme.warningColor else theme.textPrimary,
                         fontFamily = theme.fontFlagName,
                         fontSize = theme.scaledSp(13.5f),
@@ -1963,7 +2208,7 @@ private fun UniversalFlagSection(
                         }
                     ) {
                         Text(
-                            text = "Code: ${flag.code}",
+                            text = parentCodeText,
                             color = theme.accent,
                             fontSize = theme.scaledSp(11f),
                             fontFamily = theme.fontFlagCode,
@@ -2030,17 +2275,21 @@ private fun UniversalFlagSection(
             }
         }
 
-        // Sub-flags list: each subflag has ONE clean rounded container
+        // Sub-flags list: ONLY matching sub-flags when Sub-Flag Match!
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             flag.subFlags.forEach { sFlag ->
                 val subKey = "${flag.code}::${sFlag.subCode}"
+                val isSearchHit = displayItem.matchingSubCodes.contains(sFlag.subCode)
                 SubFlagRow(
                     universalCode = flag.code,
                     subFlag = sFlag,
+                    searchQuery = searchQuery,
+                    isSearchHit = isSearchHit,
                     isSelected = selectedSubKeys.contains(subKey),
                     onToggleSelect = { onToggleSelectSubFlag(subKey) },
                     onToggle = { onToggleSubFlag(flag.code, sFlag.subCode) },
                     onReset = { onResetSubFlag(flag.code, sFlag.subCode) },
+                    onEditValue = { onEditSubFlagValue(sFlag) },
                     onCopyName = {
                         clipboardManager.setText(AnnotatedString(sFlag.name))
                         Toast.makeText(context, "Copied ${sFlag.name}", Toast.LENGTH_SHORT).show()
@@ -2059,19 +2308,29 @@ private fun UniversalFlagSection(
 private fun SubFlagRow(
     universalCode: String,
     subFlag: AnalyzedSubFlag,
+    searchQuery: String,
+    isSearchHit: Boolean,
     isSelected: Boolean,
     onToggleSelect: () -> Unit,
     onToggle: () -> Unit,
     onReset: () -> Unit,
+    onEditValue: () -> Unit,
     onCopyName: () -> Unit,
     onCopyCode: () -> Unit
 ) {
     val theme = LocalMetaTheme.current
     val containerBorder = when {
         isSelected -> theme.infoColor
+        isSearchHit -> theme.infoColor.copy(alpha = 0.85f)
         subFlag.isModified -> theme.accent
         subFlag.isEnabled -> theme.accentBorder
         else -> theme.border
+    }
+    val subNameAnnotated = remember(subFlag.name, searchQuery, theme.infoContainer, theme.infoColor) {
+        FlagAnalysisSearchEngine.buildHighlightedAnnotatedString(subFlag.name, searchQuery, theme.infoContainer, theme.infoColor)
+    }
+    val subCodeAnnotated = remember(subFlag.subCode, searchQuery, theme.infoContainer, theme.infoColor) {
+        FlagAnalysisSearchEngine.buildHighlightedAnnotatedString("Code: ${subFlag.subCode}", searchQuery, theme.infoContainer, theme.infoColor)
     }
 
     Row(
@@ -2107,7 +2366,7 @@ private fun SubFlagRow(
                 modifier = Modifier.clickable(onClick = onCopyName)
             ) {
                 Text(
-                    text = subFlag.name,
+                    text = subNameAnnotated,
                     color = if (subFlag.isUnknown) theme.warningColor else theme.textPrimary,
                     fontSize = theme.scaledSp(12.5f),
                     fontFamily = theme.fontFlagName,
@@ -2132,7 +2391,7 @@ private fun SubFlagRow(
                     modifier = Modifier.clickable(onClick = onCopyCode)
                 ) {
                     Text(
-                        text = "Code: ${subFlag.subCode}",
+                        text = subCodeAnnotated,
                         color = theme.accent,
                         fontSize = theme.scaledSp(11f),
                         fontFamily = theme.fontFlagCode,
@@ -2170,7 +2429,20 @@ private fun SubFlagRow(
                     modifier = Modifier.size(18.dp)
                 )
             }
-            Spacer(modifier = Modifier.width(4.dp))
+        }
+
+        IconButton(
+            onClick = onEditValue,
+            modifier = Modifier
+                .size(48.dp)
+                .testTag("edit_subflag_${universalCode}_${subFlag.subCode}")
+        ) {
+            Icon(
+                imageVector = Icons.Default.Edit,
+                contentDescription = "Edit value for ${subFlag.name}",
+                tint = theme.infoColor,
+                modifier = Modifier.size(17.dp)
+            )
         }
 
         if (subFlag.isBooleanValue) {
@@ -2186,6 +2458,7 @@ private fun SubFlagRow(
                     .clip(RoundedCornerShape(6.dp))
                     .background(theme.infoContainer)
                     .border(1.dp, theme.infoColor.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                    .clickable(onClick = onEditValue)
                     .padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
                 Text(
@@ -2195,6 +2468,85 @@ private fun SubFlagRow(
                     fontFamily = theme.fontFlagCode,
                     fontWeight = FontWeight.Bold
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubFlagValueEditorDialog(
+    subFlag: AnalyzedSubFlag,
+    onDismiss: () -> Unit,
+    onSaveValue: (String) -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        ScreenThemeScope(AppScreenTarget.DIALOGS) {
+            val theme = LocalMetaTheme.current
+            val initialVal = remember(subFlag) {
+                if (subFlag.isBooleanValue) subFlag.isEnabled.toString() else subFlag.nonBooleanValueText
+            }
+            var rawInput by remember(subFlag) { mutableStateOf(initialVal) }
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.dialogRadius)),
+                colors = CardDefaults.cardColors(containerColor = theme.dialog),
+                shape = RoundedCornerShape(theme.dialogRadius)
+            ) {
+                Column(
+                    modifier = Modifier.padding(theme.dialogPadding),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Edit Sub-Flag Value",
+                        color = theme.textPrimary,
+                        fontFamily = theme.fontDialog,
+                        fontSize = theme.scaledSp(15.5f),
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "${subFlag.name} (${subFlag.subCode})",
+                        color = theme.textSecondary,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = theme.scaledSp(11.5f)
+                    )
+                    OutlinedTextField(
+                        value = rawInput,
+                        onValueChange = { rawInput = it },
+                        label = { Text("Value (true, false, number, or string)", fontSize = theme.scaledSp(11f)) },
+                        singleLine = true,
+                        colors = theme.outlinedFieldColors(theme.inputBackground),
+                        shape = RoundedCornerShape(theme.searchRadius),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("input_edit_subflag_value")
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { rawInput = "true" }, shape = RoundedCornerShape(theme.buttonRadius)) {
+                            Text("true", color = theme.successColor, fontSize = theme.scaledSp(11.5f))
+                        }
+                        OutlinedButton(onClick = { rawInput = "false" }, shape = RoundedCornerShape(theme.buttonRadius)) {
+                            Text("false", color = theme.errorColor, fontSize = theme.scaledSp(11.5f))
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = onDismiss) {
+                            Text("Cancel", color = theme.textSecondary)
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = { if (rawInput.isNotBlank()) onSaveValue(rawInput) },
+                            colors = theme.primaryButtonColors(),
+                            shape = RoundedCornerShape(theme.buttonRadius),
+                            modifier = Modifier.testTag("button_save_subflag_value")
+                        ) {
+                            Text("Apply", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
             }
         }
     }

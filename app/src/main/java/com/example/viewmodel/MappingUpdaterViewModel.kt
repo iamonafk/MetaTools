@@ -8,6 +8,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ClipboardReadResult
 import com.example.data.ClipboardWriteResult
+import com.example.data.MappingCompareHandoffPayload
+import com.example.data.MappingIndex
 import com.example.data.MappingIndexService
 import com.example.data.MappingUpdaterBackupEngine
 import com.example.data.MappingUpdaterCompareEngine
@@ -655,6 +657,40 @@ class MappingUpdaterViewModel(application: Application) : AndroidViewModel(appli
         }.also { b -> _uiState.update { it.copy(baselineMapping = b) } }
 
         executeComparisonInternal(baseline, parsed, dedupNotice = wasDup)
+    }
+
+    fun loadComparedMappingsFromHandoff(payload: MappingCompareHandoffPayload) {
+        if (payload.oldFlags.isEmpty() || payload.newFlags.isEmpty()) return
+        runExclusiveTask("Loading comparison into Backup Updater…") {
+            val (oldBundle, newBundle) = withContext(Dispatchers.Default) {
+                val oldIdx = MappingIndex.build(
+                    flags = payload.oldFlags,
+                    sourceName = payload.oldSourceName,
+                    isCustom = true,
+                    fingerprint = "handoff_old_${payload.createdAt}",
+                    byteSize = 0L
+                )
+                val newIdx = MappingIndex.build(
+                    flags = payload.newFlags,
+                    sourceName = payload.newSourceName,
+                    isCustom = false,
+                    fingerprint = "handoff_new_${payload.createdAt}",
+                    byteSize = 0L
+                )
+                val ob = MappingUpdaterCompareEngine.bundleFromMappingIndex(oldIdx, MappingOriginKind.ACTIVE_CUSTOM)
+                val nb = MappingUpdaterCompareEngine.bundleFromMappingIndex(newIdx, MappingOriginKind.SAF_DOCUMENT)
+                ob to nb
+            }
+            _uiState.update {
+                it.copy(
+                    baselineMapping = oldBundle,
+                    targetMapping = newBundle,
+                    currentStep = StudioWorkflowStep.COMPARISON,
+                    statusMessage = "Loaded ${payload.oldSourceName} → ${payload.newSourceName} into Backup Updater."
+                ).withChecklist()
+            }
+            executeComparisonInternal(oldBundle, newBundle)
+        }
     }
 
     fun rerunComparison() {
