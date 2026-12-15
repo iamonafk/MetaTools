@@ -1,79 +1,69 @@
 package com.example.ui.screens
 
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.SearchOff
-import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
-import com.example.model.FlagCategory
-import com.example.model.FlagSearchResult
-import com.example.model.MappingSource
-import com.example.model.MatchType
-import com.example.model.SubFlag
-import com.example.model.UniversalFlag
+import com.example.data.FlagsStudioEngine
+import com.example.model.*
 import com.example.ui.components.CategoryHeaderCard
-import com.example.ui.components.FlagCard
+import com.example.ui.components.ToolSubTabItem
+import com.example.ui.components.ToolSubTabStrip
+import com.example.ui.components.flags.*
 import com.example.ui.theme.LocalMetaTheme
 import com.example.viewmodel.MetaToolsViewModel
+import kotlinx.coroutines.launch
 
 @Composable
 fun FlagsScreen(
     viewModel: MetaToolsViewModel,
     modifier: Modifier = Modifier
 ) {
+    val studio = viewModel.flagsStudio
+    val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val theme = LocalMetaTheme.current
+    val coroutineScope = rememberCoroutineScope()
+
+    // Core mapping state
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val mappingSource by viewModel.mappingSource.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
@@ -81,23 +71,150 @@ fun FlagsScreen(
     val expandedFlags by viewModel.expandedFlags.collectAsStateWithLifecycle()
     val categoryFlagsMap by viewModel.categoryFlagsMap.collectAsStateWithLifecycle()
     val categoryDisplayLimits by viewModel.categoryDisplayLimits.collectAsStateWithLifecycle()
-
-    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
-    val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
-    val isSearching by viewModel.isSearching.collectAsStateWithLifecycle()
     val recentSearches by viewModel.recentSearches.collectAsStateWithLifecycle()
 
-    val focusManager = LocalFocusManager.current
-    val theme = LocalMetaTheme.current
+    // Studio state
+    val activeSectionTab by studio.activeSectionTab.collectAsStateWithLifecycle()
+    val allFlags by studio.allFlags.collectAsStateWithLifecycle()
+    val baselineMap by studio.baselineMap.collectAsStateWithLifecycle()
+    val workingEdits by studio.workingEdits.collectAsStateWithLifecycle()
+    val searchQuery by studio.searchQuery.collectAsStateWithLifecycle()
+    val searchMode by studio.searchMode.collectAsStateWithLifecycle()
+    val searchScope by studio.searchScope.collectAsStateWithLifecycle()
+    val filterMode by studio.filterMode.collectAsStateWithLifecycle()
+    val sortMode by studio.sortMode.collectAsStateWithLifecycle()
+    val categoryFilter by studio.categoryFilter.collectAsStateWithLifecycle()
+    val isComputingQuery by studio.isComputingQuery.collectAsStateWithLifecycle()
+    val computedView by studio.computedView.collectAsStateWithLifecycle()
+
+    val isSelectionMode by studio.isSelectionMode.collectAsStateWithLifecycle()
+    val selectedUniversalCodes by studio.selectedUniversalCodes.collectAsStateWithLifecycle()
+    val selectedSubKeys by studio.selectedSubKeys.collectAsStateWithLifecycle()
+    val selectionGroups by studio.selectionGroups.collectAsStateWithLifecycle()
+
+    val favoriteUniversalCodes by studio.favoriteUniversalCodes.collectAsStateWithLifecycle()
+    val favoriteSubKeys by studio.favoriteSubKeys.collectAsStateWithLifecycle()
+    val pinnedCodes by studio.pinnedCodes.collectAsStateWithLifecycle()
+    val recentlyViewedCodes by studio.recentlyViewedCodes.collectAsStateWithLifecycle()
+    val recentlyEnabledCodes by studio.recentlyEnabledCodes.collectAsStateWithLifecycle()
+    val recentlyDisabledCodes by studio.recentlyDisabledCodes.collectAsStateWithLifecycle()
+    val recentlyResetCodes by studio.recentlyResetCodes.collectAsStateWithLifecycle()
+    val favoriteSearches by studio.favoriteSearches.collectAsStateWithLifecycle()
+
+    val filterPresets by studio.filterPresets.collectAsStateWithLifecycle()
+    val recentPresetIds by studio.recentPresetIds.collectAsStateWithLifecycle()
+
+    val canUndo by studio.canUndo.collectAsStateWithLifecycle()
+    val canRedo by studio.canRedo.collectAsStateWithLifecycle()
+    val historyEntries by studio.historyEntries.collectAsStateWithLifecycle()
+    val savedHistoryFilterOp by studio.savedHistoryFilterOp.collectAsStateWithLifecycle()
+    val snapshots by studio.snapshots.collectAsStateWithLifecycle()
+
+    val pendingBulkPreview by studio.pendingBulkPreview.collectAsStateWithLifecycle()
+    val lastBulkReport by studio.lastBulkReport.collectAsStateWithLifecycle()
+    val importPreview by studio.importPreview.collectAsStateWithLifecycle()
+    val canRollbackImport by studio.canRollbackImport.collectAsStateWithLifecycle()
+    val validationReport by studio.validationReport.collectAsStateWithLifecycle()
+    val comparisonReport by studio.comparisonReport.collectAsStateWithLifecycle()
+    val analyticsReport by studio.analyticsReport.collectAsStateWithLifecycle()
+    val preferences by studio.preferences.collectAsStateWithLifecycle()
+    val hasRecoverableDraft by studio.hasRecoverableDraft.collectAsStateWithLifecycle()
+    val hasUnsavedDraftChanges by studio.hasUnsavedDraftChanges.collectAsStateWithLifecycle()
+    val busyMessage by studio.busyMessage.collectAsStateWithLifecycle()
+
+    // Modal state
+    var inspectedFlag by remember { mutableStateOf<UniversalFlag?>(null) }
+    var editingSubPair by remember { mutableStateOf<Pair<UniversalFlag, SubFlagRuntimeState>?>(null) }
+    var showImportDialog by remember { mutableStateOf(false) }
+    var exportDialogConfig by remember { mutableStateOf<Pair<FlagsExportScope, String?>?>(null) }
+    var showValidationDialog by remember { mutableStateOf(false) }
+    var showPresetsDialog by remember { mutableStateOf(false) }
+    var showSelectionDialog by remember { mutableStateOf(false) }
+    var showPrefsDialog by remember { mutableStateOf(false) }
+    var showSearchOptionsBar by remember { mutableStateOf(false) }
+
+    // SAF Pending Export buffer
+    var pendingExportContent by remember { mutableStateOf("") }
+    var pendingExportLabel by remember { mutableStateOf("Config") }
+
+    val safImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val name = queryUriDisplayName(context, uri) ?: "backup_config.json"
+            studio.previewImportFromUri(uri, name)
+            showImportDialog = true
+        }
+    }
+
+    val safCreateDocLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("*/*")
+    ) { uri: Uri? ->
+        if (uri != null && pendingExportContent.isNotEmpty()) {
+            studio.exportPayloadToUri(uri, pendingExportContent, pendingExportLabel)
+        }
+    }
+
+    BackHandler(enabled = activeSectionTab != FlagsStudioSectionTab.BROWSER || isSelectionMode) {
+        if (isSelectionMode) {
+            studio.setSelectionMode(false)
+        } else if (activeSectionTab != FlagsStudioSectionTab.BROWSER) {
+            studio.selectSectionTab(FlagsStudioSectionTab.BROWSER)
+        }
+    }
+
     val searchCfg = theme.config.searchUi
     val hasPhoto = !theme.activePhoto.internalFilePath.isNullOrBlank()
     val searchBg = searchCfg.backgroundColorOverride?.let { androidx.compose.ui.graphics.Color(it) }
         ?: (if (hasPhoto) theme.cardContainerColor().copy(alpha = 0.90f) else theme.cardContainerColor())
     val searchBorder = searchCfg.borderColorOverride?.let { androidx.compose.ui.graphics.Color(it) } ?: theme.border
     val searchRadius = when (searchCfg.shapeStyle) {
-        com.example.model.SearchFieldShape.SHARP -> 6.dp
-        com.example.model.SearchFieldShape.ROUNDED -> 12.dp
-        com.example.model.SearchFieldShape.PILL -> theme.searchRadius
+        SearchFieldShape.SHARP -> 6.dp
+        SearchFieldShape.ROUNDED -> 12.dp
+        SearchFieldShape.PILL -> theme.searchRadius
+    }
+
+    val allCategoryNames = remember(categories) {
+        categories.map { it.name }.filterNot { it == "See All Flags" }
+    }
+
+    val sectionTabs = remember(
+        allFlags.size,
+        favoriteUniversalCodes.size,
+        workingEdits.size,
+        historyEntries.size
+    ) {
+        listOf(
+            ToolSubTabItem(
+                key = FlagsStudioSectionTab.BROWSER,
+                label = "Flags",
+                badge = if (allFlags.isNotEmpty()) "${allFlags.size}" else null,
+                testTag = "studio_tab_browser"
+            ),
+            ToolSubTabItem(
+                key = FlagsStudioSectionTab.FAVORITES,
+                label = "Favorites",
+                badge = if (favoriteUniversalCodes.isNotEmpty()) "${favoriteUniversalCodes.size}" else null,
+                testTag = "studio_tab_favorites"
+            ),
+            ToolSubTabItem(
+                key = FlagsStudioSectionTab.RECENTLY_MODIFIED,
+                label = "Modified",
+                badge = if (workingEdits.isNotEmpty()) "${workingEdits.size}" else null,
+                testTag = "studio_tab_modified"
+            ),
+            ToolSubTabItem(
+                key = FlagsStudioSectionTab.HISTORY,
+                label = "History",
+                badge = if (historyEntries.isNotEmpty()) "${historyEntries.size}" else null,
+                testTag = "studio_tab_history"
+            ),
+            ToolSubTabItem(
+                key = FlagsStudioSectionTab.ANALYTICS,
+                label = "Analytics",
+                testTag = "studio_tab_analytics"
+            )
+        )
     }
 
     Column(
@@ -105,541 +222,1217 @@ fun FlagsScreen(
             .fillMaxSize()
             .padding(top = 2.dp)
     ) {
-        // Top Search Field & Controls Header
-        Column(
+        // 1. Studio Section Switcher (Flags / Favorites / Modified / History / Analytics)
+        ToolSubTabStrip(
+            tabs = sectionTabs,
+            selectedTab = activeSectionTab,
+            onSelectTab = { studio.selectSectionTab(it) },
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+        )
+
+        // 2. Sticky Action Bar (Import, Export, Undo, Redo, Select, Presets, Validate, Compare, Settings)
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 8.dp)
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            // Rounded Search Field (Themed)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(theme.searchHeight)
-                    .clip(RoundedCornerShape(searchRadius))
-                    .background(searchBg)
-                    .then(
-                        if (searchCfg.showBorder) {
-                            Modifier.border(
-                                searchCfg.borderWidthDp.coerceIn(0.5f, 3f).dp,
-                                searchBorder,
-                                RoundedCornerShape(searchRadius)
-                            )
-                        } else Modifier
-                    )
-                    .padding(horizontal = searchCfg.horizontalPaddingDp.coerceIn(8, 24).dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_search),
-                        contentDescription = "Search",
-                        tint = searchCfg.iconColorOverride?.let { androidx.compose.ui.graphics.Color(it) }
-                            ?: (if (searchQuery.isNotEmpty()) theme.searchHighlight else theme.textSecondary),
-                        modifier = Modifier.size(20.dp)
-                    )
+            QuickStudioChip("Import", theme.accent, { showImportDialog = true }, "studio_import_btn")
+            QuickStudioChip("Export", theme.infoColor, { exportDialogConfig = FlagsExportScope.ALL_FLAGS to null }, "studio_export_btn")
+            QuickStudioChip(
+                label = if (canUndo) "Undo" else "Undo",
+                color = if (canUndo) theme.warningColor else theme.textTertiary,
+                onClick = { studio.undoLastChange() },
+                testTag = "studio_undo_btn"
+            )
+            QuickStudioChip(
+                label = "Redo",
+                color = if (canRedo) theme.accent else theme.textTertiary,
+                onClick = { studio.redoLastChange() },
+                testTag = "studio_redo_btn"
+            )
+            QuickStudioChip(
+                label = if (isSelectionMode) "Selecting (${selectedUniversalCodes.size})" else "Select",
+                color = if (isSelectionMode) theme.accent else theme.textSecondary,
+                onClick = {
+                    if (!isSelectionMode) studio.setSelectionMode(true) else showSelectionDialog = true
+                },
+                testTag = "studio_select_btn"
+            )
+            QuickStudioChip("Presets", theme.textSecondary, { showPresetsDialog = true }, "studio_presets_btn")
+            QuickStudioChip("Compare", theme.textSecondary, { studio.compareOriginalVsCurrent() }, "studio_compare_btn")
+            QuickStudioChip(
+                label = if (validationReport?.isValid == false) "Errors (${validationReport?.errorCount})" else "Validate",
+                color = if (validationReport?.isValid == false) theme.errorColor else theme.successColor,
+                onClick = {
+                    studio.revalidateAsync()
+                    showValidationDialog = true
+                },
+                testTag = "studio_validate_btn"
+            )
+            QuickStudioChip(
+                label = if (hasUnsavedDraftChanges) "Save Draft*" else "Save Draft",
+                color = if (hasUnsavedDraftChanges) theme.updatedColor else theme.textSecondary,
+                onClick = { studio.saveManualDraft() },
+                testTag = "studio_save_draft_btn"
+            )
+            QuickStudioChip("Prefs", theme.textSecondary, { showPrefsDialog = true }, "studio_prefs_btn")
+        }
 
-                    Spacer(modifier = Modifier.width(10.dp))
-
-                    Box(modifier = Modifier.weight(1f)) {
-                        if (searchQuery.isEmpty()) {
-                            Text(
-                                text = "Search flags, universe, sub-flags...",
-                                color = searchCfg.placeholderColorOverride?.let { androidx.compose.ui.graphics.Color(it) }
-                                    ?: theme.textTertiary,
-                                fontFamily = theme.fontInput,
-                                fontSize = theme.scaledSp(searchCfg.textSizeSp),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        BasicTextField(
-                            value = searchQuery,
-                            onValueChange = { viewModel.onSearchQueryChanged(it) },
-                            singleLine = true,
-                            textStyle = TextStyle(
-                                color = searchCfg.textColorOverride?.let { androidx.compose.ui.graphics.Color(it) }
-                                    ?: theme.textPrimary,
-                                fontFamily = theme.fontInput,
-                                fontSize = theme.scaledSp(searchCfg.textSizeSp),
-                                fontWeight = FontWeight.Normal
-                            ),
-                            cursorBrush = SolidColor(
-                                searchCfg.cursorColorOverride?.let { androidx.compose.ui.graphics.Color(it) }
-                                    ?: theme.searchHighlight
-                            ),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(
-                                onSearch = {
-                                    focusManager.clearFocus()
-                                    viewModel.executeSearch(searchQuery)
-                                }
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("flags_search_input")
-                        )
-                    }
-
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(
-                            onClick = { viewModel.clearSearch() },
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Clear,
-                                contentDescription = "Clear search",
-                                tint = searchCfg.clearIconColorOverride?.let { androidx.compose.ui.graphics.Color(it) }
-                                    ?: theme.textSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Mapping Source Status & Switch bar
+        // Draft Recovery Banner (if interrupted draft detected)
+        if (hasRecoverableDraft) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 3.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(theme.cardHover.copy(alpha = if (hasPhoto) 0.9f else theme.cardAlpha))
-                    .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(8.dp))
-                    .clickable { viewModel.openSourceDialog() }
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .background(theme.warningContainer)
+                    .border(1.dp, theme.warningColor, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .testTag("draft_recovery_banner"),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f, fill = false)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Layers,
-                        contentDescription = null,
-                        tint = theme.accent,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (mappingSource?.isCustom == true) "Custom: " else "Built-in: ",
-                        color = theme.textTertiary,
-                        fontFamily = theme.fontBody,
-                        fontSize = theme.scaledSp(12f),
-                        fontWeight = FontWeight.Medium
-                    )
-                    Text(
-                        text = mappingSource?.name ?: "Loading...",
-                        color = theme.textPrimary,
-                        fontFamily = theme.fontHeading,
-                        fontSize = theme.scaledSp(12f),
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(theme.accentContainer)
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = "${mappingSource?.totalFlags ?: 0} flags",
-                            color = theme.accent,
-                            fontFamily = theme.fontButton,
-                            fontSize = theme.scaledSp(11f),
-                            fontWeight = FontWeight.Bold
-                        )
+                Text(
+                    text = "Recover unsaved working draft?",
+                    color = theme.textPrimary,
+                    fontSize = theme.scaledSp(12f),
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                Row {
+                    TextButton(onClick = { studio.recoverInterruptedDraft() }) {
+                        Text("Recover", color = theme.accent, fontWeight = FontWeight.Bold)
                     }
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Icon(
-                        imageVector = Icons.Default.SwapHoriz,
-                        contentDescription = "Switch mapping",
-                        tint = theme.textSecondary,
-                        modifier = Modifier.size(16.dp)
-                    )
+                    TextButton(onClick = { studio.dismissDraftRecoveryBanner() }) {
+                        Text("Dismiss", color = theme.textSecondary)
+                    }
                 }
             }
+        }
 
-            // Recent Searches Chips
-            if (searchCfg.showRecentSearchChips && recentSearches.isNotEmpty() && searchQuery.isEmpty()) {
-                Spacer(modifier = Modifier.height(6.dp))
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    contentPadding = PaddingValues(vertical = 2.dp)
+        // Busy Processing Indicator
+        if (!busyMessage.isNullOrBlank()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                LinearProgressIndicator(
+                    color = theme.progressActive,
+                    trackColor = theme.progressTrack,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(busyMessage!!, color = theme.textSecondary, fontSize = theme.scaledSp(11f))
+            }
+        }
+
+        // Bulk Result + Rollback Banner
+        lastBulkReport?.let { rep ->
+            FlagsBulkResultBanner(
+                report = rep,
+                onRollback = { studio.rollbackLastBulkOperation() },
+                onDismiss = { studio.dismissBulkReport() },
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 3.dp)
+            )
+        }
+
+        // Active Selection Mode Action Bar
+        if (isSelectionMode) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(theme.accentContainer)
+                    .border(1.dp, theme.accentBorder, RoundedCornerShape(8.dp))
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                    .testTag("selection_action_bar"),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${selectedUniversalCodes.size}U / ${selectedSubKeys.size}S",
+                    color = theme.accent,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = theme.scaledSp(12f)
+                )
+                QuickStudioChip("Enable", theme.successColor, {
+                    studio.prepareBulkOperation("Enable Selected", FlagsBulkActionKind.ENABLE, studio.targetsSelectedFlags())
+                }, "sel_act_enable")
+                QuickStudioChip("Disable", theme.textPrimary, {
+                    studio.prepareBulkOperation("Disable Selected", FlagsBulkActionKind.DISABLE, studio.targetsSelectedFlags())
+                }, "sel_act_disable")
+                QuickStudioChip("Invert", theme.infoColor, {
+                    studio.prepareBulkOperation("Invert Selected", FlagsBulkActionKind.INVERT_BOOLEAN, studio.targetsSelectedFlags())
+                }, "sel_act_invert")
+                QuickStudioChip("Reset", theme.warningColor, {
+                    studio.prepareBulkOperation("Reset Selected", FlagsBulkActionKind.RESET, studio.targetsSelectedFlags())
+                }, "sel_act_reset")
+                QuickStudioChip("Fav", theme.warningColor, {
+                    studio.prepareBulkOperation("Favorite Selected", FlagsBulkActionKind.FAVORITE, studio.targetsSelectedFlags())
+                }, "sel_act_fav")
+                QuickStudioChip("Export", theme.infoColor, {
+                    exportDialogConfig = FlagsExportScope.SELECTED to null
+                }, "sel_act_export")
+                QuickStudioChip("Groups/Range", theme.accent, { showSelectionDialog = true }, "sel_act_groups")
+                QuickStudioChip("Done", theme.errorColor, { studio.setSelectionMode(false) }, "sel_act_done")
+            }
+        }
+
+        // 3. Browser Header (Search Bar, Mapping Source, Filter/Sort Controls)
+        if (activeSectionTab == FlagsStudioSectionTab.BROWSER) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 4.dp)
+            ) {
+                // Rounded Search Field (Preserves flags_search_input testTag)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(theme.searchHeight)
+                        .clip(RoundedCornerShape(searchRadius))
+                        .background(searchBg)
+                        .then(
+                            if (searchCfg.showBorder) {
+                                Modifier.border(
+                                    searchCfg.borderWidthDp.coerceIn(0.5f, 3f).dp,
+                                    searchBorder,
+                                    RoundedCornerShape(searchRadius)
+                                )
+                            } else Modifier
+                        )
+                        .padding(horizontal = searchCfg.horizontalPaddingDp.coerceIn(8, 24).dp),
+                    contentAlignment = Alignment.CenterStart
                 ) {
-                    items(recentSearches) { query ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_search),
+                            contentDescription = "Search",
+                            tint = if (searchQuery.isNotEmpty()) theme.searchHighlight else theme.textSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (searchQuery.isEmpty()) {
+                                Text(
+                                    text = "Search flags, IDs, sub-flags, values (${searchMode.label})...",
+                                    color = theme.textTertiary,
+                                    fontFamily = theme.fontInput,
+                                    fontSize = theme.scaledSp(searchCfg.textSizeSp),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = { viewModel.onSearchQueryChanged(it) },
+                                singleLine = true,
+                                textStyle = TextStyle(
+                                    color = theme.textPrimary,
+                                    fontFamily = theme.fontInput,
+                                    fontSize = theme.scaledSp(searchCfg.textSizeSp),
+                                    fontWeight = FontWeight.Normal
+                                ),
+                                cursorBrush = SolidColor(theme.searchHighlight),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(
+                                    onSearch = {
+                                        focusManager.clearFocus()
+                                        viewModel.executeSearch(searchQuery)
+                                    }
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("flags_search_input")
+                            )
+                        }
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(
+                                onClick = { studio.toggleFavoriteSearch(searchQuery) },
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (favoriteSearches.any { it.equals(searchQuery.trim(), true) }) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                    contentDescription = "Save favorite search",
+                                    tint = theme.accent,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { viewModel.clearSearch() },
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Clear,
+                                    contentDescription = "Clear search",
+                                    tint = theme.textSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = { showSearchOptionsBar = !showSearchOptionsBar },
                             modifier = Modifier
-                                .clip(RoundedCornerShape(searchCfg.chipRadiusDp.coerceIn(4, 24).dp))
-                                .background(
-                                    searchCfg.chipBackgroundColorOverride?.let { androidx.compose.ui.graphics.Color(it) }
-                                        ?: theme.cardContainerColor()
-                                )
-                                .border(
-                                    theme.cardBorderWidth,
-                                    theme.border,
-                                    RoundedCornerShape(searchCfg.chipRadiusDp.coerceIn(4, 24).dp)
-                                )
-                                .clickable { viewModel.executeSearch(query) }
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                .size(32.dp)
+                                .testTag("toggle_search_filters_btn")
                         ) {
                             Icon(
-                                imageVector = Icons.Default.History,
-                                contentDescription = null,
-                                tint = theme.textTertiary,
-                                modifier = Modifier.size(12.dp)
+                                imageVector = Icons.Default.FilterList,
+                                contentDescription = "Toggle search & sort options",
+                                tint = if (computedView.isFilteredOrSorted || showSearchOptionsBar) theme.accent else theme.textSecondary,
+                                modifier = Modifier.size(19.dp)
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = query,
-                                color = searchCfg.chipTextColorOverride?.let { androidx.compose.ui.graphics.Color(it) }
-                                    ?: theme.textSecondary,
-                                fontFamily = theme.fontBody,
-                                fontSize = theme.scaledSp(11.5f)
-                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // Mapping Source Status & Quick Global Actions Row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(theme.cardHover.copy(alpha = if (hasPhoto) 0.9f else theme.cardAlpha))
+                        .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(8.dp))
+                        .clickable { viewModel.openSourceDialog() }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f, fill = false)) {
+                        Icon(imageVector = Icons.Default.Layers, contentDescription = null, tint = theme.accent, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (mappingSource?.isCustom == true) "Custom: " else "Built-in: ",
+                            color = theme.textTertiary,
+                            fontSize = theme.scaledSp(11.5f)
+                        )
+                        Text(
+                            text = mappingSource?.name ?: "Loading...",
+                            color = theme.textPrimary,
+                            fontFamily = theme.fontHeading,
+                            fontSize = theme.scaledSp(11.5f),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        StatusPill(text = "${mappingSource?.totalFlags ?: 0} flags", color = theme.accent)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(imageVector = Icons.Default.SwapHoriz, contentDescription = "Switch mapping", tint = theme.textSecondary, modifier = Modifier.size(15.dp))
+                    }
+                }
+
+                // Expandable Filter / Search Mode / Scope / Sort Strip
+                AnimatedVisibility(visible = showSearchOptionsBar || computedView.isFilteredOrSorted) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        // Filter Modes
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            FlagsFilterMode.entries.forEach { fm ->
+                                QuickStudioChip(
+                                    label = fm.label,
+                                    color = if (filterMode == fm) theme.accent else theme.textSecondary,
+                                    onClick = { studio.setFilterMode(fm) },
+                                    testTag = "filter_mode_${fm.name}"
+                                )
+                            }
+                        }
+                        // Search Modes & Scopes
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            FlagsSearchScope.entries.forEach { sc ->
+                                QuickStudioChip(
+                                    label = "Scope: ${sc.label}",
+                                    color = if (searchScope == sc) theme.infoColor else theme.textSecondary,
+                                    onClick = { studio.setSearchScope(sc) },
+                                    testTag = "search_scope_${sc.name}"
+                                )
+                            }
+                            FlagsSearchMode.entries.forEach { sm ->
+                                QuickStudioChip(
+                                    label = "Mode: ${sm.label}",
+                                    color = if (searchMode == sm) theme.accent else theme.textSecondary,
+                                    onClick = { studio.setSearchMode(sm) },
+                                    testTag = "search_mode_${sm.name}"
+                                )
+                            }
+                        }
+                        // Sort Modes & Bulk Actions for Current View
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            FlagsSortMode.entries.forEach { srt ->
+                                QuickStudioChip(
+                                    label = "Sort: ${srt.label}",
+                                    color = if (sortMode == srt) theme.accent else theme.textSecondary,
+                                    onClick = { studio.setSortMode(srt) },
+                                    testTag = "sort_mode_${srt.name}"
+                                )
+                            }
+                            if (computedView.isFilteredOrSorted) {
+                                QuickStudioChip("Clear All Filters", theme.errorColor, { studio.resetAllFilters() }, "reset_all_filters_btn")
+                            }
+                        }
+                    }
+                }
+
+                // Recent & Favorite Search Chips
+                if (searchCfg.showRecentSearchChips && searchQuery.isEmpty() && !computedView.isFilteredOrSorted &&
+                    (recentSearches.isNotEmpty() || favoriteSearches.isNotEmpty())
+                ) {
+                    Spacer(modifier = Modifier.height(5.dp))
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        contentPadding = PaddingValues(vertical = 2.dp)
+                    ) {
+                        items(favoriteSearches) { favQ ->
+                            QuickStudioChip("★ $favQ", theme.warningColor, { viewModel.executeSearch(favQ) }, "fav_search_$favQ")
+                        }
+                        items(recentSearches) { query ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(searchCfg.chipRadiusDp.coerceIn(4, 24).dp))
+                                    .background(theme.cardContainerColor())
+                                    .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(searchCfg.chipRadiusDp.coerceIn(4, 24).dp))
+                                    .clickable { viewModel.executeSearch(query) }
+                                    .padding(horizontal = 9.dp, vertical = 4.dp)
+                            ) {
+                                Icon(imageVector = Icons.Default.History, contentDescription = null, tint = theme.textTertiary, modifier = Modifier.size(12.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(text = query, color = theme.textSecondary, fontSize = theme.scaledSp(11f))
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Main Content Area
+        // 4. Main Workspace Content per Studio Section Tab
         if (isLoading) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(32.dp),
-                contentAlignment = Alignment.Center
-            ) {
+            Box(modifier = Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(
-                        color = theme.progressActive,
-                        modifier = Modifier.size(40.dp),
-                        strokeWidth = 3.dp
+                    CircularProgressIndicator(color = theme.progressActive, modifier = Modifier.size(40.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text("Loading and indexing MetaConfigs...", color = theme.textSecondary, fontSize = theme.scaledSp(13f))
+                }
+            }
+        } else {
+            when (activeSectionTab) {
+                FlagsStudioSectionTab.BROWSER -> {
+                    if (computedView.isFilteredOrSorted || searchQuery.trim().isNotEmpty()) {
+                        StudioFilteredResultsView(
+                            query = searchQuery,
+                            computedView = computedView,
+                            isSearching = isComputingQuery,
+                            preferences = preferences,
+                            expandedFlagCodes = expandedFlags,
+                            isSelectionMode = isSelectionMode,
+                            selectedUniversalCodes = selectedUniversalCodes,
+                            selectedSubKeys = selectedSubKeys,
+                            favoriteSubKeys = favoriteSubKeys,
+                            onToggleFlag = { viewModel.toggleFlagExpansion(it) },
+                            onInspectFlag = { f ->
+                                studio.markFlagViewed(f.code)
+                                inspectedFlag = f
+                            },
+                            onEnableUniversal = { studio.setUniversalFlagEnabled(it, true) },
+                            onDisableUniversal = { studio.setUniversalFlagEnabled(it, false) },
+                            onResetUniversal = { studio.resetUniversalFlag(it) },
+                            onToggleFavorite = { studio.toggleFavoriteUniversal(it) },
+                            onTogglePin = { studio.togglePinUniversal(it) },
+                            onToggleSelect = { studio.toggleUniversalSelection(it) },
+                            onToggleSubSelect = { u, s -> studio.toggleSubFlagSelection(u, s) },
+                            onToggleSubBoolean = { f, sf -> studio.toggleSubFlagBoolean(f, SubFlag(sf.subCode, sf.subName, sf.parentCode, sf.parentName, sf.category)) },
+                            onEditSubValue = { f, sf -> editingSubPair = f to sf },
+                            onResetSub = { f, sf -> studio.resetSubFlag(f, sf.subCode, sf.subName) },
+                            onToggleFavoriteSub = { f, sf -> studio.toggleFavoriteSubFlag(f.code, sf.subCode) },
+                            onCopyUniversalName = { viewModel.copyUniversalFlagName(it) },
+                            onCopyUniversalCode = { viewModel.copyUniversalFlagCode(it) },
+                            onCopySubName = { sf -> studio.copyRawText(sf.subName, "Copied sub-flag name") },
+                            onCopySubCode = { sf -> studio.copyRawText(sf.subCode, "Copied sub-flag code") },
+                            onShareFlag = { viewModel.shareUniversalFlag(it) },
+                            onShareSubFlag = { sf -> studio.shareFileContent("${sf.subCode}.txt", "${sf.subName} (${sf.subCode})", "text/plain", "Share Sub-Flag") },
+                            onEnableVisible = {
+                                studio.prepareBulkOperation("Enable Visible Flags", FlagsBulkActionKind.ENABLE, studio.targetsVisibleFlags())
+                            },
+                            onDisableVisible = {
+                                studio.prepareBulkOperation("Disable Visible Flags", FlagsBulkActionKind.DISABLE, studio.targetsVisibleFlags())
+                            },
+                            onLoadMore = { studio.loadMoreQueryResults() }
+                        )
+                    } else {
+                        StudioCategoriesBrowserView(
+                            categories = categories,
+                            expandedCategoryIds = expandedCategories,
+                            expandedFlagCodes = expandedFlags,
+                            categoryFlagsMap = categoryFlagsMap,
+                            categoryDisplayLimits = categoryDisplayLimits,
+                            preferences = preferences,
+                            isSelectionMode = isSelectionMode,
+                            selectedUniversalCodes = selectedUniversalCodes,
+                            selectedSubKeys = selectedSubKeys,
+                            favoriteSubKeys = favoriteSubKeys,
+                            workingEdits = workingEdits,
+                            baselineMap = baselineMap,
+                            buildRuntimeView = { studio.buildRuntimeView(it) },
+                            onToggleCategory = { viewModel.toggleCategory(it) },
+                            onLoadMoreCategory = { viewModel.loadMoreCategoryFlags(it) },
+                            onEnableAllGlobal = {
+                                studio.prepareBulkOperation("Enable All Flags", FlagsBulkActionKind.ENABLE, studio.targetsAllFlags())
+                            },
+                            onDisableAllGlobal = {
+                                studio.prepareBulkOperation("Disable All Flags", FlagsBulkActionKind.DISABLE, studio.targetsAllFlags())
+                            },
+                            onResetAllGlobal = {
+                                studio.prepareBulkOperation("Reset All Modified Flags", FlagsBulkActionKind.RESET, studio.targetsModifiedFlags())
+                            },
+                            onEnableCategory = { cat ->
+                                studio.prepareBulkOperation("Enable $cat", FlagsBulkActionKind.ENABLE, studio.targetsCategory(cat))
+                            },
+                            onDisableCategory = { cat ->
+                                studio.prepareBulkOperation("Disable $cat", FlagsBulkActionKind.DISABLE, studio.targetsCategory(cat))
+                            },
+                            onResetCategory = { cat ->
+                                studio.prepareBulkOperation("Reset $cat", FlagsBulkActionKind.RESET, studio.targetsCategory(cat))
+                            },
+                            onSelectCategory = { cat -> studio.selectCategoryFlags(cat) },
+                            onFavoriteCategory = { cat ->
+                                studio.prepareBulkOperation("Favorite $cat", FlagsBulkActionKind.FAVORITE, studio.targetsCategory(cat))
+                            },
+                            onExportCategory = { cat -> exportDialogConfig = FlagsExportScope.CATEGORY to cat },
+                            onToggleFlag = { viewModel.toggleFlagExpansion(it) },
+                            onInspectFlag = { f ->
+                                studio.markFlagViewed(f.code)
+                                inspectedFlag = f
+                            },
+                            onEnableUniversal = { studio.setUniversalFlagEnabled(it, true) },
+                            onDisableUniversal = { studio.setUniversalFlagEnabled(it, false) },
+                            onResetUniversal = { studio.resetUniversalFlag(it) },
+                            onToggleFavorite = { studio.toggleFavoriteUniversal(it) },
+                            onTogglePin = { studio.togglePinUniversal(it) },
+                            onToggleSelect = { studio.toggleUniversalSelection(it) },
+                            onToggleSubSelect = { u, s -> studio.toggleSubFlagSelection(u, s) },
+                            onToggleSubBoolean = { f, sf -> studio.toggleSubFlagBoolean(f, SubFlag(sf.subCode, sf.subName, sf.parentCode, sf.parentName, sf.category)) },
+                            onEditSubValue = { f, sf -> editingSubPair = f to sf },
+                            onResetSub = { f, sf -> studio.resetSubFlag(f, sf.subCode, sf.subName) },
+                            onToggleFavoriteSub = { f, sf -> studio.toggleFavoriteSubFlag(f.code, sf.subCode) },
+                            onCopyUniversalName = { viewModel.copyUniversalFlagName(it) },
+                            onCopyUniversalCode = { viewModel.copyUniversalFlagCode(it) },
+                            onCopySubName = { sf -> studio.copyRawText(sf.subName, "Copied sub-flag name") },
+                            onCopySubCode = { sf -> studio.copyRawText(sf.subCode, "Copied sub-flag code") },
+                            onShareFlag = { viewModel.shareUniversalFlag(it) },
+                            onShareSubFlag = { sf -> studio.shareFileContent("${sf.subCode}.txt", "${sf.subName} (${sf.subCode})", "text/plain", "Share Sub-Flag") }
+                        )
+                    }
+                }
+                FlagsStudioSectionTab.FAVORITES -> {
+                    FlagsFavoritesView(
+                        favoriteViews = computedView.favoriteViews,
+                        pinnedCodes = pinnedCodes,
+                        recentlyViewedCodes = recentlyViewedCodes,
+                        recentlyEnabledCodes = recentlyEnabledCodes,
+                        recentlyDisabledCodes = recentlyDisabledCodes,
+                        recentlyResetCodes = recentlyResetCodes,
+                        preferences = preferences,
+                        expandedFlagCodes = expandedFlags,
+                        selectedUniversalCodes = selectedUniversalCodes,
+                        selectedSubKeys = selectedSubKeys,
+                        favoriteSubKeys = favoriteSubKeys,
+                        isSelectionMode = isSelectionMode,
+                        onToggleExpand = { viewModel.toggleFlagExpansion(it) },
+                        onInspectFlag = { f ->
+                            studio.markFlagViewed(f.code)
+                            inspectedFlag = f
+                        },
+                        onEnableUniversal = { studio.setUniversalFlagEnabled(it, true) },
+                        onDisableUniversal = { studio.setUniversalFlagEnabled(it, false) },
+                        onResetUniversal = { studio.resetUniversalFlag(it) },
+                        onToggleFavorite = { studio.toggleFavoriteUniversal(it) },
+                        onTogglePin = { studio.togglePinUniversal(it) },
+                        onToggleSelect = { studio.toggleUniversalSelection(it) },
+                        onToggleSubSelect = { u, s -> studio.toggleSubFlagSelection(u, s) },
+                        onToggleSubBoolean = { f, sf -> studio.toggleSubFlagBoolean(f, SubFlag(sf.subCode, sf.subName, sf.parentCode, sf.parentName, sf.category)) },
+                        onEditSubValue = { f, sf -> editingSubPair = f to sf },
+                        onResetSub = { f, sf -> studio.resetSubFlag(f, sf.subCode, sf.subName) },
+                        onToggleFavoriteSub = { f, sf -> studio.toggleFavoriteSubFlag(f.code, sf.subCode) },
+                        onCopyText = { txt, msg -> studio.copyRawText(txt, msg) },
+                        onShareText = { txt, title -> studio.shareFileContent("flag_share.txt", txt, "text/plain", title) },
+                        onExportFavorites = {
+                            val json = studio.exportFavoritesBundleJson()
+                            pendingExportContent = json
+                            pendingExportLabel = "Favorites Bundle"
+                            safCreateDocLauncher.launch("metatools_favorites.json")
+                        },
+                        onImportFavorites = { showImportDialog = true },
+                        onBulkEnableFavorites = {
+                            studio.prepareBulkOperation("Enable Favorites", FlagsBulkActionKind.ENABLE, studio.targetsFavorites())
+                        },
+                        onBulkDisableFavorites = {
+                            studio.prepareBulkOperation("Disable Favorites", FlagsBulkActionKind.DISABLE, studio.targetsFavorites())
+                        },
+                        onOpenCodeByInspector = { code ->
+                            allFlags.firstOrNull { it.code == code }?.let { inspectedFlag = it }
+                        }
                     )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        text = "Loading and indexing MetaConfigs...",
-                        color = theme.textSecondary,
-                        fontFamily = theme.fontBody,
-                        fontSize = theme.scaledSp(13f)
+                }
+                FlagsStudioSectionTab.RECENTLY_MODIFIED -> {
+                    FlagsRecentlyModifiedView(
+                        modifiedViews = computedView.recentlyModifiedViews,
+                        preferences = preferences,
+                        expandedFlagCodes = expandedFlags,
+                        selectedUniversalCodes = selectedUniversalCodes,
+                        selectedSubKeys = selectedSubKeys,
+                        favoriteSubKeys = favoriteSubKeys,
+                        isSelectionMode = isSelectionMode,
+                        onToggleExpand = { viewModel.toggleFlagExpansion(it) },
+                        onInspectFlag = { f ->
+                            studio.markFlagViewed(f.code)
+                            inspectedFlag = f
+                        },
+                        onEnableUniversal = { studio.setUniversalFlagEnabled(it, true) },
+                        onDisableUniversal = { studio.setUniversalFlagEnabled(it, false) },
+                        onResetUniversal = { studio.resetUniversalFlag(it) },
+                        onToggleFavorite = { studio.toggleFavoriteUniversal(it) },
+                        onTogglePin = { studio.togglePinUniversal(it) },
+                        onToggleSelect = { studio.toggleUniversalSelection(it) },
+                        onToggleSubSelect = { u, s -> studio.toggleSubFlagSelection(u, s) },
+                        onToggleSubBoolean = { f, sf -> studio.toggleSubFlagBoolean(f, SubFlag(sf.subCode, sf.subName, sf.parentCode, sf.parentName, sf.category)) },
+                        onEditSubValue = { f, sf -> editingSubPair = f to sf },
+                        onResetSub = { f, sf -> studio.resetSubFlag(f, sf.subCode, sf.subName) },
+                        onToggleFavoriteSub = { f, sf -> studio.toggleFavoriteSubFlag(f.code, sf.subCode) },
+                        onCopyText = { txt, msg -> studio.copyRawText(txt, msg) },
+                        onShareText = { txt, title -> studio.shareFileContent("flag_share.txt", txt, "text/plain", title) },
+                        onCompareOriginalVsCurrent = { studio.compareOriginalVsCurrent() },
+                        onResetAllModified = {
+                            studio.prepareBulkOperation("Reset All Modified", FlagsBulkActionKind.RESET, studio.targetsModifiedFlags())
+                        },
+                        onExportModified = { exportDialogConfig = FlagsExportScope.MODIFIED to null }
+                    )
+                }
+                FlagsStudioSectionTab.HISTORY -> {
+                    FlagsHistoryView(
+                        historyEntries = historyEntries,
+                        savedFilterOp = savedHistoryFilterOp,
+                        snapshots = snapshots,
+                        canUndo = canUndo,
+                        canRedo = canRedo,
+                        confirmClearHistory = preferences.confirmClearHistory,
+                        onUndo = { studio.undoLastChange() },
+                        onRedo = { studio.redoLastChange() },
+                        onSaveFilterOp = { studio.saveHistoryFilterOp(it) },
+                        onRevertEntry = { studio.undoSpecificSubFlagHistoryEntry(it) },
+                        onVerifyIntegrity = { studio.verifyHistoryIntegrity() },
+                        onClearHistory = { studio.clearHistoryConfirmed() },
+                        onCreateSnapshot = { studio.createSnapshot(it) },
+                        onRestoreSnapshot = { studio.restoreSnapshot(it) },
+                        onCompareSnapshot = { studio.compareSnapshotToCurrent(it) },
+                        onExportHistory = {
+                            val txt = FlagsStudioEngine.exportHistoryReport(historyEntries)
+                            pendingExportContent = txt
+                            pendingExportLabel = "History Report"
+                            safCreateDocLauncher.launch("metatools_flag_history.txt")
+                        }
+                    )
+                }
+                FlagsStudioSectionTab.ANALYTICS -> {
+                    FlagsAnalyticsView(
+                        analytics = analyticsReport,
+                        onRefreshAnalytics = { studio.refreshAnalyticsAsync() },
+                        onExportAnalytics = {
+                            analyticsReport?.let { rep ->
+                                val txt = FlagsStudioEngine.exportAnalyticsReportText(rep)
+                                pendingExportContent = txt
+                                pendingExportLabel = "Analytics Report"
+                                safCreateDocLauncher.launch("metatools_flags_analytics.txt")
+                            }
+                        },
+                        onJumpToCategory = { cat ->
+                            studio.setCategoryFilter(cat)
+                            studio.selectSectionTab(FlagsStudioSectionTab.BROWSER)
+                        }
                     )
                 }
             }
-        } else if (searchQuery.trim().isNotEmpty()) {
-            // Search Results Mode
-            SearchResultsView(
-                query = searchQuery,
-                results = searchResults,
-                isSearching = isSearching,
-                expandedFlagCodes = expandedFlags,
-                onToggleFlag = { viewModel.toggleFlagExpansion(it) },
-                onCopyUniversalName = { viewModel.copyUniversalFlagName(it) },
-                onCopyUniversalCode = { viewModel.copyUniversalFlagCode(it) },
-                onCopySubFlagName = { viewModel.copySubFlagName(it) },
-                onCopySubFlagCode = { viewModel.copySubFlagCode(it) },
-                onShareFlag = { viewModel.shareUniversalFlag(it) },
-                onShareSubFlag = { viewModel.shareSubFlag(it) }
-            )
-        } else {
-            // Categories List Mode
-            CategoriesListView(
-                categories = categories,
-                expandedCategoryIds = expandedCategories,
-                expandedFlagCodes = expandedFlags,
-                categoryFlagsMap = categoryFlagsMap,
-                categoryDisplayLimits = categoryDisplayLimits,
-                onToggleCategory = { viewModel.toggleCategory(it) },
-                onLoadMoreCategory = { viewModel.loadMoreCategoryFlags(it) },
-                onToggleFlag = { viewModel.toggleFlagExpansion(it) },
-                onCopyUniversalName = { viewModel.copyUniversalFlagName(it) },
-                onCopyUniversalCode = { viewModel.copyUniversalFlagCode(it) },
-                onCopySubFlagName = { viewModel.copySubFlagName(it) },
-                onCopySubFlagCode = { viewModel.copySubFlagCode(it) },
-                onShareFlag = { viewModel.shareUniversalFlag(it) },
-                onShareSubFlag = { viewModel.shareSubFlag(it) }
-            )
         }
+    }
+
+    // ==================== DIALOGS & SHEETS ====================
+
+    inspectedFlag?.let { uFlag ->
+        val runtimeView = remember(uFlag, baselineMap, workingEdits, favoriteUniversalCodes, favoriteSubKeys, pinnedCodes) {
+            studio.buildRuntimeView(uFlag)
+        }
+        FlagsInspectorSheet(
+            runtimeView = runtimeView,
+            allCategories = allCategoryNames,
+            historyEntries = historyEntries,
+            favoriteSubKeys = favoriteSubKeys,
+            onDismiss = { inspectedFlag = null },
+            onEnableAllCompatible = { studio.setUniversalFlagEnabled(uFlag, true) },
+            onDisableAllCompatible = { studio.setUniversalFlagEnabled(uFlag, false) },
+            onInvertBooleans = {
+                studio.prepareBulkOperation("Invert Booleans on ${uFlag.name}", FlagsBulkActionKind.INVERT_BOOLEAN, listOf(uFlag))
+            },
+            onResetAll = { studio.resetUniversalFlag(uFlag) },
+            onToggleFavorite = { studio.toggleFavoriteUniversal(uFlag.code) },
+            onTogglePin = { studio.togglePinUniversal(uFlag.code) },
+            onReassignCategory = { cat -> studio.reassignFlagCategory(uFlag.code, cat) },
+            onRestoreOriginalCategory = { studio.restoreOriginalCategory(uFlag.code) },
+            onToggleSubBoolean = { sf -> studio.toggleSubFlagBoolean(uFlag, SubFlag(sf.subCode, sf.subName, sf.parentCode, sf.parentName, sf.category)) },
+            onEditSubFlag = { sf -> editingSubPair = uFlag to sf },
+            onResetSubFlag = { sf -> studio.resetSubFlag(uFlag, sf.subCode, sf.subName) },
+            onToggleFavoriteSub = { sf -> studio.toggleFavoriteSubFlag(uFlag.code, sf.subCode) },
+            onCopyText = { txt, msg -> studio.copyRawText(txt, msg) },
+            onShareText = { txt, title -> studio.shareFileContent("${uFlag.code}_details.txt", txt, "text/plain", title) },
+            onSaveFavoriteMeta = { lbl, note -> studio.updateFavoriteMetadata(uFlag.code, lbl, note) }
+        )
+    }
+
+    editingSubPair?.let { (uFlag, sf) ->
+        FlagsSubFlagEditorDialog(
+            universalFlag = uFlag,
+            subState = sf,
+            historyEntries = historyEntries,
+            onDismiss = { editingSubPair = null },
+            onSave = { t, raw -> studio.editSubFlagTypedValue(uFlag, sf.subCode, sf.subName, t, raw) },
+            onReset = { studio.resetSubFlag(uFlag, sf.subCode, sf.subName) },
+            onCopyText = { txt, msg -> studio.copyRawText(txt, msg) }
+        )
+    }
+
+    pendingBulkPreview?.let { preview ->
+        FlagsBulkConfirmDialog(
+            preview = preview,
+            onConfirm = { studio.confirmAndExecutePendingBulk() },
+            onDismiss = { studio.dismissBulkPreview() }
+        )
+    }
+
+    if (showImportDialog) {
+        FlagsImportMergeDialog(
+            importPreview = importPreview,
+            canRollbackImport = canRollbackImport,
+            allCategories = allCategoryNames,
+            currentCategoryFilter = categoryFilter,
+            onPickSafFile = { safImportLauncher.launch(arrayOf("application/json", "text/*", "*/*")) },
+            onLoadClipboard = { studio.previewImportFromClipboard() },
+            onParseRawJson = { studio.previewImportFromRawJson(it, "Pasted Config JSON") },
+            onApplyMerge = { mode, sc, cat, fav ->
+                studio.applyImportPreview(mode, sc, cat, fav)
+                showImportDialog = false
+            },
+            onRollbackLastImport = { studio.rollbackLastImport() },
+            onClearPreview = { studio.dismissImportPreview() },
+            onDismiss = { showImportDialog = false }
+        )
+    }
+
+    exportDialogConfig?.let { (initScope, initCat) ->
+        FlagsExportShareDialog(
+            allCategories = allCategoryNames,
+            initialScope = initScope,
+            initialCategory = initCat,
+            blockOnValidationError = preferences.blockExportOnValidationError,
+            validationReport = validationReport,
+            buildPayload = { sc, fmt, cat -> studio.buildExportPayload(sc, fmt, cat) },
+            onExportToSaf = { fileName, _, content ->
+                pendingExportContent = content
+                pendingExportLabel = fileName
+                safCreateDocLauncher.launch(fileName)
+                exportDialogConfig = null
+            },
+            onShareFile = { fileName, content, mime, title ->
+                studio.shareFileContent(fileName, content, mime, title)
+            },
+            onCopyText = { txt, msg -> studio.copyRawText(txt, msg) },
+            onRevalidate = { studio.revalidateAsync() },
+            onDismiss = { exportDialogConfig = null }
+        )
+    }
+
+    comparisonReport?.let { rep ->
+        FlagsComparisonReportDialog(
+            report = rep,
+            onExportReport = { name, _, content ->
+                pendingExportContent = content
+                pendingExportLabel = name
+                safCreateDocLauncher.launch(name)
+            },
+            onShareReport = { txt, title -> studio.shareFileContent("comparison_report.txt", txt, "text/plain", title) },
+            onDismiss = { studio.clearComparisonReport() }
+        )
+    }
+
+    if (showValidationDialog && validationReport != null) {
+        FlagsValidationReportDialog(
+            report = validationReport!!,
+            onRevalidate = { studio.revalidateAsync() },
+            onShareReport = { txt, title -> studio.shareFileContent("validation_report.txt", txt, "text/plain", title) },
+            onDismiss = { showValidationDialog = false }
+        )
+    }
+
+    if (showPresetsDialog) {
+        FlagsPresetsDialog(
+            presets = filterPresets,
+            recentPresetIds = recentPresetIds,
+            onApplyPreset = { studio.applyFilterPreset(it) },
+            onSaveCurrentAsPreset = { studio.saveCurrentAsFilterPreset(it) },
+            onToggleFavoritePreset = { studio.toggleFavoriteFilterPreset(it) },
+            onDuplicatePreset = { studio.duplicateFilterPreset(it) },
+            onRenamePreset = { id, n -> studio.renameFilterPreset(id, n) },
+            onDeletePreset = { studio.deleteFilterPreset(it) },
+            onSharePresetJson = { json -> studio.copyRawText(json, "Copied preset JSON") },
+            onImportPresetJson = { studio.importFilterPresetFromJson(it) },
+            onDismiss = { showPresetsDialog = false }
+        )
+    }
+
+    if (showSelectionDialog) {
+        FlagsSelectionGroupsAndRangeDialog(
+            selectedCount = selectedUniversalCodes.size,
+            groups = selectionGroups,
+            onSelectAll = { studio.selectAllFlags() },
+            onSelectVisible = { studio.selectVisibleFlags() },
+            onSelectFavorites = { studio.selectAllFavorites() },
+            onSelectModified = { studio.selectAllModified() },
+            onSelectNew = { studio.selectAllNew() },
+            onInvertSelection = { studio.invertSelection() },
+            onDeselectAll = { studio.deselectAll() },
+            onSelectByStableIdRange = { s, e -> studio.selectByStableIdRange(s, e) },
+            onSelectByIndexRange = { s, e -> studio.selectByNumberRange(s, e) },
+            onSaveGroup = { studio.saveSelectionGroup(it) },
+            onRestoreGroup = { studio.restoreSelectionGroup(it) },
+            onDeleteGroup = { studio.deleteSelectionGroup(it) },
+            onDismiss = { showSelectionDialog = false }
+        )
+    }
+
+    if (showPrefsDialog) {
+        FlagsStudioPreferencesDialog(
+            preferences = preferences,
+            onUpdatePreferences = { studio.updatePreferences(it) },
+            onDismiss = { showPrefsDialog = false }
+        )
     }
 }
 
 @Composable
-private fun CategoriesListView(
+private fun StudioCategoriesBrowserView(
     categories: List<FlagCategory>,
     expandedCategoryIds: Set<String>,
     expandedFlagCodes: Set<String>,
     categoryFlagsMap: Map<String, List<UniversalFlag>>,
     categoryDisplayLimits: Map<String, Int>,
+    preferences: FlagsStudioPreferences,
+    isSelectionMode: Boolean,
+    selectedUniversalCodes: Set<String>,
+    selectedSubKeys: Set<String>,
+    favoriteSubKeys: Set<String>,
+    workingEdits: Map<String, WorkingSubEdit>,
+    baselineMap: Map<String, Map<String, BaselineSubParam>>,
+    buildRuntimeView: (UniversalFlag) -> UniversalFlagRuntimeView,
     onToggleCategory: (String) -> Unit,
     onLoadMoreCategory: (String) -> Unit,
+    onEnableAllGlobal: () -> Unit,
+    onDisableAllGlobal: () -> Unit,
+    onResetAllGlobal: () -> Unit,
+    onEnableCategory: (String) -> Unit,
+    onDisableCategory: (String) -> Unit,
+    onResetCategory: (String) -> Unit,
+    onSelectCategory: (String) -> Unit,
+    onFavoriteCategory: (String) -> Unit,
+    onExportCategory: (String) -> Unit,
     onToggleFlag: (String) -> Unit,
+    onInspectFlag: (UniversalFlag) -> Unit,
+    onEnableUniversal: (UniversalFlag) -> Unit,
+    onDisableUniversal: (UniversalFlag) -> Unit,
+    onResetUniversal: (UniversalFlag) -> Unit,
+    onToggleFavorite: (String) -> Unit,
+    onTogglePin: (String) -> Unit,
+    onToggleSelect: (String) -> Unit,
+    onToggleSubSelect: (String, String) -> Unit,
+    onToggleSubBoolean: (UniversalFlag, SubFlagRuntimeState) -> Unit,
+    onEditSubValue: (UniversalFlag, SubFlagRuntimeState) -> Unit,
+    onResetSub: (UniversalFlag, SubFlagRuntimeState) -> Unit,
+    onToggleFavoriteSub: (UniversalFlag, SubFlagRuntimeState) -> Unit,
     onCopyUniversalName: (UniversalFlag) -> Unit,
     onCopyUniversalCode: (UniversalFlag) -> Unit,
-    onCopySubFlagName: (SubFlag) -> Unit,
-    onCopySubFlagCode: (SubFlag) -> Unit,
+    onCopySubName: (SubFlagRuntimeState) -> Unit,
+    onCopySubCode: (SubFlagRuntimeState) -> Unit,
     onShareFlag: (UniversalFlag) -> Unit,
-    onShareSubFlag: (SubFlag) -> Unit,
+    onShareSubFlag: (SubFlagRuntimeState) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("categories_list"),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        categories.forEach { category ->
-            val isExpanded = expandedCategoryIds.contains(category.id)
-            val allFlags = categoryFlagsMap[category.id]
+    val theme = LocalMetaTheme.current
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val showToTop by remember { derivedStateOf { listState.firstVisibleItemIndex > 4 } }
 
-            item(key = "cat_hdr_${category.id}") {
-                CategoryHeaderCard(
-                    category = category,
-                    isExpanded = isExpanded,
-                    isLoadingFlags = isExpanded && allFlags == null,
-                    isEmptyAfterLoad = isExpanded && allFlags != null && allFlags.isEmpty(),
-                    onToggleCategory = { onToggleCategory(category.id) }
-                )
+    Box(modifier = modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("categories_list"),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // Global Quick Control Bar
+            item(key = "global_flag_controls_bar") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    QuickStudioChip("Enable All Flags", theme.successColor, onEnableAllGlobal, "global_enable_all_btn")
+                    QuickStudioChip("Disable All Flags", theme.textSecondary, onDisableAllGlobal, "global_disable_all_btn")
+                    if (workingEdits.isNotEmpty()) {
+                        QuickStudioChip("Reset All (${workingEdits.size})", theme.warningColor, onResetAllGlobal, "global_reset_all_btn")
+                    }
+                }
             }
 
-            if (isExpanded && !allFlags.isNullOrEmpty()) {
-                val limit = categoryDisplayLimits[category.id] ?: 60
-                val visibleSlice = if (allFlags.size <= limit) allFlags else allFlags.take(limit)
+            categories.forEach { category ->
+                val isExpanded = expandedCategoryIds.contains(category.id)
+                val allFlags = categoryFlagsMap[category.id]
 
-                items(
-                    items = visibleSlice,
-                    key = { flag -> "cat_flag_${category.id}_${flag.code}_${flag.name}" }
-                ) { flag ->
-                    FlagCard(
-                        flag = flag,
-                        isExpanded = expandedFlagCodes.contains(flag.code),
-                        onToggleExpand = { onToggleFlag(flag.code) },
-                        onCopyUniversalName = { onCopyUniversalName(flag) },
-                        onCopyUniversalCode = { onCopyUniversalCode(flag) },
-                        onCopySubFlagName = onCopySubFlagName,
-                        onCopySubFlagCode = onCopySubFlagCode,
-                        onShareFlag = { onShareFlag(flag) },
-                        onShareSubFlag = onShareSubFlag,
-                        modifier = Modifier.padding(start = 6.dp, end = 6.dp)
+                item(key = "cat_hdr_${category.id}") {
+                    CategoryHeaderCard(
+                        category = category,
+                        isExpanded = isExpanded,
+                        isLoadingFlags = isExpanded && allFlags == null,
+                        isEmptyAfterLoad = isExpanded && allFlags != null && allFlags.isEmpty(),
+                        onToggleCategory = { onToggleCategory(category.id) }
                     )
                 }
 
-                if (visibleSlice.size < allFlags.size) {
-                    item(key = "cat_more_${category.id}") {
-                        val catTheme = LocalMetaTheme.current
-                        OutlinedButton(
-                            onClick = { onLoadMoreCategory(category.id) },
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = catTheme.accent),
-                            shape = RoundedCornerShape(catTheme.buttonRadius),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 6.dp)
-                                .testTag("load_more_cat_${category.id}")
-                        ) {
-                            Text(
-                                text = "Show more (${visibleSlice.size} of ${allFlags.size})",
-                                fontFamily = catTheme.fontButton,
-                                fontSize = catTheme.scaledSp(12.5f),
-                                fontWeight = FontWeight.Bold
-                            )
+                if (isExpanded && !allFlags.isNullOrEmpty()) {
+                    item(key = "cat_actions_${category.id}") {
+                        CategoryActionsRow(
+                            categoryName = category.name,
+                            onEnableCategory = { onEnableCategory(category.name) },
+                            onDisableCategory = { onDisableCategory(category.name) },
+                            onResetCategory = { onResetCategory(category.name) },
+                            onSelectCategory = { onSelectCategory(category.name) },
+                            onFavoriteCategory = { onFavoriteCategory(category.name) },
+                            onExportCategory = { onExportCategory(category.name) }
+                        )
+                    }
+
+                    val limit = categoryDisplayLimits[category.id] ?: 60
+                    val visibleSlice = if (allFlags.size <= limit) allFlags else allFlags.take(limit)
+
+                    items(
+                        items = visibleSlice,
+                        key = { flag -> "cat_flag_${category.id}_${flag.code}_${flag.name}" }
+                    ) { flag ->
+                        val runtimeView = remember(flag, baselineMap[flag.code], workingEdits.size) {
+                            buildRuntimeView(flag)
+                        }
+                        FlagsStudioCard(
+                            runtimeView = runtimeView,
+                            preferences = preferences,
+                            isExpanded = expandedFlagCodes.contains(flag.code),
+                            isSelectionMode = isSelectionMode,
+                            isSelected = selectedUniversalCodes.contains(flag.code),
+                            selectedSubKeys = selectedSubKeys,
+                            favoriteSubKeys = favoriteSubKeys,
+                            onToggleExpand = { onToggleFlag(flag.code) },
+                            onToggleSelect = { onToggleSelect(flag.code) },
+                            onToggleSubSelect = { s -> onToggleSubSelect(flag.code, s) },
+                            onEnableUniversal = { onEnableUniversal(flag) },
+                            onDisableUniversal = { onDisableUniversal(flag) },
+                            onResetUniversal = { onResetUniversal(flag) },
+                            onToggleFavorite = { onToggleFavorite(flag.code) },
+                            onTogglePin = { onTogglePin(flag.code) },
+                            onInspect = { onInspectFlag(flag) },
+                            onToggleSubBoolean = { sf -> onToggleSubBoolean(flag, sf) },
+                            onEditSubValue = { sf -> onEditSubValue(flag, sf) },
+                            onResetSub = { sf -> onResetSub(flag, sf) },
+                            onToggleFavoriteSub = { sf -> onToggleFavoriteSub(flag, sf) },
+                            onCopyUniversalName = { onCopyUniversalName(flag) },
+                            onCopyUniversalCode = { onCopyUniversalCode(flag) },
+                            onCopySubName = onCopySubName,
+                            onCopySubCode = onCopySubCode,
+                            onShareFlag = { onShareFlag(flag) },
+                            onShareSubFlag = onShareSubFlag,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
+                    }
+
+                    if (visibleSlice.size < allFlags.size) {
+                        item(key = "cat_more_${category.id}") {
+                            OutlinedButton(
+                                onClick = { onLoadMoreCategory(category.id) },
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.accent),
+                                shape = RoundedCornerShape(theme.buttonRadius),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 6.dp)
+                                    .testTag("load_more_cat_${category.id}")
+                            ) {
+                                Text(
+                                    text = "Show more (${visibleSlice.size} of ${allFlags.size})",
+                                    fontFamily = theme.fontButton,
+                                    fontSize = theme.scaledSp(12.5f),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }
+            }
+        }
+
+        if (showToTop) {
+            SmallFloatingActionButton(
+                onClick = { scope.launch { listState.animateScrollToItem(0) } },
+                containerColor = theme.accent,
+                contentColor = theme.onAccent,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(16.dp)
+                    .testTag("scroll_to_beginning_btn")
+            ) {
+                Icon(Icons.Default.ArrowUpward, contentDescription = "Jump to top")
             }
         }
     }
 }
 
 @Composable
-private fun SearchResultsView(
+private fun StudioFilteredResultsView(
     query: String,
-    results: List<FlagSearchResult>,
+    computedView: FlagsStudioComputedView,
     isSearching: Boolean,
+    preferences: FlagsStudioPreferences,
     expandedFlagCodes: Set<String>,
+    isSelectionMode: Boolean,
+    selectedUniversalCodes: Set<String>,
+    selectedSubKeys: Set<String>,
+    favoriteSubKeys: Set<String>,
     onToggleFlag: (String) -> Unit,
+    onInspectFlag: (UniversalFlag) -> Unit,
+    onEnableUniversal: (UniversalFlag) -> Unit,
+    onDisableUniversal: (UniversalFlag) -> Unit,
+    onResetUniversal: (UniversalFlag) -> Unit,
+    onToggleFavorite: (String) -> Unit,
+    onTogglePin: (String) -> Unit,
+    onToggleSelect: (String) -> Unit,
+    onToggleSubSelect: (String, String) -> Unit,
+    onToggleSubBoolean: (UniversalFlag, SubFlagRuntimeState) -> Unit,
+    onEditSubValue: (UniversalFlag, SubFlagRuntimeState) -> Unit,
+    onResetSub: (UniversalFlag, SubFlagRuntimeState) -> Unit,
+    onToggleFavoriteSub: (UniversalFlag, SubFlagRuntimeState) -> Unit,
     onCopyUniversalName: (UniversalFlag) -> Unit,
     onCopyUniversalCode: (UniversalFlag) -> Unit,
-    onCopySubFlagName: (SubFlag) -> Unit,
-    onCopySubFlagCode: (SubFlag) -> Unit,
+    onCopySubName: (SubFlagRuntimeState) -> Unit,
+    onCopySubCode: (SubFlagRuntimeState) -> Unit,
     onShareFlag: (UniversalFlag) -> Unit,
-    onShareSubFlag: (SubFlag) -> Unit,
+    onShareSubFlag: (SubFlagRuntimeState) -> Unit,
+    onEnableVisible: () -> Unit,
+    onDisableVisible: () -> Unit,
+    onLoadMore: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val theme = LocalMetaTheme.current
-    Column(modifier = modifier.fillMaxSize()) {
-        // Result summary header
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = "SEARCH RESULTS",
-                color = theme.textTertiary,
-                fontFamily = theme.fontCategoryHeader,
-                fontSize = theme.scaledSp(11f),
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.5.sp
-            )
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val showToTop by remember { derivedStateOf { listState.firstVisibleItemIndex > 4 } }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (isSearching) {
-                    CircularProgressIndicator(
-                        color = theme.progressActive,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                }
-                Text(
-                    text = "${results.size} match${if (results.size == 1) "" else "es"}",
-                    color = theme.accent,
-                    fontFamily = theme.fontBody,
-                    fontSize = theme.scaledSp(12f),
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-
-        if (results.isEmpty() && !isSearching) {
-            Box(
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Result Summary + Visible Bulk Controls
+            Row(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(32.dp),
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        imageVector = Icons.Default.SearchOff,
-                        contentDescription = null,
-                        tint = theme.textTertiary,
-                        modifier = Modifier.size(48.dp)
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isSearching) {
+                        CircularProgressIndicator(color = theme.progressActive, strokeWidth = 2.dp, modifier = Modifier.size(12.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
                     Text(
-                        text = "No flags match \"$query\"",
-                        color = theme.textPrimary,
-                        fontFamily = theme.fontHeading,
-                        fontSize = theme.scaledSp(15f),
+                        text = "${computedView.totalMatchingCount} flags • ${computedView.matchingSubFlagCount} sub-flags",
+                        color = theme.accent,
+                        fontSize = theme.scaledSp(12f),
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                if (computedView.displayViews.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        QuickStudioChip("Enable Visible", theme.successColor, onEnableVisible, "enable_visible_btn")
+                        QuickStudioChip("Disable Visible", theme.textSecondary, onDisableVisible, "disable_visible_btn")
+                    }
+                }
+            }
+
+            if (computedView.regexError != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(theme.errorContainer)
+                        .padding(12.dp)
+                ) {
+                    Text(
+                        text = "Invalid Regex: ${computedView.regexError}",
+                        color = theme.errorColor,
+                        fontSize = theme.scaledSp(12.5f),
                         fontWeight = FontWeight.SemiBold
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Try searching by universal flag code, sub-flag name, or token words in any order",
-                        color = theme.textSecondary,
-                        fontFamily = theme.fontBody,
-                        fontSize = theme.scaledSp(12f),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
                 }
-            }
-        } else {
-            var searchVisibleLimit by remember(query, results.size) { mutableIntStateOf(60) }
-            val visibleResults = remember(results, searchVisibleLimit) {
-                if (results.size <= searchVisibleLimit) results else results.take(searchVisibleLimit)
-            }
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag("search_results_list"),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(
-                    items = visibleResults,
-                    key = { result ->
-                        if (result.matchedSubFlag != null) {
-                            "sr_${result.universalFlag.code}_${result.matchedSubFlag.code}_${result.matchedSubFlag.name}"
-                        } else {
-                            "sr_${result.universalFlag.code}_${result.universalFlag.name}"
-                        }
+            } else if (computedView.displayViews.isEmpty() && !isSearching) {
+                Box(modifier = Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(imageVector = Icons.Default.SearchOff, contentDescription = null, tint = theme.textTertiary, modifier = Modifier.size(44.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = if (query.isNotBlank()) "No flags match \"$query\"" else "No flags match current filters",
+                            color = theme.textPrimary,
+                            fontFamily = theme.fontHeading,
+                            fontSize = theme.scaledSp(15f),
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Try adjusting search mode, scope, or active filter chips.",
+                            color = theme.textSecondary,
+                            fontSize = theme.scaledSp(12f),
+                            textAlign = TextAlign.Center
+                        )
                     }
-                ) { result ->
-                    val flag = result.universalFlag
-                    val isExpanded = expandedFlagCodes.contains(flag.code)
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("search_results_list"),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(
+                        items = computedView.displayViews,
+                        key = { v -> "sr_${v.flag.code}_${v.flag.name}" }
+                    ) { view ->
+                        val forceExpandForSubMatch = view.matchedSubCodes.isNotEmpty()
+                        FlagsStudioCard(
+                            runtimeView = view,
+                            preferences = preferences,
+                            isExpanded = expandedFlagCodes.contains(view.flag.code) || forceExpandForSubMatch,
+                            isSelectionMode = isSelectionMode,
+                            isSelected = selectedUniversalCodes.contains(view.flag.code),
+                            selectedSubKeys = selectedSubKeys,
+                            favoriteSubKeys = favoriteSubKeys,
+                            onToggleExpand = { onToggleFlag(view.flag.code) },
+                            onToggleSelect = { onToggleSelect(view.flag.code) },
+                            onToggleSubSelect = { s -> onToggleSubSelect(view.flag.code, s) },
+                            onEnableUniversal = { onEnableUniversal(view.flag) },
+                            onDisableUniversal = { onDisableUniversal(view.flag) },
+                            onResetUniversal = { onResetUniversal(view.flag) },
+                            onToggleFavorite = { onToggleFavorite(view.flag.code) },
+                            onTogglePin = { onTogglePin(view.flag.code) },
+                            onInspect = { onInspectFlag(view.flag) },
+                            onToggleSubBoolean = { sf -> onToggleSubBoolean(view.flag, sf) },
+                            onEditSubValue = { sf -> onEditSubValue(view.flag, sf) },
+                            onResetSub = { sf -> onResetSub(view.flag, sf) },
+                            onToggleFavoriteSub = { sf -> onToggleFavoriteSub(view.flag, sf) },
+                            onCopyUniversalName = { onCopyUniversalName(view.flag) },
+                            onCopyUniversalCode = { onCopyUniversalCode(view.flag) },
+                            onCopySubName = onCopySubName,
+                            onCopySubCode = onCopySubCode,
+                            onShareFlag = { onShareFlag(view.flag) },
+                            onShareSubFlag = onShareSubFlag,
+                            showCategoryPill = true
+                        )
+                    }
 
-                    Column {
-                        // Category pill above card
-                        Row(
-                            modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
+                    if (computedView.displayViews.size < computedView.totalMatchingCount) {
+                        item(key = "sr_load_more") {
+                            OutlinedButton(
+                                onClick = onLoadMore,
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.accent),
+                                shape = RoundedCornerShape(theme.buttonRadius),
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(theme.cardHover)
-                                    .border(1.dp, theme.border, RoundedCornerShape(4.dp))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    .fillMaxWidth()
+                                    .testTag("search_load_more")
                             ) {
                                 Text(
-                                    text = flag.category,
-                                    color = theme.textSecondary,
-                                    fontFamily = theme.fontBody,
-                                    fontSize = theme.scaledSp(10.5f),
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-
-                            if (result.matchType == MatchType.SUBFLAG_NAME || result.matchType == MatchType.SUBFLAG_CODE) {
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Matched Sub-Flag",
-                                    color = theme.accent,
-                                    fontFamily = theme.fontBody,
-                                    fontSize = theme.scaledSp(10.5f),
+                                    text = "Show more (${computedView.displayViews.size} of ${computedView.totalMatchingCount})",
+                                    fontFamily = theme.fontButton,
+                                    fontSize = theme.scaledSp(12.5f),
                                     fontWeight = FontWeight.Bold
                                 )
                             }
                         }
-
-                        FlagCard(
-                            flag = flag,
-                            isExpanded = isExpanded || result.matchedSubFlag != null,
-                            onToggleExpand = { onToggleFlag(flag.code) },
-                            onCopyUniversalName = { onCopyUniversalName(flag) },
-                            onCopyUniversalCode = { onCopyUniversalCode(flag) },
-                            onCopySubFlagName = onCopySubFlagName,
-                            onCopySubFlagCode = onCopySubFlagCode,
-                            onShareFlag = { onShareFlag(flag) },
-                            onShareSubFlag = onShareSubFlag,
-                            highlightedSubFlag = result.matchedSubFlag
-                        )
-                    }
-                }
-
-                if (visibleResults.size < results.size) {
-                    item(key = "sr_load_more") {
-                        OutlinedButton(
-                            onClick = { searchVisibleLimit += 60 },
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.accent),
-                            shape = RoundedCornerShape(theme.buttonRadius),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("search_load_more")
-                        ) {
-                            Text(
-                                text = "Show 60 more results (${visibleResults.size} of ${results.size})",
-                                fontFamily = theme.fontButton,
-                                fontSize = theme.scaledSp(12.5f),
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
                     }
                 }
             }
         }
+
+        if (showToTop) {
+            SmallFloatingActionButton(
+                onClick = { scope.launch { listState.animateScrollToItem(0) } },
+                containerColor = theme.accent,
+                contentColor = theme.onAccent,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(16.dp)
+                    .testTag("search_scroll_to_top_btn")
+            ) {
+                Icon(Icons.Default.ArrowUpward, contentDescription = "Jump to top")
+            }
+        }
     }
+}
+
+private fun queryUriDisplayName(context: Context, uri: Uri): String? {
+    if (uri.scheme == "content") {
+        runCatching {
+            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) return cursor.getString(idx)
+                }
+            }
+        }
+    }
+    return uri.path?.substringAfterLast('/')
 }

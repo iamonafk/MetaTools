@@ -212,6 +212,12 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
     private val _uiEvents = MutableSharedFlow<UiEvent>()
     val uiEvents: SharedFlow<UiEvent> = _uiEvents.asSharedFlow()
 
+    val flagsStudio: FlagsStudioController = FlagsStudioController(
+        application = application,
+        scope = viewModelScope,
+        emitUiEvent = { event -> _uiEvents.emit(event) }
+    )
+
     // Settings sheet visibility
     private val _showSettingsSheet = MutableStateFlow(false)
     val showSettingsSheet: StateFlow<Boolean> = _showSettingsSheet.asStateFlow()
@@ -681,15 +687,18 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun onSearchQueryChanged(newQuery: String) {
         _searchQuery.value = newQuery
+        flagsStudio.setSearchQuery(newQuery)
     }
 
     fun clearSearch() {
         _searchQuery.value = ""
         _searchResults.value = emptyList()
+        flagsStudio.setSearchQuery("")
     }
 
     fun executeSearch(query: String) {
         _searchQuery.value = query
+        flagsStudio.setSearchQuery(query)
         saveRecentSearch(query)
     }
 
@@ -850,6 +859,7 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
         _expandedCategories.value = emptySet()
         _expandedFlags.value = emptySet()
         _availableCompareSources.value = repository.getAvailableCompareSources()
+        flagsStudio.onMappingReloaded(repository.getAllFlags())
         _isLoading.value = false
     }
 

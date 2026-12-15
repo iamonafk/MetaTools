@@ -1478,7 +1478,7 @@ object MappingUpdaterCompareEngine {
     ): String {
         val sb = StringBuilder(4096)
         val ts = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
-        sb.appendLine("MetaTools v3.01.22 — ${kind.label}")
+        sb.appendLine("MetaTools v3.15.46 — ${kind.label}")
         sb.appendLine("Generated: $ts")
         sb.appendLine("=".repeat(56))
 
@@ -1622,7 +1622,7 @@ object MappingUpdaterCompareEngine {
             serializeNulls = true
         }
         w.beginObject()
-        w.name("app_version").value("3.01.22")
+        w.name("app_version").value("3.15.46")
         w.name("report_kind").value(kind.name)
         w.name("generated_at_epoch_ms").value(System.currentTimeMillis())
 

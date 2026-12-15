@@ -712,7 +712,7 @@ fun MappingComparatorBackupUpdaterScreen(
                             }
                             else -> {
                                 StudioStatusPill(
-                                    label = "v3.01.22",
+                                    label = "v3.15.46",
                                     foreground = theme.textSecondary,
                                     background = theme.surface
                                 )
