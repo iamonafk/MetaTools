@@ -56,6 +56,7 @@ class FlagsStudioController(
 
     // Delta markers from comparison/import
     private val _newFlagCodes = MutableStateFlow<Set<String>>(emptySet())
+    val newFlagCodes: StateFlow<Set<String>> = _newFlagCodes.asStateFlow()
     private val _removedFlagCodes = MutableStateFlow<Set<String>>(emptySet())
     private val _updatedFlagCodes = MutableStateFlow<Set<String>>(emptySet())
     private val _newSubKeys = MutableStateFlow<Set<String>>(emptySet())
@@ -789,7 +790,8 @@ class FlagsStudioController(
         title: String,
         actionKind: FlagsBulkActionKind,
         targetFlags: List<UniversalFlag>,
-        editValueText: String? = null
+        editValueText: String? = null,
+        editValueType: StudioParamDataType? = null
     ) {
         if (targetFlags.isEmpty()) {
             scope.launch { emitUiEvent(UiEvent.ShowToast("No flags matched target scope")) }
@@ -806,6 +808,13 @@ class FlagsStudioController(
         var compatible = 0
         var skipped = 0
         val samples = ArrayList<String>(5)
+        val parsedTarget = if (actionKind == FlagsBulkActionKind.EDIT_VALUE && editValueText != null) {
+            if (editValueType != null) {
+                FlagsStudioEngine.validateTypedInput(editValueType, editValueText).first
+            } else {
+                FlagsStudioEngine.inferTypedValueFromRaw(editValueText)
+            }
+        } else null
 
         for (uFlag in targetFlags) {
             if (samples.size < 5) samples.add(uFlag.name)
@@ -824,7 +833,10 @@ class FlagsStudioController(
                     FlagsBulkActionKind.RESET -> {
                         if (edits.containsKey(FlagsStudioEngine.compositeKey(uFlag.code, sf.code))) compatible++ else skipped++
                     }
-                    FlagsBulkActionKind.EDIT_VALUE -> compatible++
+                    FlagsBulkActionKind.EDIT_VALUE -> {
+                        if (parsedTarget != null && (type == StudioParamDataType.UNSET || type == parsedTarget.type)) compatible++
+                        else skipped++
+                    }
                     else -> Unit
                 }
             }
@@ -838,7 +850,8 @@ class FlagsStudioController(
             compatibleSubCount = compatible,
             skippedNonBooleanCount = skipped,
             sampleNames = samples,
-            editValueText = editValueText
+            editValueText = editValueText,
+            editValueType = editValueType
         )
 
         if (_preferences.value.confirmBulkOperations) {
@@ -888,7 +901,11 @@ class FlagsStudioController(
                 var affectedU = 0
                 var affectedSub = 0
                 var skipped = 0
-                val parsedBulkEdit = preview.editValueText?.let { FlagsStudioEngine.inferTypedValueFromRaw(it) }
+                val parsedBulkEdit = preview.editValueText?.let { raw ->
+                    preview.editValueType?.let { t ->
+                        FlagsStudioEngine.validateTypedInput(t, raw).first
+                    } ?: FlagsStudioEngine.inferTypedValueFromRaw(raw)
+                }
 
                 for (uFlag in targets) {
                     ensureActive()
@@ -1012,6 +1029,38 @@ class FlagsStudioController(
     fun targetsAllFlags(): List<UniversalFlag> = _allFlags.value
 
     fun targetsVisibleFlags(): List<UniversalFlag> = _computedView.value.displayViews.map { it.flag }
+
+    fun targetsFilteredFlags(): List<UniversalFlag> {
+        val flags = _allFlags.value
+        if (flags.isEmpty()) return emptyList()
+        return FlagsStudioSearchAndFilterEngine.queryAndFilter(
+            allFlags = flags,
+            query = _searchQuery.value,
+            searchMode = _searchMode.value,
+            searchScope = _searchScope.value,
+            filterMode = _filterMode.value,
+            sortMode = _sortMode.value,
+            categoryFilter = _categoryFilter.value,
+            baselineMap = _baselineMap.value,
+            workingEdits = _workingEdits.value,
+            favoriteUniversalCodes = _favoriteUniversalCodes.value,
+            favoriteSubKeys = _favoriteSubKeys.value,
+            pinnedCodes = _pinnedCodes.value,
+            favoriteLabels = _favoriteLabels.value,
+            favoriteNotes = _favoriteNotes.value,
+            categoryOverrides = _categoryOverrides.value,
+            customCategoryOrder = _preferences.value.customCategoryOrder,
+            selectedUniversalCodes = _selectedUniversalCodes.value,
+            selectedSubKeys = _selectedSubKeys.value,
+            newFlagCodes = _newFlagCodes.value,
+            removedFlagCodes = _removedFlagCodes.value,
+            updatedFlagCodes = _updatedFlagCodes.value,
+            newSubKeys = _newSubKeys.value,
+            removedSubKeys = _removedSubKeys.value,
+            updatedSubKeys = _updatedSubKeys.value,
+            maxMaterialize = flags.size.coerceAtLeast(1)
+        ).displayViews.map { it.flag }
+    }
 
     fun targetsCategory(categoryName: String): List<UniversalFlag> {
         val catOv = _categoryOverrides.value
@@ -1409,6 +1458,59 @@ class FlagsStudioController(
             categoryOverrides = _categoryOverrides.value
         )
         _comparisonReport.value = report
+    }
+
+    fun compareWithSafFile(uri: Uri, fileName: String) {
+        scope.launch {
+            _busyMessage.value = "Comparing against $fileName..."
+            val idx = MappingIndexService.getOrLoadActiveIndex(application)
+            val preview = withContext(Dispatchers.IO) {
+                application.contentResolver.openInputStream(uri)?.use { stream ->
+                    FlagsStudioEngine.previewImportStream(
+                        inputStream = stream,
+                        fileName = fileName,
+                        mappingIndex = idx,
+                        currentBaseline = _baselineMap.value,
+                        currentWorkingEdits = _workingEdits.value
+                    )
+                }
+            }
+            if (preview == null || !preview.isValid) {
+                _busyMessage.value = null
+                emitUiEvent(UiEvent.ShowToast(preview?.errorMessage ?: "Could not read $fileName for comparison"))
+                return@launch
+            }
+            val report = withContext(Dispatchers.Default) {
+                FlagsStudioEngine.compareOriginalVsCurrent(
+                    allFlags = _allFlags.value,
+                    baselineMap = preview.parsedBaseline,
+                    workingEdits = _workingEdits.value,
+                    categoryOverrides = _categoryOverrides.value
+                ).copy(leftLabel = fileName, rightLabel = "Current Working State")
+            }
+            _comparisonReport.value = report
+            _busyMessage.value = null
+        }
+    }
+
+    fun restoreOriginalConfiguration() {
+        val before = _workingEdits.value
+        if (before.isEmpty()) {
+            scope.launch { emitUiEvent(UiEvent.ShowToast("Working configuration already matches original")) }
+            return
+        }
+        createSnapshotInternal("Auto Pre-Restore Original", isAuto = true, editsOverride = before)
+        val entry = FlagsHistoryEntry(
+            universalCode = "*",
+            universalName = "Restore Original Configuration",
+            category = "All",
+            operation = FlagsHistoryOperation.ROLLBACK,
+            previousValueSummary = "${before.size} modified param(s)",
+            newValueSummary = "Original imported baseline restored",
+            sourceLabel = "Restore Original"
+        )
+        commitTransaction("Restore Original Configuration", before, emptyMap(), listOf(entry))
+        scope.launch { emitUiEvent(UiEvent.ShowToast("Restored original baseline configuration")) }
     }
 
     fun clearComparisonReport() {

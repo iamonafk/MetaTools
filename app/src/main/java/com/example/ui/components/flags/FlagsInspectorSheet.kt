@@ -114,7 +114,7 @@ fun FlagsInspectorSheet(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "Stable ID: ${runtimeView.flag.code} • ${runtimeView.effectiveCategory}",
+                                text = "Parent ID: ${runtimeView.flag.code} • ${runtimeView.effectiveCategory} • ${runtimeView.totalSubFlagCount} child param(s)",
                                 color = theme.textSecondary,
                                 fontFamily = theme.fontFlagCode,
                                 fontSize = theme.scaledSp(11.5f)
@@ -185,6 +185,15 @@ fun FlagsInspectorSheet(
                             theme.accent,
                             { showDiffOnly = !showDiffOnly },
                             "inspector_diff_toggle"
+                        )
+                        QuickStudioChip(
+                            "Copy All Subs",
+                            theme.textSecondary,
+                            {
+                                val text = runtimeView.subFlags.joinToString("\n") { it.subName }
+                                onCopyText(text, "Copied ${runtimeView.subFlags.size} sub-flag name(s)")
+                            },
+                            "inspector_copy_all_subs_btn"
                         )
                         QuickStudioChip("Category", theme.textSecondary, { showCategoryPicker = !showCategoryPicker }, "inspector_cat_btn")
                         QuickStudioChip("History (${flagHistory.size})", theme.textSecondary, { showFlagHistory = !showFlagHistory }, "inspector_hist_btn")

@@ -217,7 +217,7 @@ object FlagsStudioEngine {
         var enabledCnt = 0
         var disabledCnt = 0
         var modifiedCnt = 0
-        var invalidCnt = 0
+        var invalidCnt = if (flag.code.isBlank() || flag.name.isBlank()) 1 else 0
         var nonBoolCnt = 0
         var hasBoolOrUnset = false
         var firstMod: Long? = null
@@ -248,7 +248,12 @@ object FlagsStudioEngine {
             val effVal = currVal ?: origVal
             val effType = effVal?.type ?: StudioParamDataType.UNSET
 
-            val isInvalidType = effType == StudioParamDataType.UNKNOWN || effType == StudioParamDataType.NULL
+            val isDup = duplicateSubCodes.contains(subCode)
+            val isInvalidType = effType == StudioParamDataType.UNKNOWN ||
+                effType == StudioParamDataType.NULL ||
+                isDup ||
+                subCode.isBlank() ||
+                subName.isBlank()
             if (effType == StudioParamDataType.BOOLEAN) {
                 hasBoolOrUnset = true
                 if (effVal?.boolValue == true) enabledCnt++ else disabledCnt++

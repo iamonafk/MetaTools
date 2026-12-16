@@ -489,4 +489,103 @@ class FlagsTabStudioComprehensiveTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `test invalid filter mode, full filtered targets beyond cap, typed bulk edit, and restore original`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val validFlags = buildSyntheticFlags(550)
+            val invalidFlag = UniversalFlag(
+                code = "",
+                name = "",
+                subFlags = listOf(SubFlag("1", "broken_sub", "", "", "Direct")),
+                category = "Direct",
+                originalEntry = ""
+            )
+            val combined = validFlags + invalidFlag
+
+            // 1. INVALID filter must still return invalidFlag even though query is empty and >400 valid flags precede it
+            val invalidFilterRes = FlagsStudioSearchAndFilterEngine.queryAndFilter(
+                allFlags = combined,
+                query = "",
+                searchMode = FlagsSearchMode.GLOBAL,
+                searchScope = FlagsSearchScope.ALL_FLAGS,
+                filterMode = FlagsFilterMode.INVALID,
+                sortMode = FlagsSortMode.DEFAULT_MAPPING,
+                categoryFilter = null,
+                baselineMap = emptyMap(),
+                workingEdits = emptyMap(),
+                favoriteUniversalCodes = emptySet(),
+                favoriteSubKeys = emptySet(),
+                pinnedCodes = emptySet(),
+                favoriteLabels = emptyMap(),
+                favoriteNotes = emptyMap(),
+                categoryOverrides = emptyMap(),
+                customCategoryOrder = emptyList(),
+                selectedUniversalCodes = emptySet(),
+                selectedSubKeys = emptySet(),
+                newFlagCodes = emptySet(),
+                removedFlagCodes = emptySet(),
+                updatedFlagCodes = emptySet(),
+                newSubKeys = emptySet(),
+                removedSubKeys = emptySet(),
+                updatedSubKeys = emptySet(),
+                maxMaterialize = 400
+            )
+            assertEquals(1, invalidFilterRes.totalMatchingCount)
+            assertEquals(1, invalidFilterRes.displayViews.size)
+
+            // 2. Controller targetsFilteredFlags() returns all 550 flags matching category even beyond display cap
+            val controller = FlagsStudioController(app, scope) {}
+            controller.onMappingReloaded(validFlags)
+            controller.updatePreferences { it.copy(confirmBulkOperations = false) }
+            controller.setSearchQuery("ig_test_")
+            val filtered = controller.targetsFilteredFlags()
+            assertEquals(550, filtered.size)
+
+            // 3. Typed Bulk Edit sets STRING on UNSET/STRING sub-flags while preserving INTEGER baseline
+            val typedFlag = UniversalFlag(
+                code = "888001",
+                name = "ig_bulk_typed_flag",
+                subFlags = listOf(
+                    SubFlag("1", "bool_s", "888001", "ig_bulk_typed_flag", "Direct"),
+                    SubFlag("2", "unset_s", "888001", "ig_bulk_typed_flag", "Direct")
+                ),
+                category = "Direct",
+                originalEntry = ""
+            )
+            controller.onMappingReloaded(listOf(typedFlag))
+            controller.editSubFlagTypedValue(typedFlag, "1", "bool_s", StudioParamDataType.BOOLEAN, "true")
+            controller.prepareBulkOperation(
+                title = "Bulk Set String",
+                actionKind = FlagsBulkActionKind.EDIT_VALUE,
+                targetFlags = listOf(typedFlag),
+                editValueText = "123",
+                editValueType = StudioParamDataType.STRING
+            )
+            runBlocking {
+                val deadline = System.currentTimeMillis() + 5000L
+                while (controller.lastBulkReport.value == null && System.currentTimeMillis() < deadline) {
+                    kotlinx.coroutines.delay(15)
+                }
+            }
+            val rv = controller.buildRuntimeView(typedFlag)
+            // bool_s remains BOOLEAN true (not coerced to STRING), unset_s becomes STRING "123"
+            assertEquals(StudioParamDataType.BOOLEAN, rv.subFlags[0].effectiveType)
+            assertEquals(true, rv.subFlags[0].effectiveValue?.boolValue)
+            assertEquals(StudioParamDataType.STRING, rv.subFlags[1].effectiveType)
+            assertEquals("123", rv.subFlags[1].effectiveValue?.rawText)
+
+            // 4. restoreOriginalConfiguration clears working edits cleanly and supports Undo
+            assertTrue(controller.workingEdits.value.isNotEmpty())
+            controller.restoreOriginalConfiguration()
+            assertTrue(controller.workingEdits.value.isEmpty())
+            assertTrue(controller.canUndo.value)
+            assertTrue(controller.undoLastChange())
+            assertTrue(controller.workingEdits.value.isNotEmpty())
+        } finally {
+            scope.cancel()
+        }
+    }
 }

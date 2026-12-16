@@ -391,7 +391,8 @@ data class FlagsBulkPreview(
     val compatibleSubCount: Int,
     val skippedNonBooleanCount: Int,
     val sampleNames: List<String>,
-    val editValueText: String? = null
+    val editValueText: String? = null,
+    val editValueType: StudioParamDataType? = null
 )
 
 enum class FlagsBulkActionKind(val label: String) {

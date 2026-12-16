@@ -170,9 +170,9 @@ object FlagsStudioSearchAndFilterEngine {
             }
 
             if (!hasQuery) {
-                totalMatches++
-                totalMatchedSubs += uFlag.subFlags.size
-                if (matchedCandidates.size < maxMaterialize || sortMode != FlagsSortMode.DEFAULT_MAPPING) {
+                val needDetailed = filterMode != FlagsFilterMode.ALL
+                val needMaterialize = matchedCandidates.size < maxMaterialize || sortMode != FlagsSortMode.DEFAULT_MAPPING
+                if (needDetailed || needMaterialize) {
                     val view = FlagsStudioEngine.buildUniversalRuntimeView(
                         flag = uFlag,
                         baselineMap = baselineMap,
@@ -191,11 +191,13 @@ object FlagsStudioSearchAndFilterEngine {
                         updatedSubKeys = updatedSubKeys
                     )
                     if (passesDetailedFilter(view, filterMode)) {
-                        matchedCandidates.add(view)
-                    } else {
-                        totalMatches--
-                        totalMatchedSubs -= uFlag.subFlags.size
+                        totalMatches++
+                        totalMatchedSubs += uFlag.subFlags.size
+                        if (needMaterialize) matchedCandidates.add(view)
                     }
+                } else {
+                    totalMatches++
+                    totalMatchedSubs += uFlag.subFlags.size
                 }
                 continue
             }
@@ -317,13 +319,14 @@ object FlagsStudioSearchAndFilterEngine {
             FlagsFilterMode.NEW -> newFlagCodes.contains(uFlag.code)
             FlagsFilterMode.REMOVED -> removedFlagCodes.contains(uFlag.code)
             FlagsFilterMode.UPDATED -> isMod || updatedFlagCodes.contains(uFlag.code)
-            FlagsFilterMode.ENABLED, FlagsFilterMode.DISABLED, FlagsFilterMode.INVALID,
+            FlagsFilterMode.INVALID -> true
+            FlagsFilterMode.ENABLED, FlagsFilterMode.DISABLED,
             FlagsFilterMode.TYPE_BOOLEAN, FlagsFilterMode.TYPE_STRING, FlagsFilterMode.TYPE_INTEGER,
             FlagsFilterMode.TYPE_LONG, FlagsFilterMode.TYPE_FLOAT, FlagsFilterMode.TYPE_DOUBLE,
             FlagsFilterMode.TYPE_JSON -> {
                 // Fast check: must have at least one configured/edited sub-flag unless ALL
                 val hasBase = baselineMap.containsKey(uFlag.code)
-                if (!hasBase && !isMod) false else true
+                hasBase || isMod
             }
         }
     }

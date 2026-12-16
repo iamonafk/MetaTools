@@ -21,20 +21,23 @@ object FlagsStudioStorage {
     private const val DRAFT_FILE = "working_draft.json"
     private const val HISTORY_FILE = "history.json"
     private const val SNAPSHOTS_FILE = "snapshots.json"
+    private val ioLock = Any()
 
     private fun rootDir(context: Context): File = File(context.filesDir, DIR).apply { mkdirs() }
 
     private fun writeAtomic(target: File, writeBlock: (JsonWriter) -> Unit) {
-        val tmp = File(target.parentFile, "${target.name}.tmp")
-        tmp.sink().buffer().use { sink ->
-            val writer = JsonWriter.of(sink)
-            writer.indent = "  "
-            writeBlock(writer)
-            writer.flush()
-        }
-        if (!tmp.renameTo(target)) {
-            tmp.copyTo(target, overwrite = true)
-            tmp.delete()
+        synchronized(ioLock) {
+            val tmp = File(target.parentFile, "${target.name}.${java.util.UUID.randomUUID()}.tmp")
+            tmp.sink().buffer().use { sink ->
+                val writer = JsonWriter.of(sink)
+                writer.indent = "  "
+                writeBlock(writer)
+                writer.flush()
+            }
+            if (!tmp.renameTo(target)) {
+                tmp.copyTo(target, overwrite = true)
+                tmp.delete()
+            }
         }
     }
 
@@ -156,10 +159,10 @@ object FlagsStudioStorage {
         }
     }
 
-    fun loadMeta(context: Context): StudioPersistedMeta {
+    fun loadMeta(context: Context): StudioPersistedMeta = synchronized(ioLock) {
         val file = File(rootDir(context), META_FILE)
-        if (!file.exists()) return StudioPersistedMeta()
-        return runCatching {
+        if (!file.exists()) return@synchronized StudioPersistedMeta()
+        return@synchronized runCatching {
             file.source().buffer().use { src ->
                 val r = JsonReader.of(src)
                 r.isLenient = true
@@ -411,10 +414,10 @@ object FlagsStudioStorage {
         val edits: Map<String, WorkingSubEdit>
     )
 
-    fun loadWorkingDraft(context: Context): LoadedDraft? {
+    fun loadWorkingDraft(context: Context): LoadedDraft? = synchronized(ioLock) {
         val file = File(rootDir(context), DRAFT_FILE)
-        if (!file.exists()) return null
-        return runCatching {
+        if (!file.exists()) return@synchronized null
+        return@synchronized runCatching {
             file.source().buffer().use { src ->
                 val r = JsonReader.of(src)
                 r.isLenient = true
@@ -536,10 +539,10 @@ object FlagsStudioStorage {
         }
     }
 
-    fun loadHistory(context: Context): List<FlagsHistoryEntry> {
+    fun loadHistory(context: Context): List<FlagsHistoryEntry> = synchronized(ioLock) {
         val file = File(rootDir(context), HISTORY_FILE)
-        if (!file.exists()) return emptyList()
-        return runCatching {
+        if (!file.exists()) return@synchronized emptyList()
+        return@synchronized runCatching {
             file.source().buffer().use { src ->
                 val r = JsonReader.of(src)
                 r.isLenient = true
@@ -621,10 +624,10 @@ object FlagsStudioStorage {
         }
     }
 
-    fun loadSnapshots(context: Context): List<FlagsSnapshotRecord> {
+    fun loadSnapshots(context: Context): List<FlagsSnapshotRecord> = synchronized(ioLock) {
         val file = File(rootDir(context), SNAPSHOTS_FILE)
-        if (!file.exists()) return emptyList()
-        return runCatching {
+        if (!file.exists()) return@synchronized emptyList()
+        return@synchronized runCatching {
             file.source().buffer().use { src ->
                 val r = JsonReader.of(src)
                 r.isLenient = true

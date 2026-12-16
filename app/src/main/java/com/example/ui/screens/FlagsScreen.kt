@@ -13,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -95,6 +96,10 @@ fun FlagsScreen(
     val favoriteUniversalCodes by studio.favoriteUniversalCodes.collectAsStateWithLifecycle()
     val favoriteSubKeys by studio.favoriteSubKeys.collectAsStateWithLifecycle()
     val pinnedCodes by studio.pinnedCodes.collectAsStateWithLifecycle()
+    val favoriteLabels by studio.favoriteLabels.collectAsStateWithLifecycle()
+    val favoriteNotes by studio.favoriteNotes.collectAsStateWithLifecycle()
+    val categoryOverrides by studio.categoryOverrides.collectAsStateWithLifecycle()
+    val newFlagCodes by studio.newFlagCodes.collectAsStateWithLifecycle()
     val recentlyViewedCodes by studio.recentlyViewedCodes.collectAsStateWithLifecycle()
     val recentlyEnabledCodes by studio.recentlyEnabledCodes.collectAsStateWithLifecycle()
     val recentlyDisabledCodes by studio.recentlyDisabledCodes.collectAsStateWithLifecycle()
@@ -122,6 +127,10 @@ fun FlagsScreen(
     val hasUnsavedDraftChanges by studio.hasUnsavedDraftChanges.collectAsStateWithLifecycle()
     val busyMessage by studio.busyMessage.collectAsStateWithLifecycle()
 
+    // Hoisted scroll states so positions persist across sub-tab switches
+    val categoriesListState = rememberLazyListState()
+    val searchListState = rememberLazyListState()
+
     // Modal state
     var inspectedFlag by remember { mutableStateOf<UniversalFlag?>(null) }
     var editingSubPair by remember { mutableStateOf<Pair<UniversalFlag, SubFlagRuntimeState>?>(null) }
@@ -130,6 +139,7 @@ fun FlagsScreen(
     var showValidationDialog by remember { mutableStateOf(false) }
     var showPresetsDialog by remember { mutableStateOf(false) }
     var showSelectionDialog by remember { mutableStateOf(false) }
+    var showBulkEditDialog by remember { mutableStateOf(false) }
     var showPrefsDialog by remember { mutableStateOf(false) }
     var showSearchOptionsBar by remember { mutableStateOf(false) }
 
@@ -144,6 +154,15 @@ fun FlagsScreen(
             val name = queryUriDisplayName(context, uri) ?: "backup_config.json"
             studio.previewImportFromUri(uri, name)
             showImportDialog = true
+        }
+    }
+
+    val safCompareLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val name = queryUriDisplayName(context, uri) ?: "compare_config.json"
+            studio.compareWithSafFile(uri, name)
         }
     }
 
@@ -371,6 +390,9 @@ fun FlagsScreen(
                 QuickStudioChip("Invert", theme.infoColor, {
                     studio.prepareBulkOperation("Invert Selected", FlagsBulkActionKind.INVERT_BOOLEAN, studio.targetsSelectedFlags())
                 }, "sel_act_invert")
+                QuickStudioChip("Edit Value", theme.accent, {
+                    showBulkEditDialog = true
+                }, "sel_act_edit_value")
                 QuickStudioChip("Reset", theme.warningColor, {
                     studio.prepareBulkOperation("Reset Selected", FlagsBulkActionKind.RESET, studio.targetsSelectedFlags())
                 }, "sel_act_reset")
@@ -651,6 +673,7 @@ fun FlagsScreen(
                 FlagsStudioSectionTab.BROWSER -> {
                     if (computedView.isFilteredOrSorted || searchQuery.trim().isNotEmpty()) {
                         StudioFilteredResultsView(
+                            listState = searchListState,
                             query = searchQuery,
                             computedView = computedView,
                             isSearching = isComputingQuery,
@@ -661,6 +684,10 @@ fun FlagsScreen(
                             selectedSubKeys = selectedSubKeys,
                             favoriteSubKeys = favoriteSubKeys,
                             onToggleFlag = { viewModel.toggleFlagExpansion(it) },
+                            onExpandAllVisible = {
+                                viewModel.expandFlags(computedView.displayViews.map { it.flag.code })
+                            },
+                            onCollapseAll = { viewModel.collapseAllFlags() },
                             onInspectFlag = { f ->
                                 studio.markFlagViewed(f.code)
                                 inspectedFlag = f
@@ -688,10 +715,17 @@ fun FlagsScreen(
                             onDisableVisible = {
                                 studio.prepareBulkOperation("Disable Visible Flags", FlagsBulkActionKind.DISABLE, studio.targetsVisibleFlags())
                             },
+                            onEnableFiltered = {
+                                studio.prepareBulkOperation("Enable All Filtered Flags", FlagsBulkActionKind.ENABLE, studio.targetsFilteredFlags())
+                            },
+                            onDisableFiltered = {
+                                studio.prepareBulkOperation("Disable All Filtered Flags", FlagsBulkActionKind.DISABLE, studio.targetsFilteredFlags())
+                            },
                             onLoadMore = { studio.loadMoreQueryResults() }
                         )
                     } else {
                         StudioCategoriesBrowserView(
+                            listState = categoriesListState,
                             categories = categories,
                             expandedCategoryIds = expandedCategories,
                             expandedFlagCodes = expandedFlags,
@@ -701,21 +735,43 @@ fun FlagsScreen(
                             isSelectionMode = isSelectionMode,
                             selectedUniversalCodes = selectedUniversalCodes,
                             selectedSubKeys = selectedSubKeys,
+                            favoriteUniversalCodes = favoriteUniversalCodes,
                             favoriteSubKeys = favoriteSubKeys,
+                            pinnedCodes = pinnedCodes,
+                            favoriteLabels = favoriteLabels,
+                            favoriteNotes = favoriteNotes,
+                            categoryOverrides = categoryOverrides,
+                            newFlagCodes = newFlagCodes,
                             workingEdits = workingEdits,
                             baselineMap = baselineMap,
                             buildRuntimeView = { studio.buildRuntimeView(it) },
                             onToggleCategory = { viewModel.toggleCategory(it) },
                             onLoadMoreCategory = { viewModel.loadMoreCategoryFlags(it) },
+                            onExpandAllVisible = {
+                                val visibleCodes = expandedCategories.flatMap { catId ->
+                                    val list = categoryFlagsMap[catId].orEmpty()
+                                    val lim = categoryDisplayLimits[catId] ?: 60
+                                    list.take(lim).map { it.code }
+                                }
+                                viewModel.expandFlags(visibleCodes)
+                            },
+                            onCollapseAll = { viewModel.collapseAllFlags() },
                             onEnableAllGlobal = {
                                 studio.prepareBulkOperation("Enable All Flags", FlagsBulkActionKind.ENABLE, studio.targetsAllFlags())
                             },
                             onDisableAllGlobal = {
                                 studio.prepareBulkOperation("Disable All Flags", FlagsBulkActionKind.DISABLE, studio.targetsAllFlags())
                             },
+                            onEnableNewFlags = {
+                                studio.prepareBulkOperation("Enable New Flags", FlagsBulkActionKind.ENABLE, studio.targetsNewFlags())
+                            },
+                            onDisableNewFlags = {
+                                studio.prepareBulkOperation("Disable New Flags", FlagsBulkActionKind.DISABLE, studio.targetsNewFlags())
+                            },
                             onResetAllGlobal = {
                                 studio.prepareBulkOperation("Reset All Modified Flags", FlagsBulkActionKind.RESET, studio.targetsModifiedFlags())
                             },
+                            onRestoreOriginal = { studio.restoreOriginalConfiguration() },
                             onEnableCategory = { cat ->
                                 studio.prepareBulkOperation("Enable $cat", FlagsBulkActionKind.ENABLE, studio.targetsCategory(cat))
                             },
@@ -889,7 +945,18 @@ fun FlagsScreen(
     // ==================== DIALOGS & SHEETS ====================
 
     inspectedFlag?.let { uFlag ->
-        val runtimeView = remember(uFlag, baselineMap, workingEdits, favoriteUniversalCodes, favoriteSubKeys, pinnedCodes) {
+        val runtimeView = remember(
+            uFlag,
+            baselineMap,
+            workingEdits,
+            favoriteUniversalCodes,
+            favoriteSubKeys,
+            pinnedCodes,
+            favoriteLabels,
+            favoriteNotes,
+            categoryOverrides,
+            newFlagCodes
+        ) {
             studio.buildRuntimeView(uFlag)
         }
         FlagsInspectorSheet(
@@ -983,6 +1050,7 @@ fun FlagsScreen(
     comparisonReport?.let { rep ->
         FlagsComparisonReportDialog(
             report = rep,
+            onCompareWithFile = { safCompareLauncher.launch(arrayOf("application/json", "text/*", "*/*")) },
             onExportReport = { name, _, content ->
                 pendingExportContent = content
                 pendingExportLabel = name
@@ -1038,10 +1106,29 @@ fun FlagsScreen(
         )
     }
 
+    if (showBulkEditDialog) {
+        FlagsBulkEditValueDialog(
+            selectedUniversalCount = selectedUniversalCodes.size,
+            selectedSubCount = selectedSubKeys.size,
+            onApply = { targetType, rawVal ->
+                studio.prepareBulkOperation(
+                    title = "Bulk Edit Selected (${targetType.shortTag})",
+                    actionKind = FlagsBulkActionKind.EDIT_VALUE,
+                    targetFlags = studio.targetsSelectedFlags(),
+                    editValueText = rawVal,
+                    editValueType = targetType
+                )
+            },
+            onDismiss = { showBulkEditDialog = false }
+        )
+    }
+
     if (showPrefsDialog) {
         FlagsStudioPreferencesDialog(
             preferences = preferences,
             onUpdatePreferences = { studio.updatePreferences(it) },
+            onLoadLastDraft = { studio.recoverInterruptedDraft() },
+            onRestoreOriginal = { studio.restoreOriginalConfiguration() },
             onDismiss = { showPrefsDialog = false }
         )
     }
@@ -1049,6 +1136,7 @@ fun FlagsScreen(
 
 @Composable
 private fun StudioCategoriesBrowserView(
+    listState: LazyListState,
     categories: List<FlagCategory>,
     expandedCategoryIds: Set<String>,
     expandedFlagCodes: Set<String>,
@@ -1058,15 +1146,26 @@ private fun StudioCategoriesBrowserView(
     isSelectionMode: Boolean,
     selectedUniversalCodes: Set<String>,
     selectedSubKeys: Set<String>,
+    favoriteUniversalCodes: Set<String>,
     favoriteSubKeys: Set<String>,
+    pinnedCodes: Set<String>,
+    favoriteLabels: Map<String, String>,
+    favoriteNotes: Map<String, String>,
+    categoryOverrides: Map<String, String>,
+    newFlagCodes: Set<String>,
     workingEdits: Map<String, WorkingSubEdit>,
     baselineMap: Map<String, Map<String, BaselineSubParam>>,
     buildRuntimeView: (UniversalFlag) -> UniversalFlagRuntimeView,
     onToggleCategory: (String) -> Unit,
     onLoadMoreCategory: (String) -> Unit,
+    onExpandAllVisible: () -> Unit,
+    onCollapseAll: () -> Unit,
     onEnableAllGlobal: () -> Unit,
     onDisableAllGlobal: () -> Unit,
+    onEnableNewFlags: () -> Unit,
+    onDisableNewFlags: () -> Unit,
     onResetAllGlobal: () -> Unit,
+    onRestoreOriginal: () -> Unit,
     onEnableCategory: (String) -> Unit,
     onDisableCategory: (String) -> Unit,
     onResetCategory: (String) -> Unit,
@@ -1095,7 +1194,6 @@ private fun StudioCategoriesBrowserView(
     modifier: Modifier = Modifier
 ) {
     val theme = LocalMetaTheme.current
-    val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val showToTop by remember { derivedStateOf { listState.firstVisibleItemIndex > 4 } }
 
@@ -1118,8 +1216,19 @@ private fun StudioCategoriesBrowserView(
                 ) {
                     QuickStudioChip("Enable All Flags", theme.successColor, onEnableAllGlobal, "global_enable_all_btn")
                     QuickStudioChip("Disable All Flags", theme.textSecondary, onDisableAllGlobal, "global_disable_all_btn")
+                    if (expandedCategoryIds.isNotEmpty()) {
+                        QuickStudioChip("Expand All", theme.infoColor, onExpandAllVisible, "global_expand_all_btn")
+                    }
+                    if (expandedFlagCodes.isNotEmpty()) {
+                        QuickStudioChip("Collapse All", theme.textSecondary, onCollapseAll, "global_collapse_all_btn")
+                    }
+                    if (newFlagCodes.isNotEmpty()) {
+                        QuickStudioChip("Enable New (${newFlagCodes.size})", theme.successColor, onEnableNewFlags, "global_enable_new_btn")
+                        QuickStudioChip("Disable New", theme.textSecondary, onDisableNewFlags, "global_disable_new_btn")
+                    }
                     if (workingEdits.isNotEmpty()) {
                         QuickStudioChip("Reset All (${workingEdits.size})", theme.warningColor, onResetAllGlobal, "global_reset_all_btn")
+                        QuickStudioChip("Restore Original", theme.errorColor, onRestoreOriginal, "global_restore_orig_btn")
                     }
                 }
             }
@@ -1158,7 +1267,18 @@ private fun StudioCategoriesBrowserView(
                         items = visibleSlice,
                         key = { flag -> "cat_flag_${category.id}_${flag.code}_${flag.name}" }
                     ) { flag ->
-                        val runtimeView = remember(flag, baselineMap[flag.code], workingEdits.size) {
+                        val runtimeView = remember(
+                            flag,
+                            baselineMap[flag.code],
+                            workingEdits,
+                            favoriteUniversalCodes,
+                            favoriteSubKeys,
+                            pinnedCodes,
+                            favoriteLabels,
+                            favoriteNotes,
+                            categoryOverrides,
+                            newFlagCodes
+                        ) {
                             buildRuntimeView(flag)
                         }
                         FlagsStudioCard(
@@ -1234,6 +1354,7 @@ private fun StudioCategoriesBrowserView(
 
 @Composable
 private fun StudioFilteredResultsView(
+    listState: LazyListState,
     query: String,
     computedView: FlagsStudioComputedView,
     isSearching: Boolean,
@@ -1244,6 +1365,8 @@ private fun StudioFilteredResultsView(
     selectedSubKeys: Set<String>,
     favoriteSubKeys: Set<String>,
     onToggleFlag: (String) -> Unit,
+    onExpandAllVisible: () -> Unit,
+    onCollapseAll: () -> Unit,
     onInspectFlag: (UniversalFlag) -> Unit,
     onEnableUniversal: (UniversalFlag) -> Unit,
     onDisableUniversal: (UniversalFlag) -> Unit,
@@ -1264,40 +1387,52 @@ private fun StudioFilteredResultsView(
     onShareSubFlag: (SubFlagRuntimeState) -> Unit,
     onEnableVisible: () -> Unit,
     onDisableVisible: () -> Unit,
+    onEnableFiltered: () -> Unit,
+    onDisableFiltered: () -> Unit,
     onLoadMore: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val theme = LocalMetaTheme.current
-    val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val showToTop by remember { derivedStateOf { listState.firstVisibleItemIndex > 4 } }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Result Summary + Visible Bulk Controls
+            // Result Summary + Visible/Filtered Bulk & Expand Controls
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .padding(horizontal = 16.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (isSearching) {
-                        CircularProgressIndicator(color = theme.progressActive, strokeWidth = 2.dp, modifier = Modifier.size(12.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                    }
-                    Text(
-                        text = "${computedView.totalMatchingCount} flags • ${computedView.matchingSubFlagCount} sub-flags",
-                        color = theme.accent,
-                        fontSize = theme.scaledSp(12f),
-                        fontWeight = FontWeight.Bold
-                    )
+                if (isSearching) {
+                    CircularProgressIndicator(color = theme.progressActive, strokeWidth = 2.dp, modifier = Modifier.size(12.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                 }
-                if (computedView.displayViews.isNotEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        QuickStudioChip("Enable Visible", theme.successColor, onEnableVisible, "enable_visible_btn")
-                        QuickStudioChip("Disable Visible", theme.textSecondary, onDisableVisible, "disable_visible_btn")
+                Text(
+                    text = "${computedView.totalMatchingCount} flags • ${computedView.matchingSubFlagCount} sub-flags",
+                    color = theme.accent,
+                    fontSize = theme.scaledSp(12f),
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            if (computedView.displayViews.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 14.dp, vertical = 3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    QuickStudioChip("Enable Visible", theme.successColor, onEnableVisible, "enable_visible_btn")
+                    QuickStudioChip("Disable Visible", theme.textSecondary, onDisableVisible, "disable_visible_btn")
+                    if (computedView.totalMatchingCount > computedView.displayViews.size) {
+                        QuickStudioChip("Enable Filtered (${computedView.totalMatchingCount})", theme.successColor, onEnableFiltered, "enable_filtered_btn")
+                        QuickStudioChip("Disable Filtered", theme.textSecondary, onDisableFiltered, "disable_filtered_btn")
+                    }
+                    QuickStudioChip("Expand All", theme.infoColor, onExpandAllVisible, "filtered_expand_all_btn")
+                    if (expandedFlagCodes.isNotEmpty()) {
+                        QuickStudioChip("Collapse All", theme.textSecondary, onCollapseAll, "filtered_collapse_all_btn")
                     }
                 }
             }

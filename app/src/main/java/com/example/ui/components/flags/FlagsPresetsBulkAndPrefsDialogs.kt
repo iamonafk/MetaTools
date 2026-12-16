@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.data.FlagsStudioEngine
 import com.example.data.FlagsStudioStorage
 import com.example.model.*
 import com.example.ui.theme.LocalMetaTheme
@@ -168,6 +169,8 @@ fun FlagsPresetsDialog(
             var newPresetName by remember { mutableStateOf("") }
             var importJsonText by remember { mutableStateOf("") }
             var showImportBox by remember { mutableStateOf(false) }
+            var renamingPresetId by remember { mutableStateOf<String?>(null) }
+            var renameInput by remember { mutableStateOf("") }
 
             Box(
                 modifier = Modifier
@@ -271,60 +274,110 @@ fun FlagsPresetsDialog(
                             (if (it.isFavorite) 2 else 0) + (if (recentPresetIds.contains(it.id)) 1 else 0)
                         }
                         items(sortedPresets, key = { it.id }) { preset ->
-                            Row(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(theme.card)
                                     .border(1.dp, theme.border, RoundedCornerShape(8.dp))
                                     .clickable {
-                                        onApplyPreset(preset)
-                                        onDismiss()
-                                    }
-                                    .padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            text = preset.name,
-                                            color = theme.textPrimary,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = theme.scaledSp(13f)
-                                        )
-                                        if (preset.isBuiltIn) {
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            StatusPill(text = "Built-in", color = theme.infoColor)
+                                        if (renamingPresetId != preset.id) {
+                                            onApplyPreset(preset)
+                                            onDismiss()
                                         }
                                     }
-                                    Text(
-                                        text = "Filter: ${preset.filterMode.label} • Scope: ${preset.searchScope.label} • Sort: ${preset.sortMode.label}",
-                                        color = theme.textSecondary,
-                                        fontSize = theme.scaledSp(11f)
-                                    )
-                                }
-                                Row {
-                                    IconButton(onClick = { onToggleFavoritePreset(preset.id) }, modifier = Modifier.size(30.dp)) {
-                                        Icon(
-                                            imageVector = if (preset.isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
-                                            contentDescription = "Favorite preset",
-                                            tint = if (preset.isFavorite) theme.warningColor else theme.textTertiary,
-                                            modifier = Modifier.size(16.dp)
+                                    .padding(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                text = preset.name,
+                                                color = theme.textPrimary,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = theme.scaledSp(13f)
+                                            )
+                                            if (preset.isBuiltIn) {
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                StatusPill(text = "Built-in", color = theme.infoColor)
+                                            }
+                                        }
+                                        Text(
+                                            text = "Filter: ${preset.filterMode.label} • Scope: ${preset.searchScope.label} • Sort: ${preset.sortMode.label}",
+                                            color = theme.textSecondary,
+                                            fontSize = theme.scaledSp(11f)
                                         )
                                     }
-                                    IconButton(onClick = { onDuplicatePreset(preset) }, modifier = Modifier.size(30.dp)) {
-                                        Icon(Icons.Default.ContentCopy, contentDescription = "Duplicate preset", tint = theme.textSecondary, modifier = Modifier.size(15.dp))
+                                    Row {
+                                        IconButton(onClick = { onToggleFavoritePreset(preset.id) }, modifier = Modifier.size(30.dp)) {
+                                            Icon(
+                                                imageVector = if (preset.isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
+                                                contentDescription = "Favorite preset",
+                                                tint = if (preset.isFavorite) theme.warningColor else theme.textTertiary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                        IconButton(onClick = { onDuplicatePreset(preset) }, modifier = Modifier.size(30.dp)) {
+                                            Icon(Icons.Default.ContentCopy, contentDescription = "Duplicate preset", tint = theme.textSecondary, modifier = Modifier.size(15.dp))
+                                        }
+                                        if (!preset.isBuiltIn) {
+                                            IconButton(
+                                                onClick = {
+                                                    if (renamingPresetId == preset.id) {
+                                                        renamingPresetId = null
+                                                    } else {
+                                                        renamingPresetId = preset.id
+                                                        renameInput = preset.name
+                                                    }
+                                                },
+                                                modifier = Modifier
+                                                    .size(30.dp)
+                                                    .testTag("rename_preset_btn_${preset.id}")
+                                            ) {
+                                                Icon(Icons.Default.Edit, contentDescription = "Rename preset", tint = theme.textSecondary, modifier = Modifier.size(15.dp))
+                                            }
+                                        }
+                                        IconButton(
+                                            onClick = { onSharePresetJson(FlagsStudioStorage.exportFilterPresetJson(preset)) },
+                                            modifier = Modifier.size(30.dp)
+                                        ) {
+                                            Icon(Icons.Default.Share, contentDescription = "Export preset JSON", tint = theme.accent, modifier = Modifier.size(15.dp))
+                                        }
+                                        if (!preset.isBuiltIn) {
+                                            IconButton(onClick = { onDeletePreset(preset.id) }, modifier = Modifier.size(30.dp)) {
+                                                Icon(Icons.Default.Delete, contentDescription = "Delete preset", tint = theme.errorColor, modifier = Modifier.size(15.dp))
+                                            }
+                                        }
                                     }
-                                    IconButton(
-                                        onClick = { onSharePresetJson(FlagsStudioStorage.exportFilterPresetJson(preset)) },
-                                        modifier = Modifier.size(30.dp)
-                                    ) {
-                                        Icon(Icons.Default.Share, contentDescription = "Export preset JSON", tint = theme.accent, modifier = Modifier.size(15.dp))
-                                    }
-                                    if (!preset.isBuiltIn) {
-                                        IconButton(onClick = { onDeletePreset(preset.id) }, modifier = Modifier.size(30.dp)) {
-                                            Icon(Icons.Default.Delete, contentDescription = "Delete preset", tint = theme.errorColor, modifier = Modifier.size(15.dp))
+                                }
+                                if (renamingPresetId == preset.id) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        OutlinedTextField(
+                                            value = renameInput,
+                                            onValueChange = { renameInput = it },
+                                            label = { Text("New Name") },
+                                            singleLine = true,
+                                            colors = theme.outlinedFieldColors(),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("rename_preset_input")
+                                        )
+                                        Button(
+                                            onClick = {
+                                                onRenamePreset(preset.id, renameInput)
+                                                renamingPresetId = null
+                                            },
+                                            enabled = renameInput.isNotBlank(),
+                                            colors = theme.primaryButtonColors(),
+                                            shape = RoundedCornerShape(theme.buttonRadius),
+                                            modifier = Modifier.testTag("save_rename_preset_btn")
+                                        ) {
+                                            Text("Save")
                                         }
                                     }
                                 }
@@ -521,9 +574,149 @@ fun FlagsSelectionGroupsAndRangeDialog(
 }
 
 @Composable
+fun FlagsBulkEditValueDialog(
+    selectedUniversalCount: Int,
+    selectedSubCount: Int,
+    onApply: (StudioParamDataType, String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        ScreenThemeScope(AppScreenTarget.DIALOGS) {
+            val theme = LocalMetaTheme.current
+            val editableTypes = remember {
+                listOf(
+                    StudioParamDataType.BOOLEAN,
+                    StudioParamDataType.INTEGER,
+                    StudioParamDataType.LONG,
+                    StudioParamDataType.FLOAT,
+                    StudioParamDataType.DOUBLE,
+                    StudioParamDataType.STRING,
+                    StudioParamDataType.JSON,
+                    StudioParamDataType.NULL
+                )
+            }
+            var selectedType by remember { mutableStateOf(StudioParamDataType.STRING) }
+            var rawInput by remember { mutableStateOf("") }
+            var errorText by remember { mutableStateOf<String?>(null) }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(theme.dialogRadius))
+                    .background(theme.dialog)
+                    .border(1.dp, theme.border, RoundedCornerShape(theme.dialogRadius))
+                    .padding(16.dp)
+                    .testTag("bulk_edit_value_dialog")
+            ) {
+                Text(
+                    text = "Bulk Edit Compatible Values",
+                    color = theme.textPrimary,
+                    fontFamily = theme.fontHeading,
+                    fontSize = theme.scaledSp(16f),
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Targets $selectedUniversalCount Universal / $selectedSubCount Sub-Flags (incompatible types skipped safely).",
+                    color = theme.textSecondary,
+                    fontSize = theme.scaledSp(11.5f)
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+                Text("Target Type", color = theme.textSecondary, fontWeight = FontWeight.Bold, fontSize = theme.scaledSp(11.5f))
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    editableTypes.forEach { t ->
+                        QuickStudioChip(
+                            label = t.label,
+                            color = if (selectedType == t) theme.accent else theme.textSecondary,
+                            onClick = {
+                                selectedType = t
+                                errorText = null
+                                if (t == StudioParamDataType.BOOLEAN && rawInput !in listOf("true", "false")) {
+                                    rawInput = "true"
+                                } else if (t == StudioParamDataType.NULL) {
+                                    rawInput = "null"
+                                }
+                            },
+                            testTag = "bulk_type_${t.name}"
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                if (selectedType == StudioParamDataType.BOOLEAN) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        QuickStudioChip("true", if (rawInput.equals("true", true)) theme.successColor else theme.textSecondary, { rawInput = "true"; errorText = null }, "bulk_bool_true")
+                        QuickStudioChip("false", if (rawInput.equals("false", true)) theme.errorColor else theme.textSecondary, { rawInput = "false"; errorText = null }, "bulk_bool_false")
+                    }
+                } else if (selectedType != StudioParamDataType.NULL) {
+                    OutlinedTextField(
+                        value = rawInput,
+                        onValueChange = {
+                            rawInput = it
+                            errorText = null
+                        },
+                        label = { Text("New ${selectedType.label} Value") },
+                        singleLine = selectedType != StudioParamDataType.JSON && selectedType != StudioParamDataType.STRING,
+                        maxLines = 4,
+                        isError = errorText != null,
+                        colors = theme.outlinedFieldColors(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("bulk_edit_value_input")
+                    )
+                }
+
+                if (errorText != null) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(text = errorText!!, color = theme.errorColor, fontSize = theme.scaledSp(11.5f))
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        shape = RoundedCornerShape(theme.buttonRadius),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Cancel", color = theme.textPrimary)
+                    }
+                    Button(
+                        onClick = {
+                            val (_, err) = FlagsStudioEngine.validateTypedInput(selectedType, rawInput)
+                            if (err != null) {
+                                errorText = err
+                            } else {
+                                onApply(selectedType, rawInput)
+                                onDismiss()
+                            }
+                        },
+                        colors = theme.primaryButtonColors(),
+                        shape = RoundedCornerShape(theme.buttonRadius),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("bulk_edit_apply_btn")
+                    ) {
+                        Text("Preview Apply", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun FlagsStudioPreferencesDialog(
     preferences: FlagsStudioPreferences,
     onUpdatePreferences: ((FlagsStudioPreferences) -> FlagsStudioPreferences) -> Unit,
+    onLoadLastDraft: (() -> Unit)? = null,
+    onRestoreOriginal: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     Dialog(
@@ -601,6 +794,44 @@ fun FlagsStudioPreferencesDialog(
                     }
                     PrefToggleRow("Block JSON Export on Validation Errors", preferences.blockExportOnValidationError) { v ->
                         onUpdatePreferences { it.copy(blockExportOnValidationError = v) }
+                    }
+
+                    if (onLoadLastDraft != null || onRestoreOriginal != null) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        HorizontalDivider(color = theme.divider)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text("Configuration Recovery", color = theme.textSecondary, fontWeight = FontWeight.Bold, fontSize = theme.scaledSp(12f))
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            if (onLoadLastDraft != null) {
+                                OutlinedButton(
+                                    onClick = {
+                                        onLoadLastDraft()
+                                        onDismiss()
+                                    },
+                                    shape = RoundedCornerShape(theme.buttonRadius),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("prefs_load_draft_btn")
+                                ) {
+                                    Text("Load Last Draft", color = theme.accent, fontSize = theme.scaledSp(11.5f))
+                                }
+                            }
+                            if (onRestoreOriginal != null) {
+                                OutlinedButton(
+                                    onClick = {
+                                        onRestoreOriginal()
+                                        onDismiss()
+                                    },
+                                    shape = RoundedCornerShape(theme.buttonRadius),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("prefs_restore_original_btn")
+                                ) {
+                                    Text("Restore Original", color = theme.warningColor, fontSize = theme.scaledSp(11.5f))
+                                }
+                            }
+                        }
                     }
                 }
             }

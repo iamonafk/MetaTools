@@ -741,6 +741,15 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
         _expandedFlags.value = current
     }
 
+    fun expandFlags(codes: Collection<String>) {
+        if (codes.isEmpty()) return
+        _expandedFlags.value = _expandedFlags.value + codes
+    }
+
+    fun collapseAllFlags() {
+        _expandedFlags.value = emptySet()
+    }
+
     /**
      * Copy actions strictly copy the exact raw value with zero formatting.
      */

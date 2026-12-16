@@ -579,6 +579,7 @@ fun FlagsExportShareDialog(
 @Composable
 fun FlagsComparisonReportDialog(
     report: FlagsConfigComparisonReport,
+    onCompareWithFile: (() -> Unit)? = null,
     onExportReport: (String, String, String) -> Unit,
     onShareReport: (String, String) -> Unit,
     onDismiss: () -> Unit
@@ -705,13 +706,24 @@ fun FlagsComparisonReportDialog(
 
                     Spacer(modifier = Modifier.height(8.dp))
                     val txt = remember(report) { FlagsStudioEngine.exportComparisonReportText(report) }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        if (onCompareWithFile != null) {
+                            OutlinedButton(
+                                onClick = onCompareWithFile,
+                                shape = RoundedCornerShape(theme.buttonRadius),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("cmp_pick_file_btn")
+                            ) {
+                                Text("Compare File", color = theme.textPrimary, fontSize = theme.scaledSp(11.5f))
+                            }
+                        }
                         OutlinedButton(
                             onClick = { onShareReport(txt, "Share Config Comparison") },
                             shape = RoundedCornerShape(theme.buttonRadius),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Share Report", color = theme.accent)
+                            Text("Share", color = theme.accent, fontSize = theme.scaledSp(11.5f))
                         }
                         Button(
                             onClick = { onExportReport("metatools_comparison.txt", "text/plain", txt) },
@@ -719,7 +731,7 @@ fun FlagsComparisonReportDialog(
                             shape = RoundedCornerShape(theme.buttonRadius),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Save TXT")
+                            Text("Save TXT", fontSize = theme.scaledSp(11.5f))
                         }
                     }
                 }
