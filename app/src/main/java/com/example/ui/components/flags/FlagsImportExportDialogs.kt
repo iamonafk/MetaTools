@@ -36,7 +36,7 @@ fun FlagsImportMergeDialog(
     onPickSafFile: () -> Unit,
     onLoadClipboard: () -> Unit,
     onParseRawJson: (String) -> Unit,
-    onApplyMerge: (StudioImportMergeMode, StudioImportScope, String?, Boolean) -> Unit,
+    onApplyMerge: (StudioImportMergeMode, StudioImportScope, String?, Boolean, Set<String>?) -> Unit,
     onRollbackLastImport: () -> Unit,
     onClearPreview: () -> Unit,
     onDismiss: () -> Unit
@@ -52,6 +52,9 @@ fun FlagsImportMergeDialog(
             var importScope by remember { mutableStateOf(StudioImportScope.ALL_ENTRIES) }
             var selectedCategory by remember(currentCategoryFilter) { mutableStateOf(currentCategoryFilter ?: allCategories.firstOrNull()) }
             var importFavorites by remember { mutableStateOf(true) }
+            var selectedEntryKeys by remember(importPreview) {
+                mutableStateOf(importPreview?.previewEntries?.map { it.compositeKey }?.toSet() ?: emptySet())
+            }
 
             Box(
                 modifier = Modifier
@@ -208,9 +211,15 @@ fun FlagsImportMergeDialog(
                                     fontSize = theme.scaledSp(11.5f)
                                 )
                                 Text(
-                                    text = "New: ${importPreview.newEntriesCount} • Updated: ${importPreview.updatedEntriesCount} • Conflicts: ${importPreview.conflictCount} • Duplicates: ${importPreview.duplicateCount}",
+                                    text = "Universals: +${importPreview.universalsToEnableCount} Enable / -${importPreview.universalsToDisableCount} Disable • Sub-Flags: +${importPreview.subsToEnableCount} Enable / -${importPreview.subsToDisableCount} Disable",
+                                    color = theme.accent,
+                                    fontSize = theme.scaledSp(11.5f),
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "New: ${importPreview.newEntriesCount} • Updated: ${importPreview.updatedEntriesCount} • Unchanged: ${importPreview.unchangedCount} • Conflicts: ${importPreview.conflictCount} • Duplicates: ${importPreview.duplicateCount}",
                                     color = theme.textSecondary,
-                                    fontSize = theme.scaledSp(11.5f)
+                                    fontSize = theme.scaledSp(11f)
                                 )
                                 if (importPreview.hasQeOverrides) {
                                     Spacer(modifier = Modifier.height(4.dp))
@@ -315,6 +324,93 @@ fun FlagsImportMergeDialog(
                                 }
                             }
 
+                            if (importPreview.previewEntries.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Preview Entries (${selectedEntryKeys.size}/${importPreview.previewEntries.size} selected)",
+                                        color = theme.textPrimary,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = theme.scaledSp(12f)
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        QuickStudioChip(
+                                            label = "All",
+                                            color = theme.successColor,
+                                            onClick = { selectedEntryKeys = importPreview.previewEntries.map { it.compositeKey }.toSet() },
+                                            testTag = "import_select_all_entries_btn"
+                                        )
+                                        QuickStudioChip(
+                                            label = "None",
+                                            color = theme.textSecondary,
+                                            onClick = { selectedEntryKeys = emptySet() },
+                                            testTag = "import_deselect_all_entries_btn"
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                LazyColumn(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 210.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(theme.card)
+                                        .border(1.dp, theme.border, RoundedCornerShape(8.dp))
+                                        .padding(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    items(
+                                        items = importPreview.previewEntries.take(300),
+                                        key = { it.compositeKey }
+                                    ) { pe ->
+                                        val isChecked = selectedEntryKeys.contains(pe.compositeKey)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Checkbox(
+                                                checked = isChecked,
+                                                onCheckedChange = { chk ->
+                                                    selectedEntryKeys = if (chk) selectedEntryKeys + pe.compositeKey else selectedEntryKeys - pe.compositeKey
+                                                },
+                                                colors = theme.checkboxColors(),
+                                                modifier = Modifier
+                                                    .minimumInteractiveComponentSize()
+                                                    .testTag("import_entry_chk_${pe.universalCode}_${pe.subCode}")
+                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "${pe.universalName} • ${pe.subName}",
+                                                    color = theme.textPrimary,
+                                                    fontSize = theme.scaledSp(11f),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                val willEnable = pe.actionLabel == "ENABLE"
+                                                val willDisable = pe.actionLabel == "DISABLE"
+                                                Text(
+                                                    text = "${pe.currentValue?.displayValue ?: "Unset"} → ${pe.importedValue.displayValue}",
+                                                    color = if (willEnable) theme.successColor else theme.textSecondary,
+                                                    fontFamily = theme.fontFlagCode,
+                                                    fontSize = theme.scaledSp(10f),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            if (pe.actionLabel == "ENABLE") {
+                                                StatusPill(text = "BACKUP ON", color = theme.infoColor)
+                                            } else if (pe.actionLabel == "DISABLE") {
+                                                StatusPill(text = "OFF", color = theme.textSecondary)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             Spacer(modifier = Modifier.height(12.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -329,8 +425,13 @@ fun FlagsImportMergeDialog(
                                 }
                                 Button(
                                     onClick = {
-                                        onApplyMerge(mergeMode, importScope, selectedCategory, importFavorites)
+                                        val passKeys = if (
+                                            importPreview.previewEntries.isNotEmpty() &&
+                                            selectedEntryKeys.size < importPreview.previewEntries.size
+                                        ) selectedEntryKeys else null
+                                        onApplyMerge(mergeMode, importScope, selectedCategory, importFavorites, passKeys)
                                     },
+                                    enabled = importPreview.previewEntries.isEmpty() || selectedEntryKeys.isNotEmpty(),
                                     colors = theme.primaryButtonColors(),
                                     shape = RoundedCornerShape(theme.buttonRadius),
                                     modifier = Modifier

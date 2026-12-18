@@ -1,11 +1,25 @@
 package com.example.data.perf
 
+import android.content.Context
 import android.os.Debug
+import com.example.data.FlagsStudioEngine
+import com.example.data.MappingIndex
+import com.example.data.MappingMergeEngine
+import com.example.data.MappingMergeStorage
+import com.example.model.BackupProvenanceRecord
+import com.example.model.FlagsModificationSource
+import com.example.model.MergeConflictResolution
+import com.example.model.MergeExecutionMode
+import com.example.model.StudioImportMergeMode
+import com.example.model.StudioImportScope
+import com.example.model.SubFlag
+import com.example.model.UniversalFlag
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -75,6 +89,36 @@ data class DiagnosticErrorInfo(
     val errorType: String,
     val message: String,
     val timestamp: Long = System.currentTimeMillis()
+)
+
+data class StorageInventoryItem(
+    val id: String,
+    val label: String,
+    val relativePath: String,
+    val bytes: Long,
+    val fileCount: Int,
+    val canSafelyClear: Boolean
+)
+
+data class StorageInventoryReport(
+    val totalManagedBytes: Long,
+    val items: List<StorageInventoryItem>,
+    val capturedAt: Long = System.currentTimeMillis()
+)
+
+data class QaCheckItem(
+    val name: String,
+    val passed: Boolean,
+    val detail: String,
+    val durationMs: Long
+)
+
+data class QaVerificationReport(
+    val passedCount: Int,
+    val totalCount: Int,
+    val totalDurationMs: Long,
+    val items: List<QaCheckItem>,
+    val verifiedAt: Long = System.currentTimeMillis()
 )
 
 data class PerformanceSnapshot(
@@ -419,7 +463,7 @@ object PerformanceDiagnosticsManager {
      * Generates a sanitized performance diagnostic report safe to share/export.
      * Excludes any URIs, device paths, flag names, flag codes, or backup payload contents.
      */
-    fun exportSanitizedReport(appVersion: String = "3.15.46"): String {
+    fun exportSanitizedReport(appVersion: String = "3.12.17"): String {
         val snap = refreshSnapshot()
         val df = SimpleDateFormat("yyyy-MM-dd HH:mm:ss z", Locale.US)
         fun mb(bytes: Long): String = String.format(Locale.US, "%.2f MB", bytes / (1024.0 * 1024.0))
@@ -469,6 +513,212 @@ object PerformanceDiagnosticsManager {
                 appendLine("${df.format(Date(t.timestamp))} | $status | ${t.toolId} | ${t.stage.label} | ${t.durationMs}ms$extra")
             }
         }
+    }
+
+    fun computeStorageInventory(context: Context): StorageInventoryReport {
+        fun dirStats(file: File): Pair<Long, Int> {
+            if (!file.exists()) return 0L to 0
+            if (file.isFile) return file.length() to 1
+            var totalBytes = 0L
+            var totalFiles = 0
+            file.walkTopDown().filter { it.isFile }.forEach {
+                totalBytes += it.length()
+                totalFiles++
+            }
+            return totalBytes to totalFiles
+        }
+
+        val customFile = File(context.filesDir, "custom_mapping.json")
+        val mergesDir = File(context.filesDir, "mapping_merges")
+        val studioDir = File(context.filesDir, "flags_studio")
+        val compareDir = File(context.filesDir, "compare_history")
+        val cacheDir = context.cacheDir
+
+        val items = listOf(
+            dirStats(customFile).let {
+                StorageInventoryItem("custom_mapping", "Active Custom / Merged Mapping", "files/custom_mapping.json", it.first, it.second, canSafelyClear = false)
+            },
+            dirStats(mergesDir).let {
+                StorageInventoryItem("mapping_merges", "Merge Snapshots & Audit Log", "files/mapping_merges/", it.first, it.second, canSafelyClear = true)
+            },
+            dirStats(studioDir).let {
+                StorageInventoryItem("flags_studio", "Flags Drafts & Backup Provenance", "files/flags_studio/", it.first, it.second, canSafelyClear = false)
+            },
+            dirStats(compareDir).let {
+                StorageInventoryItem("compare_history", "Comparison History", "files/compare_history/", it.first, it.second, canSafelyClear = true)
+            },
+            dirStats(cacheDir).let {
+                StorageInventoryItem("app_cache", "Temporary Share & Image Cache", "cache/", it.first, it.second, canSafelyClear = true)
+            }
+        )
+        return StorageInventoryReport(
+            totalManagedBytes = items.sumOf { it.bytes },
+            items = items
+        )
+    }
+
+    fun clearStorageBucket(context: Context, bucketId: String): Int {
+        return when (bucketId) {
+            "mapping_merges" -> MappingMergeStorage.deleteAllSnapshotsAndHistory(context)
+            "compare_history" -> {
+                var count = 0
+                File(context.filesDir, "compare_history").listFiles()?.forEach { if (it.delete()) count++ }
+                count
+            }
+            "app_cache" -> {
+                var count = 0
+                context.cacheDir.walkBottomUp().forEach { f ->
+                    if (f != context.cacheDir && f.delete()) count++
+                }
+                count
+            }
+            else -> 0
+        }
+    }
+
+    fun runSelfCheckVerification(context: Context, activeFlags: List<UniversalFlag>): QaVerificationReport {
+        val totalStart = System.nanoTime()
+        val checks = ArrayList<QaCheckItem>()
+
+        // 1. Active Mapping Integrity
+        run {
+            val t0 = System.nanoTime()
+            val ok = activeFlags.isNotEmpty() && activeFlags.all { it.code.isNotBlank() && it.name.isNotBlank() }
+            val subCount = activeFlags.sumOf { it.subFlags.size }
+            checks.add(
+                QaCheckItem(
+                    name = "Active Mapping Schema Integrity",
+                    passed = ok,
+                    detail = if (ok) "${activeFlags.size} universals / $subCount sub-flags valid" else "Mapping empty or malformed",
+                    durationMs = ((System.nanoTime() - t0) / 1_000_000L).coerceAtLeast(0L)
+                )
+            )
+        }
+
+        // 2. Part A Merge Engine 3-Format + Idempotency Check
+        run {
+            val t0 = System.nanoTime()
+            val base = listOf(
+                UniversalFlag(
+                    code = "100",
+                    name = "base_flag",
+                    subFlags = listOf(SubFlag("1", "enabled", "100", "base_flag", "Stories")),
+                    category = "Stories",
+                    originalEntry = "100:base_flag:1:enabled"
+                )
+            )
+            val incomingText = """["100:base_flag:2:sub_two", "200:new_flag:1:enable"]"""
+            val rep1 = MappingMergeEngine.analyzeMergeFromText(incomingText, "qa_check.json", base, "base.json", false)
+            val (merged, stats) = MappingMergeEngine.applyMergeTransform(base, rep1, MergeExecutionMode.FULL_ADDITIVE, MergeConflictResolution.KEEP_BASE)
+            val rep2 = MappingMergeEngine.analyzeMergeFromText(incomingText, "qa_check.json", merged, "merged.json", true)
+            val ok = rep1.isValid && merged.size == 2 && stats.addedUniversals == 1 && stats.addedSubFlags == 2 &&
+                rep2.newUniversalCount == 0 && rep2.newSubFlagCount == 0
+            checks.add(
+                QaCheckItem(
+                    name = "Merge Engine Diff & Idempotency",
+                    passed = ok,
+                    detail = if (ok) "Added +1U/+2S; idempotent 2nd pass = 0 new" else "Diff or idempotency mismatch (U=${stats.addedUniversals}, S=${stats.addedSubFlags})",
+                    durationMs = ((System.nanoTime() - t0) / 1_000_000L).coerceAtLeast(0L)
+                )
+            )
+        }
+
+        // 3. Part B Backup Provenance Strict Isolation Check
+        run {
+            val t0 = System.nanoTime()
+            val sampleU = UniversalFlag(
+                code = "500",
+                name = "qa_backup_flag",
+                subFlags = listOf(SubFlag("1", "enabled", "500", "qa_backup_flag", "Reels")),
+                category = "Reels",
+                originalEntry = "500:qa_backup_flag:1:enabled"
+            )
+            val idx = MappingIndex.build(
+                flags = listOf(sampleU),
+                sourceName = "qa_mapping",
+                isCustom = false,
+                fingerprint = "qa_fp"
+            )
+            val preview = FlagsStudioEngine.previewImportStream(
+                inputStream = """{"qa_backup_flag":["1: :true"]}""".byteInputStream(),
+                fileName = "qa_backup.json",
+                mappingIndex = idx,
+                currentBaseline = emptyMap(),
+                currentWorkingEdits = emptyMap()
+            )
+            val merged = FlagsStudioEngine.mergeImportedConfiguration(
+                preview = preview,
+                mergeMode = StudioImportMergeMode.MERGE_COMPATIBLE,
+                scope = StudioImportScope.ALL_ENTRIES,
+                selectedCategory = null,
+                selectedUniversalCodes = emptySet(),
+                favoriteUniversalCodes = emptySet(),
+                mappingIndex = idx,
+                currentBaseline = emptyMap(),
+                currentEdits = emptyMap()
+            )
+            val provU = mapOf(
+                "500" to BackupProvenanceRecord(
+                    key = "500",
+                    universalCode = "500",
+                    includedInBackup = true,
+                    enabledByBackup = true,
+                    lastModificationSource = FlagsModificationSource.BACKUP_IMPORT,
+                    importSessionId = "qa_sess",
+                    backupName = "qa_backup.json"
+                )
+            )
+            val rv = FlagsStudioEngine.buildUniversalRuntimeView(
+                flag = sampleU,
+                baselineMap = merged.first,
+                workingEdits = merged.second,
+                favoriteUniversalCodes = emptySet(),
+                favoriteSubKeys = emptySet(),
+                pinnedCodes = emptySet(),
+                favoriteLabels = emptyMap(),
+                favoriteNotes = emptyMap(),
+                categoryOverrides = emptyMap(),
+                newFlagCodes = emptySet(),
+                removedFlagCodes = emptySet(),
+                updatedFlagCodes = emptySet(),
+                newSubKeys = emptySet(),
+                removedSubKeys = emptySet(),
+                updatedSubKeys = emptySet(),
+                universalProvenanceMap = provU
+            )
+            val ok = preview.isValid && preview.universalsToEnableCount == 1 && rv.hasBackupSourceBadge
+            checks.add(
+                QaCheckItem(
+                    name = "Backup Provenance & Badge Isolation",
+                    passed = ok,
+                    detail = if (ok) "Backup-enabled flag shows BACKUP badge cleanly" else "Provenance view mismatch",
+                    durationMs = ((System.nanoTime() - t0) / 1_000_000L).coerceAtLeast(0L)
+                )
+            )
+        }
+
+        // 4. Display Refresh Rate Telemetry Check
+        run {
+            val t0 = System.nanoTime()
+            val disp = DisplayRefreshController.status.value
+            val ok = disp.activeRefreshHz >= 59f && disp.supportedRatesHz.isNotEmpty()
+            checks.add(
+                QaCheckItem(
+                    name = "Adaptive Refresh Rate Controller",
+                    passed = ok,
+                    detail = "Active ${disp.activeRefreshHz.toInt()}Hz (Max ${disp.maxSupportedHz.toInt()}Hz)",
+                    durationMs = ((System.nanoTime() - t0) / 1_000_000L).coerceAtLeast(0L)
+                )
+            )
+        }
+
+        val totalMs = ((System.nanoTime() - totalStart) / 1_000_000L).coerceAtLeast(0L)
+        return QaVerificationReport(
+            passedCount = checks.count { it.passed },
+            totalCount = checks.size,
+            totalDurationMs = totalMs,
+            items = checks
+        )
     }
 
     private fun sanitizeSourceLabel(label: String): String {

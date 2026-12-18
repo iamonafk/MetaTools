@@ -90,7 +90,11 @@ object FlagsStudioSearchAndFilterEngine {
         newSubKeys: Set<String>,
         removedSubKeys: Set<String>,
         updatedSubKeys: Set<String>,
-        maxMaterialize: Int = 500
+        maxMaterialize: Int = 500,
+        universalProvenanceMap: Map<String, BackupProvenanceRecord> = emptyMap(),
+        subProvenanceMap: Map<String, BackupProvenanceRecord> = emptyMap(),
+        backupSessionsById: Map<String, BackupImportSession> = emptyMap(),
+        activeBackupSessionIdFilter: String? = null
     ): FlagsStudioComputedView {
         val trimmedQuery = query.trim()
         val rawLower = trimmedQuery.lowercase(Locale.ROOT)
@@ -116,6 +120,7 @@ object FlagsStudioSearchAndFilterEngine {
             filterMode != FlagsFilterMode.ALL ||
             searchScope != FlagsSearchScope.ALL_FLAGS ||
             sortMode != FlagsSortMode.DEFAULT_MAPPING ||
+            activeBackupSessionIdFilter != null ||
             (!categoryFilter.isNullOrBlank() && categoryFilter != "See All Flags")
 
         // Build per-universal modification quick lookup from sparse workingEdits (O(edits) instead of O(50k))
@@ -153,6 +158,14 @@ object FlagsStudioSearchAndFilterEngine {
                 FlagsSearchScope.ALL_FLAGS -> Unit
             }
 
+            if (!activeBackupSessionIdFilter.isNullOrBlank()) {
+                val uSess = universalProvenanceMap[uFlag.code]?.importSessionId
+                val anySubSess = uFlag.subFlags.any {
+                    subProvenanceMap[FlagsStudioEngine.compositeKey(uFlag.code, it.code)]?.importSessionId == activeBackupSessionIdFilter
+                }
+                if (uSess != activeBackupSessionIdFilter && !anySubSess) continue
+            }
+
             // Quick filter pre-check before building sub-flag views
             if (!passesFilterQuickCheck(
                     uFlag = uFlag,
@@ -163,7 +176,8 @@ object FlagsStudioSearchAndFilterEngine {
                     removedFlagCodes = removedFlagCodes,
                     updatedFlagCodes = updatedFlagCodes,
                     baselineMap = baselineMap,
-                    workingEdits = workingEdits
+                    workingEdits = workingEdits,
+                    universalProvenanceMap = universalProvenanceMap
                 )
             ) {
                 continue
@@ -188,7 +202,10 @@ object FlagsStudioSearchAndFilterEngine {
                         updatedFlagCodes = updatedFlagCodes,
                         newSubKeys = newSubKeys,
                         removedSubKeys = removedSubKeys,
-                        updatedSubKeys = updatedSubKeys
+                        updatedSubKeys = updatedSubKeys,
+                        universalProvenanceMap = universalProvenanceMap,
+                        subProvenanceMap = subProvenanceMap,
+                        backupSessionsById = backupSessionsById
                     )
                     if (passesDetailedFilter(view, filterMode)) {
                         totalMatches++
@@ -276,7 +293,10 @@ object FlagsStudioSearchAndFilterEngine {
                 removedSubKeys = removedSubKeys,
                 updatedSubKeys = updatedSubKeys,
                 matchedSubCodes = matchingSubCodes,
-                restrictToMatchedSubs = restrictToMatchedSubs
+                restrictToMatchedSubs = restrictToMatchedSubs,
+                universalProvenanceMap = universalProvenanceMap,
+                subProvenanceMap = subProvenanceMap,
+                backupSessionsById = backupSessionsById
             )
 
             if (passesDetailedFilter(view, filterMode)) {
@@ -309,7 +329,8 @@ object FlagsStudioSearchAndFilterEngine {
         removedFlagCodes: Set<String>,
         updatedFlagCodes: Set<String>,
         baselineMap: Map<String, Map<String, BaselineSubParam>>,
-        workingEdits: Map<String, WorkingSubEdit>
+        workingEdits: Map<String, WorkingSubEdit>,
+        universalProvenanceMap: Map<String, BackupProvenanceRecord>
     ): Boolean {
         return when (filterMode) {
             FlagsFilterMode.ALL -> true
@@ -320,6 +341,13 @@ object FlagsStudioSearchAndFilterEngine {
             FlagsFilterMode.REMOVED -> removedFlagCodes.contains(uFlag.code)
             FlagsFilterMode.UPDATED -> isMod || updatedFlagCodes.contains(uFlag.code)
             FlagsFilterMode.INVALID -> true
+            FlagsFilterMode.BACKUP_SOURCE_ONLY,
+            FlagsFilterMode.BACKUP_UNIVERSALS,
+            FlagsFilterMode.BACKUP_SUBFLAGS,
+            FlagsFilterMode.BACKUP_MODIFIED_POST_IMPORT,
+            FlagsFilterMode.BACKUP_UNCHANGED_POST_IMPORT,
+            FlagsFilterMode.BACKUP_DIFFERS_FROM_IMPORTED -> universalProvenanceMap.containsKey(uFlag.code)
+            FlagsFilterMode.HIDE_BACKUP_SOURCE -> true
             FlagsFilterMode.ENABLED, FlagsFilterMode.DISABLED,
             FlagsFilterMode.TYPE_BOOLEAN, FlagsFilterMode.TYPE_STRING, FlagsFilterMode.TYPE_INTEGER,
             FlagsFilterMode.TYPE_LONG, FlagsFilterMode.TYPE_FLOAT, FlagsFilterMode.TYPE_DOUBLE,
@@ -350,6 +378,15 @@ object FlagsStudioSearchAndFilterEngine {
             FlagsFilterMode.TYPE_FLOAT -> view.subFlags.any { it.effectiveType == StudioParamDataType.FLOAT }
             FlagsFilterMode.TYPE_DOUBLE -> view.subFlags.any { it.effectiveType == StudioParamDataType.DOUBLE }
             FlagsFilterMode.TYPE_JSON -> view.subFlags.any { it.effectiveType == StudioParamDataType.JSON }
+            FlagsFilterMode.BACKUP_SOURCE_ONLY -> view.hasBackupSourceBadge
+            FlagsFilterMode.HIDE_BACKUP_SOURCE -> !view.hasBackupSourceBadge
+            FlagsFilterMode.BACKUP_UNIVERSALS -> view.backupProvenance?.enabledByBackup == true
+            FlagsFilterMode.BACKUP_SUBFLAGS -> view.subFlags.any { it.hasBackupSourceBadge }
+            FlagsFilterMode.BACKUP_MODIFIED_POST_IMPORT -> view.hasBackupSourceBadge && view.isModifiedAfterBackupImport
+            FlagsFilterMode.BACKUP_UNCHANGED_POST_IMPORT -> view.hasBackupSourceBadge && !view.isModifiedAfterBackupImport
+            FlagsFilterMode.BACKUP_DIFFERS_FROM_IMPORTED -> view.subFlags.any { sf ->
+                sf.backupProvenance?.includedInBackup == true && sf.effectiveValue != sf.backupProvenance.importedBackupValue
+            }
         }
     }
 

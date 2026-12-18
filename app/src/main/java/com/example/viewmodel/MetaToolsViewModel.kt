@@ -8,11 +8,13 @@ import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.ClipboardWriteResult
 import com.example.data.CompareSearchIndex
 import com.example.data.FlagAnalysisAdvancedEngine
 import com.example.data.FlagAnalysisEngine
 import com.example.data.FlagAnalysisSearchEngine
 import com.example.data.MappingChangelogEngine
+import com.example.data.MappingChangelogExportCenterEngine
 import com.example.data.MappingChangelogStorage
 import com.example.data.MappingCompareEngine
 import com.example.data.MappingCompareHandoff
@@ -22,14 +24,18 @@ import com.example.data.MappingGovernanceEngine
 import com.example.data.MappingIndex
 import com.example.data.MappingIndexService
 import com.example.data.MappingIntelligenceAnalyzer
+import com.example.data.MappingMergeEngine
+import com.example.data.MappingMergeStorage
 import com.example.data.MappingResult
 import com.example.data.MappingVersionHistoryEngine
 import com.example.data.MetaConfigRepository
 import com.example.data.MetaToolsSharedUtils
+import com.example.data.SafeClipboardHelper
 import com.example.data.StreamingJsonIo
 import com.example.data.perf.OperationProgressState
 import com.example.data.perf.PerformanceDiagnosticsManager
 import com.example.data.perf.ProcessingStage
+import com.example.model.AmbiguousResolutionAction
 import com.example.model.AnalysisDashboardStats
 import com.example.model.AnalysisExportOptions
 import com.example.model.AnalyzedUniversalFlag
@@ -45,6 +51,7 @@ import com.example.model.ChangelogCompareResult
 import com.example.model.ChangelogDocument
 import com.example.model.ChangelogEditorSnapshot
 import com.example.model.ChangelogExportFormat
+import com.example.model.ChangelogExportType
 import com.example.model.ChangelogSectionType
 import com.example.model.ChangelogTemplateConfig
 import com.example.model.CollectionComparisonResult
@@ -61,6 +68,10 @@ import com.example.model.ComparisonFilterConfig
 import com.example.model.ComparisonReport
 import com.example.model.CustomRuleType
 import com.example.model.CustomValidationRule
+import com.example.model.ExportCenterCardData
+import com.example.model.ExportCenterCardOptions
+import com.example.model.ExportCenterHistoryRecord
+import com.example.model.ExportCenterSortMode
 import com.example.model.ExportFileFormat
 import com.example.model.ExportReportType
 import com.example.model.FlagActivityHistoryItem
@@ -76,8 +87,15 @@ import com.example.model.GrowthForecastReport
 import com.example.model.LoadedBackupSlot
 import com.example.model.MappingAnalyticsSummaryMetrics
 import com.example.model.MappingGovernanceAuditReport
+import com.example.model.MappingMergeHistoryRecord
+import com.example.model.MappingMergeResult
+import com.example.model.MappingMergeSnapshotRecord
 import com.example.model.MappingSnapshotRecord
 import com.example.model.MappingSource
+import com.example.model.MergeConflictResolution
+import com.example.model.MergeDiffKind
+import com.example.model.MergeExecutionMode
+import com.example.model.MergePreviewReport
 import com.example.model.ModifiedStateFilter
 import com.example.model.MultiFileComparisonReport
 import com.example.model.OriginalStateFilter
@@ -225,6 +243,43 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
     // Mapping source selector dialog
     private val _showSourceDialog = MutableStateFlow(false)
     val showSourceDialog: StateFlow<Boolean> = _showSourceDialog.asStateFlow()
+
+    // Part A: Merge Mapping dialog & workflow state (Settings -> Mapping File Options -> Merge Mapping)
+    private val _showMergeMappingDialog = MutableStateFlow(false)
+    val showMergeMappingDialog: StateFlow<Boolean> = _showMergeMappingDialog.asStateFlow()
+
+    private val _mergePreviewReport = MutableStateFlow<MergePreviewReport?>(null)
+    val mergePreviewReport: StateFlow<MergePreviewReport?> = _mergePreviewReport.asStateFlow()
+
+    private val _mergeMode = MutableStateFlow(MergeExecutionMode.FULL_ADDITIVE)
+    val mergeMode: StateFlow<MergeExecutionMode> = _mergeMode.asStateFlow()
+
+    private val _mergeConflictResolution = MutableStateFlow(MergeConflictResolution.KEEP_BASE)
+    val mergeConflictResolution: StateFlow<MergeConflictResolution> = _mergeConflictResolution.asStateFlow()
+
+    private val _mergeSearchQuery = MutableStateFlow("")
+    val mergeSearchQuery: StateFlow<String> = _mergeSearchQuery.asStateFlow()
+
+    private val _mergeDiffFilter = MutableStateFlow<MergeDiffKind?>(null)
+    val mergeDiffFilter: StateFlow<MergeDiffKind?> = _mergeDiffFilter.asStateFlow()
+
+    private val _mergeCategoryFilter = MutableStateFlow<String?>(null)
+    val mergeCategoryFilter: StateFlow<String?> = _mergeCategoryFilter.asStateFlow()
+
+    private val _isMergingMapping = MutableStateFlow(false)
+    val isMergingMapping: StateFlow<Boolean> = _isMergingMapping.asStateFlow()
+
+    private val _lastMergeResult = MutableStateFlow<MappingMergeResult?>(null)
+    val lastMergeResult: StateFlow<MappingMergeResult?> = _lastMergeResult.asStateFlow()
+
+    private val _mergeHistory = MutableStateFlow<List<MappingMergeHistoryRecord>>(emptyList())
+    val mergeHistory: StateFlow<List<MappingMergeHistoryRecord>> = _mergeHistory.asStateFlow()
+
+    private val _mergeSnapshots = MutableStateFlow<List<MappingMergeSnapshotRecord>>(emptyList())
+    val mergeSnapshots: StateFlow<List<MappingMergeSnapshotRecord>> = _mergeSnapshots.asStateFlow()
+
+    private val _isMergedMappingActive = MutableStateFlow(false)
+    val isMergedMappingActive: StateFlow<Boolean> = _isMergedMappingActive.asStateFlow()
 
     // Mapping comparison state
     private val _availableCompareSources = MutableStateFlow<List<CompareSource>>(listOf(CompareSource.BuiltIn))
@@ -499,6 +554,30 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _flagTimelineResult = MutableStateFlow<FlagVersionLifecycle?>(null)
     val flagTimelineResult: StateFlow<FlagVersionLifecycle?> = _flagTimelineResult.asStateFlow()
+
+    // Changelog Export Center State (4 Independent Export Options + History + Ambiguous Review)
+    private val _exportCenterOptions = MutableStateFlow(
+        ChangelogExportType.entries.associateWith { ExportCenterCardOptions() }
+    )
+    val exportCenterOptions: StateFlow<Map<ChangelogExportType, ExportCenterCardOptions>> = _exportCenterOptions.asStateFlow()
+
+    private val _exportCenterCards = MutableStateFlow<Map<ChangelogExportType, ExportCenterCardData>>(emptyMap())
+    val exportCenterCards: StateFlow<Map<ChangelogExportType, ExportCenterCardData>> = _exportCenterCards.asStateFlow()
+
+    private val _ambiguousResolutions = MutableStateFlow<Map<String, AmbiguousResolutionAction>>(emptyMap())
+    val ambiguousResolutions: StateFlow<Map<String, AmbiguousResolutionAction>> = _ambiguousResolutions.asStateFlow()
+
+    private val _overriddenSplitReliableKeys = MutableStateFlow<Set<String>>(emptySet())
+    val overriddenSplitReliableKeys: StateFlow<Set<String>> = _overriddenSplitReliableKeys.asStateFlow()
+
+    private val _recentChangelogVersions = MutableStateFlow<List<String>>(emptyList())
+    val recentChangelogVersions: StateFlow<List<String>> = _recentChangelogVersions.asStateFlow()
+
+    private val _exportCenterHistory = MutableStateFlow<List<ExportCenterHistoryRecord>>(emptyList())
+    val exportCenterHistory: StateFlow<List<ExportCenterHistoryRecord>> = _exportCenterHistory.asStateFlow()
+
+    private val _exportCenterCompareResult = MutableStateFlow<ChangelogCompareResult?>(null)
+    val exportCenterCompareResult: StateFlow<ChangelogCompareResult?> = _exportCenterCompareResult.asStateFlow()
 
     private var rawLoadedBackupContent: String = ""
     private var compareJob: Job? = null
@@ -868,8 +947,230 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
         _expandedCategories.value = emptySet()
         _expandedFlags.value = emptySet()
         _availableCompareSources.value = repository.getAvailableCompareSources()
+        _isMergedMappingActive.value = MappingMergeStorage.isMergedMappingActive(getApplication())
+        _mergeHistory.value = MappingMergeStorage.loadHistory(getApplication())
+        _mergeSnapshots.value = MappingMergeStorage.listSnapshots(getApplication())
         flagsStudio.onMappingReloaded(repository.getAllFlags())
         _isLoading.value = false
+    }
+
+    // ==================== PART A: MERGE MAPPING WORKFLOW ====================
+
+    fun openMergeMappingDialog() {
+        _mergeHistory.value = MappingMergeStorage.loadHistory(getApplication())
+        _mergeSnapshots.value = MappingMergeStorage.listSnapshots(getApplication())
+        _isMergedMappingActive.value = MappingMergeStorage.isMergedMappingActive(getApplication())
+        _showMergeMappingDialog.value = true
+    }
+
+    fun closeMergeMappingDialog() {
+        _showMergeMappingDialog.value = false
+    }
+
+    fun clearMergePreview() {
+        _mergePreviewReport.value = null
+        _lastMergeResult.value = null
+        _mergeSearchQuery.value = ""
+        _mergeDiffFilter.value = null
+        _mergeCategoryFilter.value = null
+    }
+
+    fun inspectMergeMappingFromUri(uri: Uri, displayName: String) {
+        viewModelScope.launch {
+            _isMergingMapping.value = true
+            _lastMergeResult.value = null
+            try {
+                val report = withContext(Dispatchers.IO) {
+                    val baseFlags = repository.getAllFlags()
+                    val baseSource = repository.getActiveMappingSource()
+                    val stream = getApplication<Application>().contentResolver.openInputStream(uri)
+                        ?: throw IllegalArgumentException("Unable to open selected mapping file")
+                    stream.use { input ->
+                        MappingMergeEngine.analyzeMergeFromStream(
+                            inputStream = input,
+                            incomingName = displayName,
+                            knownByteSize = -1L,
+                            baseFlags = baseFlags,
+                            baseSourceName = baseSource.name,
+                            baseIsCustom = baseSource.isCustom
+                        )
+                    }
+                }
+                _mergePreviewReport.value = report
+                _mergeDiffFilter.value = null
+                _mergeCategoryFilter.value = null
+                if (!report.isValid) {
+                    _uiEvents.emit(UiEvent.ShowToast(report.validationError ?: "Invalid mapping file"))
+                }
+            } catch (e: Exception) {
+                _uiEvents.emit(UiEvent.ShowToast("Failed to inspect mapping: ${e.localizedMessage ?: "Read error"}"))
+            } finally {
+                _isMergingMapping.value = false
+            }
+        }
+    }
+
+    fun inspectMergeMappingFromText(rawJson: String, sourceLabel: String = "Pasted Mapping") {
+        viewModelScope.launch {
+            _isMergingMapping.value = true
+            _lastMergeResult.value = null
+            try {
+                val report = withContext(Dispatchers.Default) {
+                    val baseFlags = repository.getAllFlags()
+                    val baseSource = repository.getActiveMappingSource()
+                    MappingMergeEngine.analyzeMergeFromText(
+                        rawJson = rawJson,
+                        incomingName = sourceLabel,
+                        baseFlags = baseFlags,
+                        baseSourceName = baseSource.name,
+                        baseIsCustom = baseSource.isCustom
+                    )
+                }
+                _mergePreviewReport.value = report
+                _mergeDiffFilter.value = null
+                _mergeCategoryFilter.value = null
+                if (!report.isValid) {
+                    _uiEvents.emit(UiEvent.ShowToast(report.validationError ?: "Invalid pasted mapping"))
+                }
+            } finally {
+                _isMergingMapping.value = false
+            }
+        }
+    }
+
+    fun setMergeMode(mode: MergeExecutionMode) {
+        _mergeMode.value = mode
+        val current = _mergePreviewReport.value ?: return
+        val updatedEntries = current.entries.map { entry ->
+            if (!entry.isSelectable) entry
+            else {
+                val defaultSelected = when (mode) {
+                    MergeExecutionMode.FULL_ADDITIVE ->
+                        entry.diffKind == MergeDiffKind.NEW_UNIVERSAL || entry.diffKind == MergeDiffKind.NEW_SUBFLAG
+                    MergeExecutionMode.NEW_FLAGS_ONLY ->
+                        entry.diffKind == MergeDiffKind.NEW_UNIVERSAL
+                    MergeExecutionMode.NEW_SUBFLAGS_ONLY ->
+                        entry.diffKind == MergeDiffKind.NEW_SUBFLAG
+                    MergeExecutionMode.UPDATE_METADATA ->
+                        entry.diffKind == MergeDiffKind.NEW_UNIVERSAL ||
+                            entry.diffKind == MergeDiffKind.NEW_SUBFLAG ||
+                            entry.diffKind == MergeDiffKind.UPDATED_UNIVERSAL ||
+                            entry.diffKind == MergeDiffKind.UPDATED_SUBFLAG
+                    MergeExecutionMode.STRICT_CONFIRMED_SYNC ->
+                        entry.diffKind != MergeDiffKind.UNCHANGED &&
+                            entry.diffKind != MergeDiffKind.DUPLICATE &&
+                            entry.diffKind != MergeDiffKind.INVALID &&
+                            entry.diffKind != MergeDiffKind.SKIPPED
+                }
+                entry.copy(isSelected = defaultSelected)
+            }
+        }
+        _mergePreviewReport.value = current.copy(entries = updatedEntries)
+    }
+
+    fun setMergeConflictResolution(resolution: MergeConflictResolution) {
+        _mergeConflictResolution.value = resolution
+    }
+
+    fun setMergeSearchQuery(query: String) {
+        _mergeSearchQuery.value = query
+    }
+
+    fun setMergeDiffFilter(kind: MergeDiffKind?) {
+        _mergeDiffFilter.value = kind
+    }
+
+    fun setMergeCategoryFilter(category: String?) {
+        _mergeCategoryFilter.value = category
+    }
+
+    fun toggleMergePreviewEntry(entryId: String) {
+        val current = _mergePreviewReport.value ?: return
+        val updated = current.entries.map { entry ->
+            if (entry.id == entryId && entry.isSelectable) {
+                entry.copy(isSelected = !entry.isSelected)
+            } else {
+                entry
+            }
+        }
+        _mergePreviewReport.value = current.copy(entries = updated)
+    }
+
+    fun selectMergeEntries(kind: MergeDiffKind?, category: String?, select: Boolean) {
+        val current = _mergePreviewReport.value ?: return
+        val q = _mergeSearchQuery.value.trim()
+        val updated = current.entries.map { entry ->
+            if (!entry.isSelectable) {
+                entry
+            } else {
+                val matchesKind = kind == null || entry.diffKind == kind
+                val matchesCat = category == null || entry.category.equals(category, ignoreCase = true)
+                val matchesQuery = q.isEmpty() ||
+                    entry.universalCode.contains(q, ignoreCase = true) ||
+                    entry.universalName.contains(q, ignoreCase = true) ||
+                    (entry.subCode?.contains(q, ignoreCase = true) == true) ||
+                    (entry.subName?.contains(q, ignoreCase = true) == true) ||
+                    entry.category.contains(q, ignoreCase = true)
+                if (matchesKind && matchesCat && matchesQuery) entry.copy(isSelected = select) else entry
+            }
+        }
+        _mergePreviewReport.value = current.copy(entries = updated)
+    }
+
+    fun executeMergeMapping() {
+        val preview = _mergePreviewReport.value ?: return
+        if (!preview.isValid) {
+            viewModelScope.launch { _uiEvents.emit(UiEvent.ShowToast("Cannot merge an invalid mapping file")) }
+            return
+        }
+        viewModelScope.launch {
+            _isMergingMapping.value = true
+            try {
+                val (result, updatedSource) = repository.executeTransactionalMerge(
+                    preview = preview,
+                    mode = _mergeMode.value,
+                    conflictResolution = _mergeConflictResolution.value
+                )
+                _lastMergeResult.value = result
+                if (result.success && updatedSource != null) {
+                    refreshData(updatedSource)
+                    _uiEvents.emit(UiEvent.ShowToast("Mapping Merged Successfully!"))
+                } else {
+                    _uiEvents.emit(UiEvent.ShowToast(result.message))
+                }
+            } finally {
+                _isMergingMapping.value = false
+            }
+        }
+    }
+
+    fun restorePreMergeSnapshot(snapshotId: String) {
+        viewModelScope.launch {
+            _isMergingMapping.value = true
+            try {
+                when (val res = repository.restorePreMergeSnapshot(snapshotId)) {
+                    is MappingResult.Success -> {
+                        refreshData(res.source)
+                        _lastMergeResult.value = null
+                        _uiEvents.emit(UiEvent.ShowToast("Restored pre-merge snapshot (${res.source.totalFlags} flags)"))
+                    }
+                    is MappingResult.Error -> {
+                        _uiEvents.emit(UiEvent.ShowToast(res.message))
+                    }
+                }
+            } finally {
+                _isMergingMapping.value = false
+            }
+        }
+    }
+
+    fun clearMergeSnapshotsAndHistory() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val count = MappingMergeStorage.deleteAllSnapshotsAndHistory(getApplication())
+            _mergeHistory.value = emptyList()
+            _mergeSnapshots.value = emptyList()
+            _uiEvents.emit(UiEvent.ShowToast("Cleared $count merge snapshot/history file(s)"))
+        }
     }
 
     private fun loadRecentSearches() {
@@ -1554,6 +1855,18 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
     fun shareText(text: String, title: String) {
         viewModelScope.launch {
             _uiEvents.emit(UiEvent.ShareText(text, title))
+        }
+    }
+
+    fun shareFile(uri: android.net.Uri, mimeType: String, title: String) {
+        viewModelScope.launch {
+            _uiEvents.emit(UiEvent.ShareFile(uri, mimeType, title))
+        }
+    }
+
+    fun showToast(message: String) {
+        viewModelScope.launch {
+            _uiEvents.emit(UiEvent.ShowToast(message))
         }
     }
 
@@ -2822,6 +3135,8 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
         _savedChangelogs.value = MappingChangelogStorage.loadSavedChangelogs(app)
         _savedFilterPresets.value = MappingChangelogStorage.loadFilterPresets(app)
         _mappingVersionHistory.value = MappingVersionHistoryEngine.loadVersionEntries(app)
+        _recentChangelogVersions.value = MappingChangelogStorage.loadRecentVersions(app)
+        _exportCenterHistory.value = MappingChangelogStorage.loadExportCenterHistory(app)
         _flagAnalysisRecentSearches.value = prefs.getString("fa_recent_searches", "")
             ?.split('\n')?.filter { it.isNotBlank() }.orEmpty()
         _flagAnalysisFavoriteSearches.value = prefs.getString("fa_fav_searches", "")
@@ -2839,6 +3154,14 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
                 template = _activeChangelogTemplate.value
             )
             val txt = MappingChangelogEngine.formatAsTxt(doc, _activeChangelogTemplate.value)
+            val cards = MappingChangelogExportCenterEngine.buildAllCards(
+                report = report,
+                application = _changelogApplication.value,
+                version = _changelogVersion.value,
+                optionsByType = _exportCenterOptions.value,
+                ambiguousResolutions = _ambiguousResolutions.value,
+                overriddenSplitReliableKeys = _overriddenSplitReliableKeys.value
+            )
             if (resetUndo) {
                 changelogUndoStack.clear()
                 changelogRedoStack.clear()
@@ -2847,6 +3170,21 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
             }
             _currentChangelogDoc.value = doc
             _changelogRawText.value = txt
+            _exportCenterCards.value = cards
+        }
+    }
+
+    private fun rebuildExportCenterCardsOnly() {
+        val report = _comparisonReport.value ?: return
+        viewModelScope.launch(Dispatchers.Default) {
+            _exportCenterCards.value = MappingChangelogExportCenterEngine.buildAllCards(
+                report = report,
+                application = _changelogApplication.value,
+                version = _changelogVersion.value,
+                optionsByType = _exportCenterOptions.value,
+                ambiguousResolutions = _ambiguousResolutions.value,
+                overriddenSplitReliableKeys = _overriddenSplitReliableKeys.value
+            )
         }
     }
 
@@ -2862,6 +3200,7 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
     fun setChangelogApplication(applicationName: String) {
         _changelogApplication.value = applicationName
         MappingChangelogStorage.saveLastApplicationName(getApplication(), applicationName)
+        rebuildExportCenterCardsOnly()
         val doc = _currentChangelogDoc.value ?: return
         val updated = doc.copy(
             application = applicationName.ifBlank { "Instagram" },
@@ -2874,6 +3213,7 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun setChangelogVersion(version: String) {
         _changelogVersion.value = version
+        rebuildExportCenterCardsOnly()
         val doc = _currentChangelogDoc.value ?: return
         val updated = doc.copy(
             version = version.trim(),
@@ -3351,6 +3691,224 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
             lifecycle = _flagTimelineResult.value,
             asJson = asJson
         )
+    }
+
+    // =========================================================================
+    // Changelog Export Center Actions (4 Independent Export Cards)
+    // =========================================================================
+
+    private fun mutateExportCenterOptions(
+        type: ChangelogExportType,
+        transform: (ExportCenterCardOptions) -> ExportCenterCardOptions
+    ) {
+        val currentMap = _exportCenterOptions.value
+        val cur = currentMap[type] ?: ExportCenterCardOptions()
+        _exportCenterOptions.value = currentMap + (type to transform(cur))
+        rebuildExportCenterCardsOnly()
+    }
+
+    fun updateExportCenterSearch(type: ChangelogExportType, query: String) {
+        mutateExportCenterOptions(type) { it.copy(searchQuery = query) }
+    }
+
+    fun toggleExportCenterCategory(type: ChangelogExportType, category: String) {
+        mutateExportCenterOptions(type) { opt ->
+            val next = if (opt.selectedCategories.contains(category)) {
+                opt.selectedCategories - category
+            } else {
+                opt.selectedCategories + category
+            }
+            opt.copy(selectedCategories = next)
+        }
+    }
+
+    fun clearExportCenterCategories(type: ChangelogExportType) {
+        mutateExportCenterOptions(type) { it.copy(selectedCategories = emptySet()) }
+    }
+
+    fun setExportCenterSort(type: ChangelogExportType, sortMode: ExportCenterSortMode) {
+        mutateExportCenterOptions(type) { it.copy(sortMode = sortMode) }
+    }
+
+    fun setExportCenterIncludeMetadata(type: ChangelogExportType, include: Boolean) {
+        mutateExportCenterOptions(type) { it.copy(includeMetadata = include) }
+    }
+
+    fun setExportCenterIncludeTimestamp(type: ChangelogExportType, include: Boolean) {
+        mutateExportCenterOptions(type) { it.copy(includeTimestamp = include) }
+    }
+
+    fun toggleExportCenterEntrySelection(type: ChangelogExportType, entryKey: String) {
+        mutateExportCenterOptions(type) { opt ->
+            val next = if (opt.selectedEntryKeys.contains(entryKey)) {
+                opt.selectedEntryKeys - entryKey
+            } else {
+                opt.selectedEntryKeys + entryKey
+            }
+            opt.copy(selectedEntryKeys = next)
+        }
+    }
+
+    fun selectAllExportCenterEntries(type: ChangelogExportType) {
+        val card = _exportCenterCards.value[type] ?: return
+        val allFilteredKeys = card.filteredEntries.mapTo(HashSet()) { it.entryKey }
+        mutateExportCenterOptions(type) { it.copy(selectedEntryKeys = it.selectedEntryKeys + allFilteredKeys) }
+    }
+
+    fun deselectAllExportCenterEntries(type: ChangelogExportType) {
+        mutateExportCenterOptions(type) { it.copy(selectedEntryKeys = emptySet()) }
+    }
+
+    fun editExportCenterText(type: ChangelogExportType, newText: String) {
+        mutateExportCenterOptions(type) { it.copy(customTextOverride = newText) }
+    }
+
+    fun resetExportCenterText(type: ChangelogExportType) {
+        mutateExportCenterOptions(type) { it.copy(customTextOverride = null) }
+        viewModelScope.launch { _uiEvents.emit(UiEvent.ShowToast("Restored original generated text")) }
+    }
+
+    fun commitChangelogVersionPreset(version: String) {
+        val clean = version.trim()
+        if (clean.isEmpty()) return
+        _changelogVersion.value = clean
+        _recentChangelogVersions.value = MappingChangelogStorage.recordRecentVersion(getApplication(), clean)
+        rebuildExportCenterCardsOnly()
+        viewModelScope.launch { _uiEvents.emit(UiEvent.ShowToast("Saved version preset '$clean'")) }
+    }
+
+    fun resolveAmbiguousMatch(resolutionKey: String, action: AmbiguousResolutionAction) {
+        _ambiguousResolutions.value = _ambiguousResolutions.value + (resolutionKey to action)
+        rebuildExportCenterCardsOnly()
+    }
+
+    fun toggleSplitReliableRename(relKey: String) {
+        val current = _overriddenSplitReliableKeys.value
+        _overriddenSplitReliableKeys.value = if (current.contains(relKey)) current - relKey else current + relKey
+        rebuildExportCenterCardsOnly()
+    }
+
+    fun copyExportCenterCard(type: ChangelogExportType, selectedOnly: Boolean) {
+        val card = _exportCenterCards.value[type] ?: return
+        if (selectedOnly && card.options.selectedEntryKeys.isEmpty()) {
+            viewModelScope.launch { _uiEvents.emit(UiEvent.ShowToast("Select at least one entry first")) }
+            return
+        }
+        val content = MappingChangelogExportCenterEngine.formatCard(card, ChangelogExportFormat.TXT, selectedOnly)
+        when (val res = SafeClipboardHelper.copyToClipboard(getApplication(), type.title, content)) {
+            is ClipboardWriteResult.Success -> {
+                val msg = if (selectedOnly) "Copied selected ${type.title}" else "Copied ${type.title}"
+                viewModelScope.launch { _uiEvents.emit(UiEvent.ShowToast(msg)) }
+            }
+            is ClipboardWriteResult.TooLarge -> {
+                viewModelScope.launch { _uiEvents.emit(UiEvent.ShowToast(res.message)) }
+            }
+            is ClipboardWriteResult.Error -> {
+                viewModelScope.launch { _uiEvents.emit(UiEvent.ShowToast(res.message)) }
+            }
+        }
+    }
+
+    fun buildExportCenterContent(
+        type: ChangelogExportType,
+        format: ChangelogExportFormat,
+        selectedOnly: Boolean
+    ): String {
+        val card = _exportCenterCards.value[type] ?: return ""
+        if (selectedOnly && card.options.selectedEntryKeys.isEmpty()) return ""
+        return MappingChangelogExportCenterEngine.formatCard(card, format, selectedOnly)
+    }
+
+    fun suggestedExportCenterFileName(
+        type: ChangelogExportType,
+        format: ChangelogExportFormat,
+        selectedOnly: Boolean
+    ): String {
+        return MappingChangelogExportCenterEngine.suggestedFileName(
+            type = type,
+            application = _changelogApplication.value,
+            version = _changelogVersion.value,
+            format = format,
+            selectedOnly = selectedOnly
+        )
+    }
+
+    fun shareExportCenterCardText(type: ChangelogExportType, selectedOnly: Boolean) {
+        val content = buildExportCenterContent(type, ChangelogExportFormat.TXT, selectedOnly)
+        if (content.isBlank()) {
+            viewModelScope.launch { _uiEvents.emit(UiEvent.ShowToast("Nothing selected to share")) }
+            return
+        }
+        viewModelScope.launch { _uiEvents.emit(UiEvent.ShareText(content, type.title)) }
+    }
+
+    fun shareExportCenterCardFile(type: ChangelogExportType, format: ChangelogExportFormat, selectedOnly: Boolean) {
+        val card = _exportCenterCards.value[type] ?: return
+        if (selectedOnly && card.options.selectedEntryKeys.isEmpty()) {
+            viewModelScope.launch { _uiEvents.emit(UiEvent.ShowToast("Select entries before exporting selected")) }
+            return
+        }
+        viewModelScope.launch {
+            val content = MappingChangelogExportCenterEngine.formatCard(card, format, selectedOnly)
+            val fileName = suggestedExportCenterFileName(type, format, selectedOnly)
+            val uri = withContext(Dispatchers.IO) {
+                MappingChangelogEngine.writeShareTempFile(getApplication(), fileName, content)
+            }
+            _uiEvents.emit(UiEvent.ShareFile(uri, format.mimeType, "Share $fileName"))
+        }
+    }
+
+    fun saveExportCenterCardToHistory(type: ChangelogExportType, customTitle: String = "") {
+        val card = _exportCenterCards.value[type] ?: return
+        val txt = MappingChangelogExportCenterEngine.formatCard(card, ChangelogExportFormat.TXT, selectedOnly = false)
+        val json = MappingChangelogExportCenterEngine.formatCard(card, ChangelogExportFormat.JSON, selectedOnly = false)
+        val html = MappingChangelogExportCenterEngine.formatCard(card, ChangelogExportFormat.HTML, selectedOnly = false)
+        val title = customTitle.trim().ifBlank {
+            buildString {
+                append(card.application)
+                if (card.version.isNotBlank()) append(" ${card.version}")
+                append(" - ${type.shortLabel}")
+            }
+        }
+        if (card.version.isNotBlank()) {
+            _recentChangelogVersions.value = MappingChangelogStorage.recordRecentVersion(getApplication(), card.version)
+        }
+        val record = ExportCenterHistoryRecord(
+            exportType = type,
+            title = title,
+            application = card.application,
+            version = card.version,
+            entryCount = card.filteredCount,
+            categoryCount = card.categoryCount,
+            txtContent = txt,
+            jsonContent = json,
+            htmlContent = html
+        )
+        val updated = listOf(record) + _exportCenterHistory.value
+        _exportCenterHistory.value = updated
+        MappingChangelogStorage.saveExportCenterHistory(getApplication(), updated)
+        viewModelScope.launch { _uiEvents.emit(UiEvent.ShowToast("Saved '${record.title}' to Export History")) }
+    }
+
+    fun reopenExportCenterHistoryRecord(record: ExportCenterHistoryRecord) {
+        _changelogApplication.value = record.application
+        _changelogVersion.value = record.version
+        mutateExportCenterOptions(record.exportType) { it.copy(customTextOverride = record.txtContent) }
+        viewModelScope.launch { _uiEvents.emit(UiEvent.ShowToast("Reopened '${record.title}'")) }
+    }
+
+    fun deleteExportCenterHistoryRecord(id: String) {
+        val updated = _exportCenterHistory.value.filterNot { it.id == id }
+        _exportCenterHistory.value = updated
+        MappingChangelogStorage.saveExportCenterHistory(getApplication(), updated)
+    }
+
+    fun compareExportCenterHistoryRecords(left: ExportCenterHistoryRecord, right: ExportCenterHistoryRecord) {
+        _exportCenterCompareResult.value = MappingChangelogExportCenterEngine.compareHistoryRecords(left, right)
+    }
+
+    fun clearExportCenterCompareResult() {
+        _exportCenterCompareResult.value = null
     }
 
     private data class SearchFilterOptionsTuple(

@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.CompareSearchIndex
 import com.example.data.MappingCompareEngine
 import com.example.data.MappingIntelligenceAnalyzer
+import com.example.model.AmbiguousResolutionAction
 import com.example.model.CatalogDisplayMode
 import com.example.model.CatalogFlagItem
 import com.example.model.CatalogScopeFilter
@@ -65,6 +66,7 @@ import com.example.model.CategoryValidationResult
 import com.example.model.ChangelogCompareResult
 import com.example.model.ChangelogDocument
 import com.example.model.ChangelogExportFormat
+import com.example.model.ChangelogExportType
 import com.example.model.ChangelogSectionType
 import com.example.model.ChangelogTemplateConfig
 import com.example.model.CompareFilterTab
@@ -75,6 +77,8 @@ import com.example.model.ComparisonFilterConfig
 import com.example.model.ComparisonReport
 import com.example.model.CustomRuleType
 import com.example.model.CustomValidationRule
+import com.example.model.ExportCenterCardData
+import com.example.model.ExportCenterHistoryRecord
 import com.example.model.ExportFileFormat
 import com.example.model.ExportReportType
 import com.example.model.FlagActivityHistoryItem
@@ -107,7 +111,13 @@ data class MappingToolUpgradeState(
     val analyticsMetrics: MappingAnalyticsSummaryMetrics? = null,
     val versionHistory: List<SavedMappingVersionEntry> = emptyList(),
     val flagTimelineQuery: String = "",
-    val flagTimelineResult: FlagVersionLifecycle? = null
+    val flagTimelineResult: FlagVersionLifecycle? = null,
+    val exportCenterCards: Map<ChangelogExportType, ExportCenterCardData> = emptyMap(),
+    val recentChangelogVersions: List<String> = emptyList(),
+    val ambiguousResolutions: Map<String, AmbiguousResolutionAction> = emptyMap(),
+    val overriddenSplitReliableKeys: Set<String> = emptySet(),
+    val exportCenterHistory: List<ExportCenterHistoryRecord> = emptyList(),
+    val exportCenterCompareResult: ChangelogCompareResult? = null
 )
 
 data class MappingToolUpgradeCallbacks(
@@ -151,7 +161,8 @@ data class MappingToolUpgradeCallbacks(
     val onCompareTwoMappingVersions: (SavedMappingVersionEntry, SavedMappingVersionEntry) -> Unit = { _, _ -> },
     val onRestoreMappingVersion: (SavedMappingVersionEntry, Boolean) -> Unit = { _, _ -> },
     val onLookupFlagTimeline: (String) -> Unit = {},
-    val onExportMappingHistory: (Boolean) -> Unit = {}
+    val onExportMappingHistory: (Boolean) -> Unit = {},
+    val exportCenterCallbacks: ExportCenterUiCallbacks = ExportCenterUiCallbacks()
 )
 
 @Composable
@@ -671,7 +682,15 @@ fun MappingResultSectionsHub(
                     onDeleteSavedChangelog = upgradeCallbacks.onDeleteSavedChangelog,
                     onCompareSavedChangelogs = upgradeCallbacks.onCompareSavedChangelogs,
                     onClearChangelogCompare = upgradeCallbacks.onClearChangelogCompare,
-                    onMultiExportSavedChangelogs = upgradeCallbacks.onMultiExportSavedChangelogs
+                    onMultiExportSavedChangelogs = upgradeCallbacks.onMultiExportSavedChangelogs,
+                    report = report,
+                    exportCenterCards = upgradeState.exportCenterCards,
+                    recentVersions = upgradeState.recentChangelogVersions,
+                    ambiguousResolutions = upgradeState.ambiguousResolutions,
+                    overriddenSplitReliableKeys = upgradeState.overriddenSplitReliableKeys,
+                    exportCenterHistory = upgradeState.exportCenterHistory,
+                    exportCenterCompareResult = upgradeState.exportCenterCompareResult,
+                    exportCenterCallbacks = upgradeCallbacks.exportCenterCallbacks
                 )
             }
 

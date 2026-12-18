@@ -134,6 +134,7 @@ fun FlagsStudioCard(
                             onCheckedChange = { onToggleSelect() },
                             colors = theme.checkboxColors(),
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .size(34.dp)
                                 .testTag("select_flag_${flag.code}")
                         )
@@ -178,6 +179,15 @@ fun FlagsStudioCard(
                         modifier = Modifier.testTag("status_badge_${flag.code}")
                     )
 
+                    if (runtimeView.hasBackupSourceBadge) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        StatusPill(
+                            text = "BACKUP",
+                            color = theme.infoColor,
+                            modifier = Modifier.testTag("backup_badge_u_${flag.code}")
+                        )
+                    }
+
                     if (runtimeView.isPinned) {
                         Spacer(modifier = Modifier.width(4.dp))
                         Icon(
@@ -193,6 +203,7 @@ fun FlagsStudioCard(
                     IconButton(
                         onClick = onToggleFavorite,
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .size(34.dp)
                             .testTag("fav_btn_${flag.code}")
                     ) {
@@ -207,6 +218,7 @@ fun FlagsStudioCard(
                     IconButton(
                         onClick = onInspect,
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .size(34.dp)
                             .testTag("inspect_btn_${flag.code}")
                     ) {
@@ -222,6 +234,7 @@ fun FlagsStudioCard(
                         IconButton(
                             onClick = onToggleExpand,
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .size(34.dp)
                                 .testTag("expand_btn_${flag.code}")
                         ) {
@@ -258,6 +271,16 @@ fun FlagsStudioCard(
                     if (runtimeView.modifiedCount > 0) {
                         StatusPill(text = "MODIFIED (${runtimeView.modifiedCount})", color = theme.updatedColor)
                     }
+                    if (runtimeView.isModifiedAfterBackupImport && runtimeView.hasBackupSourceBadge) {
+                        StatusPill(
+                            text = "EDITED POST-BACKUP",
+                            color = theme.updatedColor,
+                            modifier = Modifier.testTag("backup_edited_u_${flag.code}")
+                        )
+                    }
+                    if (!runtimeView.backupSessionName.isNullOrBlank()) {
+                        StatusPill(text = runtimeView.backupSessionName, color = theme.infoColor)
+                    }
                     if (runtimeView.isNewFromCompare) {
                         StatusPill(text = "NEW", color = theme.successColor)
                     }
@@ -281,36 +304,59 @@ fun FlagsStudioCard(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Universal Flag Name Box (tap copies raw universal name)
+            // Universal Flag Name Box + Independent Universal ON/OFF Switch
+            val canToggleUniversal = runtimeView.subFlags.any { it.isBooleanSupported } || runtimeView.enabledCount > 0
+            val universalChecked = runtimeView.derivedStatus == UniversalFlagDerivedStatus.ALL_ENABLED ||
+                runtimeView.derivedStatus == UniversalFlagDerivedStatus.PARTIAL_ENABLED ||
+                runtimeView.enabledCount > 0
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(theme.cardHover)
-                    .border(1.dp, theme.border, RoundedCornerShape(6.dp))
-                    .clickable(onClick = onCopyUniversalName)
-                    .padding(horizontal = 10.dp, vertical = 7.dp)
-                    .testTag("copy_name_box_${flag.code}"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = flag.name,
-                    color = theme.textPrimary,
-                    fontSize = theme.scaledSp(13.5f),
-                    fontFamily = theme.fontFlagName,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = if (preferences.cardDensity == FlagCardDensity.COMPACT) 1 else 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Icon(
-                    imageVector = Icons.Default.ContentCopy,
-                    contentDescription = "Copy universal name",
-                    tint = theme.textTertiary,
-                    modifier = Modifier.size(14.dp)
-                )
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(theme.cardHover)
+                        .border(1.dp, theme.border, RoundedCornerShape(6.dp))
+                        .clickable(onClick = onCopyUniversalName)
+                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                        .testTag("copy_name_box_${flag.code}"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = flag.name,
+                        color = theme.textPrimary,
+                        fontSize = theme.scaledSp(13.5f),
+                        fontFamily = theme.fontFlagName,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = if (preferences.cardDensity == FlagCardDensity.COMPACT) 1 else 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Icon(
+                        imageVector = Icons.Default.ContentCopy,
+                        contentDescription = "Copy universal name",
+                        tint = theme.textTertiary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+
+                if (canToggleUniversal) {
+                    Switch(
+                        checked = universalChecked,
+                        onCheckedChange = { wantEnabled ->
+                            if (wantEnabled) onEnableUniversal() else onDisableUniversal()
+                        },
+                        colors = theme.switchColors(),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .padding(start = 8.dp)
+                            .testTag("switch_universal_${flag.code}")
+                    )
+                }
             }
 
             // Detailed Metadata: notes & timestamps
@@ -494,7 +540,9 @@ fun StudioSubFlagRow(
                         checked = isSelected,
                         onCheckedChange = { onToggleSelect() },
                         colors = theme.checkboxColors(),
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(28.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                 }
@@ -527,6 +575,14 @@ fun StudioSubFlagRow(
                         else -> theme.accent
                     }
                 )
+                if (subState.hasBackupSourceBadge) {
+                    Spacer(modifier = Modifier.width(4.dp))
+                    StatusPill(
+                        text = "BACKUP",
+                        color = theme.infoColor,
+                        modifier = Modifier.testTag("backup_badge_sub_${subState.parentCode}_${subState.subCode}")
+                    )
+                }
                 if (subState.isModified) {
                     Spacer(modifier = Modifier.width(4.dp))
                     StatusPill(text = "MOD", color = theme.updatedColor)
@@ -536,7 +592,9 @@ fun StudioSubFlagRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(
                     onClick = onToggleFavoriteSub,
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(26.dp)
                 ) {
                     Icon(
                         imageVector = if (isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
@@ -549,6 +607,7 @@ fun StudioSubFlagRow(
                     IconButton(
                         onClick = onResetSub,
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .size(26.dp)
                             .testTag("reset_sub_${subState.parentCode}_${subState.subCode}")
                     ) {
@@ -563,6 +622,7 @@ fun StudioSubFlagRow(
                 IconButton(
                     onClick = onEditValue,
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .size(26.dp)
                         .testTag("edit_sub_${subState.parentCode}_${subState.subCode}")
                 ) {
@@ -575,7 +635,9 @@ fun StudioSubFlagRow(
                 }
                 IconButton(
                     onClick = onShare,
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(26.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Share,

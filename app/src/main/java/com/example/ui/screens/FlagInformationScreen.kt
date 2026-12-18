@@ -281,6 +281,31 @@ fun FlagInformationScreen(
         }
     }
 
+    val exportAllMarkdownLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/markdown")
+    ) { uri: Uri? ->
+        if (uri != null && parsedFlags.isNotEmpty()) {
+            coroutineScope.launch {
+                try {
+                    val content = withContext(Dispatchers.Default) {
+                        FlagInfoAdvancedEngine.exportFlagsAsMarkdown(parsedFlags)
+                    }
+                    withContext(Dispatchers.IO) {
+                        StreamingJsonIo.writeTextToUriStreaming(context, uri, content, "flag_info")
+                        MetaToolsSharedUtils.recordOperation(
+                            context,
+                            RecentOperationEntry("flag_info", "Exported Markdown", "${parsedFlags.size} flags exported")
+                        )
+                    }
+                    refreshRecentActivity()
+                    Toast.makeText(context, "Saved Markdown export!", Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Save failed: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
     val exportTemplatesLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri: Uri? ->
@@ -1290,6 +1315,10 @@ fun FlagInformationScreen(
                             onExportAllJson = {
                                 val base = activeFlag.universe.ifBlank { "flag_info" }
                                 exportAllJsonLauncher.launch("${base}_flags.json")
+                            },
+                            onExportAllMarkdown = {
+                                val base = activeFlag.universe.ifBlank { "flag_info" }
+                                exportAllMarkdownLauncher.launch("${base}_flags.md")
                             }
                         )
                     }

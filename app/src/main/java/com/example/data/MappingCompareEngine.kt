@@ -1,5 +1,7 @@
 package com.example.data
 
+import com.example.model.AmbiguousMatchCandidate
+import com.example.model.AmbiguousMatchScope
 import com.example.model.CatalogAvailability
 import com.example.model.CatalogFlagItem
 import com.example.model.CatalogSubFlagDetail
@@ -16,9 +18,11 @@ import com.example.model.NewFlagItem
 import com.example.model.NewSubFlagItem
 import com.example.model.ParentChildChangeItem
 import com.example.model.PotentialRenameCandidate
+import com.example.model.ReliableRenameMatch
 import com.example.model.RemovedFlagItem
 import com.example.model.RemovedSubFlagItem
 import com.example.model.SubFlag
+import com.example.model.SubFlagRenameCandidate
 import com.example.model.UnchangedFlagItem
 import com.example.model.UniversalFlag
 import com.example.model.UpdatedFlagCodeItem
@@ -91,6 +95,9 @@ object MappingCompareEngine {
         val updatedSubFlags = ArrayList<UpdatedSubFlagItem>()
         val unchangedFlags = ArrayList<UnchangedFlagItem>()
         val potentialRenames = ArrayList<PotentialRenameCandidate>()
+        val reliableRenames = ArrayList<ReliableRenameMatch>()
+        val ambiguousMatches = ArrayList<AmbiguousMatchCandidate>()
+        val renamedSubFlags = ArrayList<SubFlagRenameCandidate>()
         val catalogFlags = ArrayList<CatalogFlagItem>(maxOf(oldMap.size, newMap.size))
 
         var updatedUniversalFlagParentsCount = 0
@@ -233,9 +240,10 @@ object MappingCompareEngine {
                     }
                 }
 
-                // Detect potential subflag rename candidates within this parent flag (same subflag code)
+                // Detect potential & reliable subflag rename candidates within this parent flag
                 if (addedSubsInParent.isNotEmpty() && removedSubsInParent.isNotEmpty()) {
-                    val removedByCode = removedSubsInParent.groupBy { it.code }
+                    val addedByCode = addedSubsInParent.filter { it.code.isNotBlank() }.groupBy { it.code }
+                    val removedByCode = removedSubsInParent.filter { it.code.isNotBlank() }.groupBy { it.code }
                     for (addedSub in addedSubsInParent) {
                         val matches = removedByCode[addedSub.code].orEmpty()
                         for (rem in matches) {
@@ -247,6 +255,67 @@ object MappingCompareEngine {
                                     newName = addedSub.name,
                                     parentFlagName = newFlag.name,
                                     category = newFlag.category
+                                )
+                            )
+                        }
+                    }
+                    val sharedSubCodes = addedByCode.keys.intersect(removedByCode.keys)
+                    for (sharedSubCode in sharedSubCodes) {
+                        val oldSubs = removedByCode[sharedSubCode].orEmpty()
+                        val newSubs = addedByCode[sharedSubCode].orEmpty()
+                        if (oldSubs.size == 1 && newSubs.size == 1) {
+                            val oSub = oldSubs[0]
+                            val nSub = newSubs[0]
+                            val nameOverlap = sharesTokenOrSimilarity(oSub.name, nSub.name)
+                            val isReliable = (sharedSubCode != "0" && sharedSubCode != "1") || nameOverlap
+                            renamedSubFlags.add(
+                                SubFlagRenameCandidate(
+                                    parentFlagName = newFlag.name,
+                                    parentFlagCode = newFlag.code,
+                                    category = newFlag.category,
+                                    stableId = sharedSubCode,
+                                    oldName = oSub.name,
+                                    newName = nSub.name,
+                                    isReliable = isReliable
+                                )
+                            )
+                            if (isReliable) {
+                                reliableRenames.add(
+                                    ReliableRenameMatch(
+                                        scope = AmbiguousMatchScope.SUBFLAG,
+                                        stableId = sharedSubCode,
+                                        oldName = oSub.name,
+                                        newName = nSub.name,
+                                        category = newFlag.category,
+                                        parentFlagName = newFlag.name,
+                                        confidenceReason = if (nameOverlap) "Shared subflag ID ($sharedSubCode) & token similarity" else "Unique subflag ID ($sharedSubCode)"
+                                    )
+                                )
+                            } else {
+                                ambiguousMatches.add(
+                                    AmbiguousMatchCandidate(
+                                        resolutionKey = "SUB:${newFlag.name}:$sharedSubCode:${oSub.name}->${nSub.name}",
+                                        scope = AmbiguousMatchScope.SUBFLAG,
+                                        stableId = sharedSubCode,
+                                        oldNames = listOf(oSub.name),
+                                        newNames = listOf(nSub.name),
+                                        category = newFlag.category,
+                                        parentFlagName = newFlag.name,
+                                        reason = "Same index/ID ($sharedSubCode) inside ${newFlag.name}, but distinct subflag names"
+                                    )
+                                )
+                            }
+                        } else {
+                            ambiguousMatches.add(
+                                AmbiguousMatchCandidate(
+                                    resolutionKey = "SUB:${newFlag.name}:$sharedSubCode:multi",
+                                    scope = AmbiguousMatchScope.SUBFLAG,
+                                    stableId = sharedSubCode,
+                                    oldNames = oldSubs.map { it.name },
+                                    newNames = newSubs.map { it.name },
+                                    category = newFlag.category,
+                                    parentFlagName = newFlag.name,
+                                    reason = "Multiple subflags share index/ID ($sharedSubCode) in ${newFlag.name}"
                                 )
                             )
                         }
@@ -312,10 +381,12 @@ object MappingCompareEngine {
             }
         }
 
-        // 3. Detect potential universal flag rename candidates (same universal code between removed & new)
+        // 3. Detect potential, reliable, and ambiguous universal flag rename candidates
         if (removedUniversalFlags.isNotEmpty() && newUniversalFlags.isNotEmpty()) {
-            val removedByCode = removedUniversalFlags.groupBy { it.flag.code }
+            val removedByCode = removedUniversalFlags.filter { it.flag.code.isNotBlank() }.groupBy { it.flag.code }
+            val newByCode = newUniversalFlags.filter { it.flag.code.isNotBlank() }.groupBy { it.flag.code }
             for (newItem in newUniversalFlags) {
+                if (newItem.flag.code.isBlank()) continue
                 val matchedOlds = removedByCode[newItem.flag.code].orEmpty()
                 for (remItem in matchedOlds) {
                     potentialRenames.add(
@@ -326,6 +397,61 @@ object MappingCompareEngine {
                             newName = newItem.flag.name,
                             parentFlagName = null,
                             category = newItem.flag.category
+                        )
+                    )
+                }
+            }
+            val sharedUniversalCodes = removedByCode.keys.intersect(newByCode.keys)
+            for (sharedCode in sharedUniversalCodes) {
+                val oldList = removedByCode[sharedCode].orEmpty()
+                val newList = newByCode[sharedCode].orEmpty()
+                if (oldList.size == 1 && newList.size == 1) {
+                    val oldF = oldList[0].flag
+                    val newF = newList[0].flag
+                    val oldSubNames = oldF.subFlags.map { it.name }.toSet()
+                    val newSubNames = newF.subFlags.map { it.name }.toSet()
+                    val sharedSubsCount = oldSubNames.intersect(newSubNames).size
+                    val nameOverlap = sharesTokenOrSimilarity(oldF.name, newF.name)
+                    val reliablyMatched = sharedSubsCount > 0 || nameOverlap
+                    if (reliablyMatched) {
+                        val reason = when {
+                            sharedSubsCount > 0 -> "Unique Stable ID ($sharedCode) + $sharedSubsCount shared subflag(s)"
+                            else -> "Unique Stable ID ($sharedCode) + similar flag name"
+                        }
+                        reliableRenames.add(
+                            ReliableRenameMatch(
+                                scope = AmbiguousMatchScope.UNIVERSAL,
+                                stableId = sharedCode,
+                                oldName = oldF.name,
+                                newName = newF.name,
+                                category = newF.category,
+                                sharedSubFlagCount = sharedSubsCount,
+                                confidenceReason = reason
+                            )
+                        )
+                    } else {
+                        ambiguousMatches.add(
+                            AmbiguousMatchCandidate(
+                                resolutionKey = "UNI:$sharedCode:${oldF.name}->${newF.name}",
+                                scope = AmbiguousMatchScope.UNIVERSAL,
+                                stableId = sharedCode,
+                                oldNames = listOf(oldF.name),
+                                newNames = listOf(newF.name),
+                                category = newF.category,
+                                reason = "Shared Stable ID ($sharedCode) but subflags/names differ"
+                            )
+                        )
+                    }
+                } else {
+                    ambiguousMatches.add(
+                        AmbiguousMatchCandidate(
+                            resolutionKey = "UNI:$sharedCode:multi",
+                            scope = AmbiguousMatchScope.UNIVERSAL,
+                            stableId = sharedCode,
+                            oldNames = oldList.map { it.flag.name },
+                            newNames = newList.map { it.flag.name },
+                            category = newList.firstOrNull()?.flag?.category ?: oldList.firstOrNull()?.flag?.category ?: "Other",
+                            reason = "Stable ID collision ($sharedCode): ${oldList.size} old vs ${newList.size} new"
                         )
                     )
                 }
@@ -414,8 +540,19 @@ object MappingCompareEngine {
             newDiagnostics = newDiagnostics,
             parentChildChanges = parentChildChanges,
             namespaceStats = namespaceStats,
-            cleanupSuggestions = cleanupSuggestions
+            cleanupSuggestions = cleanupSuggestions,
+            reliableRenames = reliableRenames,
+            ambiguousMatches = ambiguousMatches,
+            renamedSubFlags = renamedSubFlags
         )
+    }
+
+    private fun sharesTokenOrSimilarity(a: String, b: String): Boolean {
+        val tokensA = a.lowercase(Locale.ROOT).split('_', '-', ' ').filter { it.length >= 3 && it != "ig" && it != "android" }.toSet()
+        val tokensB = b.lowercase(Locale.ROOT).split('_', '-', ' ').filter { it.length >= 3 && it != "ig" && it != "android" }.toSet()
+        if (tokensA.isEmpty() || tokensB.isEmpty()) return false
+        val shared = tokensA.intersect(tokensB).size
+        return shared >= 1 && (shared * 2 >= minOf(tokensA.size, tokensB.size))
     }
 
     private fun buildCategoryAnalytics(catalogFlags: List<CatalogFlagItem>): List<CategoryAnalyticsItem> {

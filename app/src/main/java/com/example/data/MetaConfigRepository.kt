@@ -136,6 +136,7 @@ class MetaConfigRepository(private val context: Context) {
 
     suspend fun restoreBuiltInMapping(): MappingResult = withContext(Dispatchers.IO) {
         prefs.edit().putBoolean(KEY_USE_CUSTOM, false).apply()
+        MappingMergeStorage.clearMergedMarker(context)
         return@withContext try {
             val idx = MappingIndexService.getOrLoadIndex(context, useCustom = false)
             cachedIndex = idx
@@ -176,6 +177,193 @@ class MetaConfigRepository(private val context: Context) {
         } catch (e: Exception) {
             MappingResult.Error("Error loading custom mapping: ${e.message}")
         }
+    }
+
+    /**
+     * Part A — Transactional Mapping Merge:
+     * 1. Snapshots the currently active base mapping (Inbuilt or Custom).
+     * 2. Transforms base + incoming preview safely without touching user backup/flag toggle values.
+     * 3. Writes atomically to custom_mapping.json, reopens & verifies integrity and expected counts.
+     * 4. Installs into shared MappingIndexService + Room cache, or rolls back cleanly on any failure.
+     */
+    suspend fun executeTransactionalMerge(
+        preview: com.example.model.MergePreviewReport,
+        mode: com.example.model.MergeExecutionMode,
+        conflictResolution: com.example.model.MergeConflictResolution
+    ): Pair<com.example.model.MappingMergeResult, MappingSource?> = withContext(Dispatchers.IO) {
+        if (!preview.isValid) {
+            return@withContext com.example.model.MappingMergeResult(
+                success = false,
+                message = preview.validationError ?: "Cannot merge invalid mapping file"
+            ) to null
+        }
+
+        val activeIndex = getActiveMappingIndex()
+        val baseFlags = activeIndex.flags
+        val preMergeCustomPref = prefs.getBoolean(KEY_USE_CUSTOM, false)
+        val preMergeFilenamePref = prefs.getString(KEY_CUSTOM_FILENAME, null)
+        val customFile = File(context.filesDir, CUSTOM_FILE_NAME)
+        val prevCustomBackupBytes = if (customFile.exists()) runCatching { customFile.readBytes() }.getOrNull() else null
+
+        val snapshot = MappingMergeStorage.createPreMergeSnapshot(
+            context = context,
+            baseFlags = baseFlags,
+            baseSourceName = activeIndex.sourceName,
+            wasCustom = activeIndex.isCustom
+        )
+
+        try {
+            val (mergedFlags, stats) = MappingMergeEngine.applyMergeTransform(
+                baseFlags = baseFlags,
+                preview = preview,
+                mode = mode,
+                conflictResolution = conflictResolution
+            )
+
+            if (mergedFlags.isEmpty()) {
+                return@withContext com.example.model.MappingMergeResult(
+                    success = false,
+                    message = "Merged mapping cannot be empty; merge aborted safely",
+                    snapshotId = snapshot.id
+                ) to null
+            }
+
+            // Write atomically to custom_mapping.json
+            val postSha = MappingMergeStorage.serializeFlagsToMappingJson(mergedFlags, customFile)
+
+            // Post-save verification: reopen written file and verify structure & expected count
+            val verifiedFlags = customFile.inputStream().buffered(65536).use {
+                MappingIndexService.parseFlagsStreaming(it)
+            }
+            if (verifiedFlags.size != mergedFlags.size) {
+                throw IllegalStateException(
+                    "Post-write verification mismatch: expected ${mergedFlags.size} flags, reopened ${verifiedFlags.size}"
+                )
+            }
+
+            val mergedDisplayName = buildMergedDisplayName(activeIndex.sourceName, preview.incomingSourceName)
+            prefs.edit()
+                .putBoolean(KEY_USE_CUSTOM, true)
+                .putString(KEY_CUSTOM_FILENAME, mergedDisplayName)
+                .apply()
+            MappingMergeStorage.markMergedActive(context, activeIndex.sourceName, snapshot.id)
+
+            val fp = "merged:${customFile.length()}:${customFile.lastModified()}:$postSha"
+            val installedIdx = MappingIndexService.installPreParsedCustomIndex(
+                context = context,
+                flags = verifiedFlags,
+                sourceName = mergedDisplayName,
+                byteSize = customFile.length(),
+                fingerprint = fp
+            )
+            cachedIndex = installedIdx
+
+            val histRecord = com.example.model.MappingMergeHistoryRecord(
+                baseSourceName = activeIndex.sourceName,
+                incomingSourceName = preview.incomingSourceName,
+                mergeMode = mode,
+                conflictResolution = conflictResolution,
+                snapshotId = snapshot.id,
+                preMergeUniversalCount = baseFlags.size,
+                preMergeSubFlagCount = baseFlags.sumOf { it.subFlags.size },
+                postMergeUniversalCount = installedIdx.flags.size,
+                postMergeSubFlagCount = installedIdx.totalSubFlags,
+                addedUniversals = stats.addedUniversals,
+                addedSubFlags = stats.addedSubFlags,
+                updatedEntries = stats.updatedEntries,
+                removedEntries = stats.removedEntries,
+                conflictsDetected = preview.conflictCount,
+                postMergeSha256 = postSha,
+                success = true,
+                notes = "Merged ${preview.incomingSourceName} into ${activeIndex.sourceName}"
+            )
+            MappingMergeStorage.appendHistory(context, histRecord)
+
+            val source = MappingSource(
+                name = installedIdx.sourceName,
+                isCustom = true,
+                totalFlags = installedIdx.flags.size,
+                totalSubFlags = installedIdx.totalSubFlags
+            )
+            com.example.model.MappingMergeResult(
+                success = true,
+                message = "Mapping Merged Successfully!",
+                snapshotId = snapshot.id,
+                mergedUniversalCount = installedIdx.flags.size,
+                mergedSubFlagCount = installedIdx.totalSubFlags,
+                addedUniversalsCount = stats.addedUniversals,
+                addedSubFlagsCount = stats.addedSubFlags,
+                updatedCount = stats.updatedEntries,
+                removedCount = stats.removedEntries,
+                preservedCount = stats.preservedEntries,
+                skippedCount = stats.skippedEntries,
+                verificationSha256 = postSha,
+                historyRecord = histRecord
+            ) to source
+        } catch (e: Exception) {
+            // Rollback custom_mapping.json & prefs to exact pre-merge state
+            runCatching {
+                if (prevCustomBackupBytes != null) {
+                    customFile.writeBytes(prevCustomBackupBytes)
+                } else if (customFile.exists()) {
+                    customFile.delete()
+                }
+                val ed = prefs.edit().putBoolean(KEY_USE_CUSTOM, preMergeCustomPref)
+                if (preMergeFilenamePref != null) ed.putString(KEY_CUSTOM_FILENAME, preMergeFilenamePref)
+                else ed.remove(KEY_CUSTOM_FILENAME)
+                ed.apply()
+                MappingIndexService.invalidateAll()
+                cachedIndex = MappingIndexService.getOrLoadActiveIndex(context)
+            }
+            com.example.model.MappingMergeResult(
+                success = false,
+                message = "Merge failed & rolled back safely: ${e.localizedMessage ?: "Write verification error"}",
+                snapshotId = snapshot.id
+            ) to null
+        }
+    }
+
+    suspend fun restorePreMergeSnapshot(snapshotId: String): MappingResult = withContext(Dispatchers.IO) {
+        val loaded = MappingMergeStorage.loadSnapshotFlags(context, snapshotId)
+            ?: return@withContext MappingResult.Error("Pre-merge snapshot not found")
+        val (flags, sha) = loaded
+        val history = MappingMergeStorage.loadHistory(context).firstOrNull { it.snapshotId == snapshotId }
+        val wasCustomBase = history?.baseSourceName?.equals(BUILTIN_FILE_NAME, ignoreCase = true) == false
+        return@withContext if (!wasCustomBase) {
+            restoreBuiltInMapping()
+        } else {
+            val customFile = File(context.filesDir, CUSTOM_FILE_NAME)
+            MappingMergeStorage.serializeFlagsToMappingJson(flags, customFile)
+            val baseName = history?.baseSourceName ?: "Custom Mapping"
+            prefs.edit()
+                .putBoolean(KEY_USE_CUSTOM, true)
+                .putString(KEY_CUSTOM_FILENAME, baseName)
+                .apply()
+            MappingMergeStorage.clearMergedMarker(context)
+            val fp = "restored:${customFile.length()}:${customFile.lastModified()}:$sha"
+            val idx = MappingIndexService.installPreParsedCustomIndex(
+                context = context,
+                flags = flags,
+                sourceName = baseName,
+                byteSize = customFile.length(),
+                fingerprint = fp
+            )
+            cachedIndex = idx
+            MappingResult.Success(
+                MappingSource(
+                    name = idx.sourceName,
+                    isCustom = true,
+                    totalFlags = idx.flags.size,
+                    totalSubFlags = idx.totalSubFlags
+                )
+            )
+        }
+    }
+
+    private fun buildMergedDisplayName(baseName: String, incomingName: String): String {
+        val cleanBase = baseName.substringBefore(" + ").take(28)
+        val cleanIncoming = incomingName.substringAfterLast('/').take(24)
+        return "$cleanBase + $cleanIncoming (Merged)"
     }
 
     suspend fun getAvailableCompareSources(): List<com.example.model.CompareSource> = withContext(Dispatchers.IO) {

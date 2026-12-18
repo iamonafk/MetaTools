@@ -206,7 +206,10 @@ object FlagsStudioEngine {
         updatedSubKeys: Set<String>,
         matchedSubCodes: Set<String> = emptySet(),
         restrictToMatchedSubs: Boolean = false,
-        isUnknownUniversal: Boolean = false
+        isUnknownUniversal: Boolean = false,
+        universalProvenanceMap: Map<String, BackupProvenanceRecord> = emptyMap(),
+        subProvenanceMap: Map<String, BackupProvenanceRecord> = emptyMap(),
+        backupSessionsById: Map<String, BackupImportSession> = emptyMap()
     ): UniversalFlagRuntimeView {
         val baseSubs = baselineMap[flag.code]
         val totalDefinedSubs = flag.subFlags.size
@@ -291,6 +294,7 @@ object FlagsStudioEngine {
                     effType == StudioParamDataType.NULL -> "Parameter value is null"
                     else -> null
                 }
+                val subProv = subProvenanceMap[compKey]
                 subStates.add(
                     SubFlagRuntimeState(
                         subCode = subCode,
@@ -310,7 +314,10 @@ object FlagsStudioEngine {
                         lastModifiedSummary = edit?.lastModifiedSummary,
                         validationSeverity = sev,
                         validationMessage = msg,
-                        isDuplicateWarning = isDup
+                        isDuplicateWarning = isDup,
+                        hasBackupSourceBadge = subProv?.enabledByBackup == true,
+                        backupProvenance = subProv,
+                        isModifiedAfterBackupImport = subProv?.manuallyModifiedAfterImport == true
                     )
                 )
             }
@@ -334,6 +341,13 @@ object FlagsStudioEngine {
 
         val anyFavSub = flag.subFlags.any { favoriteSubKeys.contains(compositeKey(flag.code, it.code)) }
         val effCat = categoryOverrides[flag.code] ?: flag.category
+        val uProv = universalProvenanceMap[flag.code]
+        val anySubHasBadge = subStates.any { it.hasBackupSourceBadge } ||
+            (subProvenanceMap.isNotEmpty() && flag.subFlags.any { subProvenanceMap[compositeKey(flag.code, it.code)]?.enabledByBackup == true })
+        val hasUniversalBackupBadge = (uProv?.enabledByBackup == true) || anySubHasBadge
+        val isModAfterBackup = (uProv?.manuallyModifiedAfterImport == true) || subStates.any { it.isModifiedAfterBackupImport }
+        val sessionName = uProv?.backupName?.takeIf { it.isNotBlank() }
+            ?: uProv?.importSessionId?.let { backupSessionsById[it]?.backupName }
 
         return UniversalFlagRuntimeView(
             flag = flag,
@@ -358,7 +372,11 @@ object FlagsStudioEngine {
             totalModificationCount = modTotal,
             lastModifiedSummary = lastSummary,
             favoriteLabel = favoriteLabels[flag.code],
-            favoriteNote = favoriteNotes[flag.code]
+            favoriteNote = favoriteNotes[flag.code],
+            hasBackupSourceBadge = hasUniversalBackupBadge,
+            backupProvenance = uProv,
+            isModifiedAfterBackupImport = isModAfterBackup,
+            backupSessionName = sessionName
         )
     }
 
@@ -672,15 +690,84 @@ object FlagsStudioEngine {
 
             var newEntries = 0
             var updatedEntries = 0
+            var universalsToEnable = 0
+            var universalsToDisable = 0
+            var subsToEnable = 0
+            var subsToDisable = 0
+            var unchangedCount = 0
+            val previewEntries = ArrayList<BackupImportPreviewEntry>(minOf(totalSubInFile, 2000))
+
             for ((uCode, importedSubs) in effectiveBaseline) {
-                val uName = mappingIndex?.resolveUniversal(uCode)?.name
+                val mappedU = mappingIndex?.resolveUniversal(uCode)
+                val uName = mappedU?.name
                     ?: unmappedFlags.firstOrNull { it.code == uCode }?.name
                     ?: uCode
+                val uCategory = mappedU?.category ?: MetaConfigParser.detectCategory(uName)
                 val curSubs = currentBaseline[uCode]
+
+                var uHasBackupEnable = false
+                var uHasBackupBool = false
+                var uCurHasEnabled = false
+                if (mappedU != null) {
+                    for (sf in mappedU.subFlags) {
+                        val eff = currentWorkingEdits[compositeKey(uCode, sf.code)]?.currentValue ?: curSubs?.get(sf.code)?.value
+                        if (eff?.type == StudioParamDataType.BOOLEAN && eff.boolValue == true) {
+                            uCurHasEnabled = true
+                            break
+                        }
+                    }
+                } else if (curSubs != null) {
+                    for ((sCode, baseP) in curSubs) {
+                        val eff = currentWorkingEdits[compositeKey(uCode, sCode)]?.currentValue ?: baseP.value
+                        if (eff.type == StudioParamDataType.BOOLEAN && eff.boolValue == true) {
+                            uCurHasEnabled = true
+                            break
+                        }
+                    }
+                }
+
                 for ((sCode, importedParam) in importedSubs) {
                     val comp = compositeKey(uCode, sCode)
                     val curEdit = currentWorkingEdits[comp]
                     val curVal = curEdit?.currentValue ?: curSubs?.get(sCode)?.value
+                    val isBool = importedParam.value.type == StudioParamDataType.BOOLEAN
+                    if (isBool) {
+                        uHasBackupBool = true
+                        if (importedParam.value.boolValue == true) uHasBackupEnable = true
+                    }
+                    val actionLabel = when {
+                        curVal == importedParam.value -> {
+                            unchangedCount++
+                            "UNCHANGED"
+                        }
+                        isBool && importedParam.value.boolValue == true -> {
+                            subsToEnable++
+                            "ENABLE"
+                        }
+                        isBool && importedParam.value.boolValue == false -> {
+                            subsToDisable++
+                            "DISABLE"
+                        }
+                        curVal != null && curVal.type != importedParam.value.type -> "CONFLICT"
+                        else -> "VALUE_UPDATE"
+                    }
+                    if (previewEntries.size < 2000) {
+                        previewEntries.add(
+                            BackupImportPreviewEntry(
+                                compositeKey = comp,
+                                universalCode = uCode,
+                                universalName = uName,
+                                category = uCategory,
+                                subCode = sCode,
+                                subName = importedParam.subName,
+                                importedValue = importedParam.value,
+                                currentValue = curVal,
+                                isMapped = mappedU != null,
+                                actionLabel = actionLabel
+                            )
+                        )
+                    }
+
                     if (curVal == null) {
                         newEntries++
                     } else if (curVal != importedParam.value) {
@@ -704,6 +791,11 @@ object FlagsStudioEngine {
                             )
                         }
                     }
+                }
+                if (uHasBackupEnable && !uCurHasEnabled) {
+                    universalsToEnable++
+                } else if (uHasBackupBool && !uHasBackupEnable && uCurHasEnabled) {
+                    universalsToDisable++
                 }
             }
 
@@ -755,7 +847,13 @@ object FlagsStudioEngine {
                 validationReport = valReport,
                 parsedBaseline = effectiveBaseline,
                 envelope = envelope,
-                importedFavorites = importedFavs
+                importedFavorites = importedFavs,
+                universalsToEnableCount = universalsToEnable,
+                universalsToDisableCount = universalsToDisable,
+                subsToEnableCount = subsToEnable,
+                subsToDisableCount = subsToDisable,
+                unchangedCount = unchangedCount,
+                previewEntries = previewEntries
             )
         } catch (e: Exception) {
             FlagsImportPreviewResult(
@@ -811,7 +909,8 @@ object FlagsStudioEngine {
         favoriteUniversalCodes: Set<String>,
         mappingIndex: MappingIndex?,
         currentBaseline: Map<String, Map<String, BaselineSubParam>>,
-        currentEdits: Map<String, WorkingSubEdit>
+        currentEdits: Map<String, WorkingSubEdit>,
+        selectedEntryKeys: Set<String>? = null
     ): Triple<Map<String, Map<String, BaselineSubParam>>, Map<String, WorkingSubEdit>, Int> {
         val nextBaseline = LinkedHashMap<String, MutableMap<String, BaselineSubParam>>(currentBaseline.size + preview.parsedBaseline.size)
         currentBaseline.forEach { (k, v) -> nextBaseline[k] = LinkedHashMap(v) }
@@ -832,6 +931,7 @@ object FlagsStudioEngine {
             val destSubMap = nextBaseline.getOrPut(uCode) { LinkedHashMap() }
             for ((sCode, importedParam) in importedSubs) {
                 val comp = compositeKey(uCode, sCode)
+                if (selectedEntryKeys != null && !selectedEntryKeys.contains(comp)) continue
                 val existingEdit = nextEdits[comp]
                 val existingBase = destSubMap[sCode]
                 val existingEff = existingEdit?.currentValue ?: existingBase?.value
@@ -1164,7 +1264,7 @@ object FlagsStudioEngine {
             }
             FlagsExportFormat.TXT -> {
                 val sb = StringBuilder(2048)
-                sb.appendLine("MetaTools v3.15.46 — ${scope.label}")
+                sb.appendLine("MetaTools v3.12.17 — ${scope.label}")
                 sb.appendLine("Universal Flags: ${includedEntries.size}")
                 sb.appendLine("=".repeat(50))
                 for ((uFlag, subs) in includedEntries) {
@@ -1230,7 +1330,7 @@ object FlagsStudioEngine {
         val buf = Buffer()
         val w = JsonWriter.of(buf).apply { indent = "  " }
         w.beginObject()
-        w.name("app_version").value("3.15.46")
+        w.name("app_version").value("3.12.17")
         w.name("metatools_favorites").beginArray()
         favoriteUniversalCodes.forEach { w.value(it) }
         w.endArray()
@@ -1479,7 +1579,7 @@ object FlagsStudioEngine {
 
     fun exportAnalyticsReportText(report: FlagsAnalyticsReport): String {
         val sb = StringBuilder(2048)
-        sb.appendLine("MetaTools v3.15.46 — Flags Studio Analytics Report")
+        sb.appendLine("MetaTools v3.12.17 — Flags Studio Analytics Report")
         sb.appendLine("=".repeat(56))
         sb.appendLine("Total Universal Flags: ${report.totalUniversalFlags}")
         sb.appendLine("Total Sub-Flags: ${report.totalSubFlags} (Configured: ${report.configuredSubFlags})")

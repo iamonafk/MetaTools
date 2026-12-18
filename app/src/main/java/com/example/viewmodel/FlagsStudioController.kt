@@ -8,6 +8,7 @@ import android.net.Uri
 import com.example.data.FlagsStudioEngine
 import com.example.data.FlagsStudioSearchAndFilterEngine
 import com.example.data.FlagsStudioStorage
+import com.example.data.MappingIndex
 import com.example.data.MappingIndexService
 import com.example.data.MetaConfigParser
 import com.example.model.*
@@ -172,8 +173,23 @@ class FlagsStudioController(
     private val _importPreview = MutableStateFlow<FlagsImportPreviewResult?>(null)
     val importPreview: StateFlow<FlagsImportPreviewResult?> = _importPreview.asStateFlow()
 
+    private val _universalProvenance = MutableStateFlow<Map<String, BackupProvenanceRecord>>(emptyMap())
+    val universalProvenance: StateFlow<Map<String, BackupProvenanceRecord>> = _universalProvenance.asStateFlow()
+
+    private val _subProvenance = MutableStateFlow<Map<String, BackupProvenanceRecord>>(emptyMap())
+    val subProvenance: StateFlow<Map<String, BackupProvenanceRecord>> = _subProvenance.asStateFlow()
+
+    private val _backupSessions = MutableStateFlow<List<BackupImportSession>>(emptyList())
+    val backupSessions: StateFlow<List<BackupImportSession>> = _backupSessions.asStateFlow()
+
+    private val _activeBackupSessionFilter = MutableStateFlow<String?>(null)
+    val activeBackupSessionFilter: StateFlow<String?> = _activeBackupSessionFilter.asStateFlow()
+
     private val _preImportBackupBaseline = MutableStateFlow<Map<String, Map<String, BaselineSubParam>>?>(null)
     private val _preImportBackupEdits = MutableStateFlow<Map<String, WorkingSubEdit>?>(null)
+    private val _preImportUniversalProvenance = MutableStateFlow<Map<String, BackupProvenanceRecord>?>(null)
+    private val _preImportSubProvenance = MutableStateFlow<Map<String, BackupProvenanceRecord>?>(null)
+    private val _preImportBackupSessions = MutableStateFlow<List<BackupImportSession>?>(null)
 
     private val _canRollbackImport = MutableStateFlow(false)
     val canRollbackImport: StateFlow<Boolean> = _canRollbackImport.asStateFlow()
@@ -199,8 +215,12 @@ class FlagsStudioController(
     private val _busyMessage = MutableStateFlow<String?>(null)
     val busyMessage: StateFlow<String?> = _busyMessage.asStateFlow()
 
+    private val _initialLoadDone = MutableStateFlow(false)
+    val initialLoadDone: StateFlow<Boolean> = _initialLoadDone.asStateFlow()
+
     private var activeBgJob: Job? = null
     private var autosaveJob: Job? = null
+    private var provenanceSaveJob: Job? = null
     private var maxResultsCap = 400
 
     init {
@@ -210,33 +230,47 @@ class FlagsStudioController(
 
     private fun loadPersistedState() {
         scope.launch(Dispatchers.IO) {
-            val meta = FlagsStudioStorage.loadMeta(application)
-            val hist = FlagsStudioStorage.loadHistory(application)
-            val snaps = FlagsStudioStorage.loadSnapshots(application)
-            val draft = FlagsStudioStorage.loadWorkingDraft(application)
+            try {
+                val meta = FlagsStudioStorage.loadMeta(application)
+                val hist = FlagsStudioStorage.loadHistory(application)
+                val snaps = FlagsStudioStorage.loadSnapshots(application)
+                val draft = FlagsStudioStorage.loadWorkingDraft(application)
+                val prov = FlagsStudioStorage.loadBackupProvenance(application)
 
-            _preferences.value = meta.preferences
-            _favoriteUniversalCodes.value = meta.favoriteUniversalCodes
-            _favoriteSubKeys.value = meta.favoriteSubKeys
-            _pinnedCodes.value = meta.pinnedCodes
-            _favoriteLabels.value = meta.favoriteLabels
-            _favoriteNotes.value = meta.favoriteNotes
-            _categoryOverrides.value = meta.categoryOverrides
-            _recentlyViewedCodes.value = meta.recentlyViewedCodes
-            _recentlyEnabledCodes.value = meta.recentlyEnabledCodes
-            _recentlyDisabledCodes.value = meta.recentlyDisabledCodes
-            _recentlyResetCodes.value = meta.recentlyResetCodes
-            _favoriteSearches.value = meta.favoriteSearches
-            _recentPresetIds.value = meta.recentPresetIds
-            _selectionGroups.value = meta.selectionGroups
-            _filterPresets.value = FlagsStudioStorage.builtInFilterPresets() + meta.customPresets
-            _savedHistoryFilterOp.value = meta.savedHistoryFilterOp?.let {
-                runCatching { FlagsHistoryOperation.valueOf(it) }.getOrNull()
-            }
-            _historyEntries.value = hist
-            _snapshots.value = snaps
-            if (draft != null && (draft.edits.isNotEmpty() || draft.baseline.isNotEmpty())) {
-                _hasRecoverableDraft.value = true
+                _preferences.value = meta.preferences
+                _favoriteUniversalCodes.value = meta.favoriteUniversalCodes
+                _favoriteSubKeys.value = meta.favoriteSubKeys
+                _pinnedCodes.value = meta.pinnedCodes
+                _favoriteLabels.value = meta.favoriteLabels
+                _favoriteNotes.value = meta.favoriteNotes
+                _categoryOverrides.value = meta.categoryOverrides
+                _recentlyViewedCodes.value = meta.recentlyViewedCodes
+                _recentlyEnabledCodes.value = meta.recentlyEnabledCodes
+                _recentlyDisabledCodes.value = meta.recentlyDisabledCodes
+                _recentlyResetCodes.value = meta.recentlyResetCodes
+                _favoriteSearches.value = meta.favoriteSearches
+                _recentPresetIds.value = meta.recentPresetIds
+                _selectionGroups.value = meta.selectionGroups
+                _filterPresets.value = FlagsStudioStorage.builtInFilterPresets() + meta.customPresets
+                _savedHistoryFilterOp.value = meta.savedHistoryFilterOp?.let {
+                    runCatching { FlagsHistoryOperation.valueOf(it) }.getOrNull()
+                }
+                _historyEntries.value = hist
+                _snapshots.value = snaps
+                _universalProvenance.value = prov.universalProvenance
+                _subProvenance.value = prov.subProvenance
+                _backupSessions.value = prov.sessions
+                if (draft != null && (draft.edits.isNotEmpty() || draft.baseline.isNotEmpty())) {
+                    if (_baselineMap.value.isEmpty() && _workingEdits.value.isEmpty()) {
+                        _baselineMap.value = draft.baseline
+                        _workingEdits.value = draft.edits
+                        _hasRecoverableDraft.value = false
+                    } else {
+                        _hasRecoverableDraft.value = true
+                    }
+                }
+            } finally {
+                _initialLoadDone.value = true
             }
         }
     }
@@ -276,10 +310,27 @@ class FlagsStudioController(
             ) { favU, favS, pin, selU, selS ->
                 listOf(favU, favS, pin, selU, selS)
             }
+            val provFlow = combine(
+                _universalProvenance,
+                _subProvenance,
+                _backupSessions,
+                _activeBackupSessionFilter
+            ) { uProv, sProv, sessions, sessFilter ->
+                listOf(uProv, sProv, sessions, sessFilter)
+            }
 
-            combine(criteriaFlow, dataFlow, auxFlow) { crit, dat, aux ->
-                Triple(crit, dat, aux)
-            }.collectLatest { (crit, dat, aux) ->
+            combine(criteriaFlow, dataFlow, auxFlow, provFlow) { crit, dat, aux, prov ->
+                listOf(crit, dat, aux, prov)
+            }.collectLatest { tuple ->
+                @Suppress("UNCHECKED_CAST")
+                val crit = tuple[0] as List<Any?>
+                @Suppress("UNCHECKED_CAST")
+                val dat = tuple[1] as List<Any?>
+                @Suppress("UNCHECKED_CAST")
+                val aux = tuple[2] as List<Any?>
+                @Suppress("UNCHECKED_CAST")
+                val prov = tuple[3] as List<Any?>
+
                 @Suppress("UNCHECKED_CAST")
                 val flags = dat[0] as List<UniversalFlag>
                 if (flags.isEmpty()) {
@@ -310,6 +361,15 @@ class FlagsStudioController(
                 @Suppress("UNCHECKED_CAST")
                 val selS = aux[4] as Set<String>
 
+                @Suppress("UNCHECKED_CAST")
+                val uProv = prov[0] as Map<String, BackupProvenanceRecord>
+                @Suppress("UNCHECKED_CAST")
+                val sProv = prov[1] as Map<String, BackupProvenanceRecord>
+                @Suppress("UNCHECKED_CAST")
+                val sessionsList = prov[2] as List<BackupImportSession>
+                val sessFilter = prov[3] as String?
+                val sessById = sessionsList.associateBy { it.sessionId }
+
                 _isComputingQuery.value = true
                 val computed = withContext(Dispatchers.Default) {
                     ensureActive()
@@ -338,7 +398,11 @@ class FlagsStudioController(
                         newSubKeys = _newSubKeys.value,
                         removedSubKeys = _removedSubKeys.value,
                         updatedSubKeys = _updatedSubKeys.value,
-                        maxMaterialize = maxResultsCap
+                        maxMaterialize = maxResultsCap,
+                        universalProvenanceMap = uProv,
+                        subProvenanceMap = sProv,
+                        backupSessionsById = sessById,
+                        activeBackupSessionIdFilter = sessFilter
                     )
                     // Build Favorites & Recently Modified views efficiently
                     val favViews = FlagsStudioSearchAndFilterEngine.queryAndFilter(
@@ -366,7 +430,10 @@ class FlagsStudioController(
                         newSubKeys = _newSubKeys.value,
                         removedSubKeys = _removedSubKeys.value,
                         updatedSubKeys = _updatedSubKeys.value,
-                        maxMaterialize = 400
+                        maxMaterialize = 400,
+                        universalProvenanceMap = uProv,
+                        subProvenanceMap = sProv,
+                        backupSessionsById = sessById
                     ).displayViews
                     val modViews = FlagsStudioSearchAndFilterEngine.queryAndFilter(
                         allFlags = flags,
@@ -393,7 +460,10 @@ class FlagsStudioController(
                         newSubKeys = _newSubKeys.value,
                         removedSubKeys = _removedSubKeys.value,
                         updatedSubKeys = _updatedSubKeys.value,
-                        maxMaterialize = 400
+                        maxMaterialize = 400,
+                        universalProvenanceMap = uProv,
+                        subProvenanceMap = sProv,
+                        backupSessionsById = sessById
                     ).displayViews
 
                     mainRes.copy(
@@ -457,6 +527,11 @@ class FlagsStudioController(
         _filterMode.value = FlagsFilterMode.ALL
         _sortMode.value = FlagsSortMode.DEFAULT_MAPPING
         _categoryFilter.value = null
+        _activeBackupSessionFilter.value = null
+    }
+
+    fun setBackupSessionFilter(sessionId: String?) {
+        _activeBackupSessionFilter.value = sessionId
     }
 
     fun toggleFavoriteSearch(query: String) {
@@ -500,7 +575,11 @@ class FlagsStudioController(
                     newSubKeys = _newSubKeys.value,
                     removedSubKeys = _removedSubKeys.value,
                     updatedSubKeys = _updatedSubKeys.value,
-                    maxMaterialize = maxResultsCap
+                    maxMaterialize = maxResultsCap,
+                    universalProvenanceMap = _universalProvenance.value,
+                    subProvenanceMap = _subProvenance.value,
+                    backupSessionsById = _backupSessions.value.associateBy { it.sessionId },
+                    activeBackupSessionIdFilter = _activeBackupSessionFilter.value
                 )
             }
             _computedView.value = res.copy(
@@ -530,7 +609,10 @@ class FlagsStudioController(
             updatedFlagCodes = _updatedFlagCodes.value,
             newSubKeys = _newSubKeys.value,
             removedSubKeys = _removedSubKeys.value,
-            updatedSubKeys = _updatedSubKeys.value
+            updatedSubKeys = _updatedSubKeys.value,
+            universalProvenanceMap = _universalProvenance.value,
+            subProvenanceMap = _subProvenance.value,
+            backupSessionsById = _backupSessions.value.associateBy { it.sessionId }
         )
     }
 
@@ -609,6 +691,7 @@ class FlagsStudioController(
             newValueSummary = orig?.displayValue ?: "Unset",
             sourceLabel = "Sub-Flag Reset"
         )
+        markProvenanceModifiedIfTracked(universalFlag.code, listOf(comp), FlagsModificationSource.RESET)
         commitTransaction("Reset $subName", before, after, listOf(entry))
         recordRecentCode(_recentlyResetCodes, universalFlag.code)
     }
@@ -618,13 +701,22 @@ class FlagsStudioController(
         val after = before.toMutableMap()
         val now = System.currentTimeMillis()
         val entries = ArrayList<FlagsHistoryEntry>()
+        val touchedSubKeys = ArrayList<String>()
         val effCat = _categoryOverrides.value[universalFlag.code] ?: universalFlag.category
         var updatedCount = 0
         var skippedNonBool = 0
 
-        for (sf in universalFlag.subFlags) {
-            val comp = FlagsStudioEngine.compositeKey(universalFlag.code, sf.code)
-            val orig = _baselineMap.value[universalFlag.code]?.get(sf.code)?.value
+        val allSubDescriptors = LinkedHashMap<String, String>(universalFlag.subFlags.size + 4)
+        universalFlag.subFlags.forEach { allSubDescriptors[it.code] = it.name }
+        _baselineMap.value[universalFlag.code]?.values?.forEach { baseSub ->
+            if (!allSubDescriptors.containsKey(baseSub.subCode)) {
+                allSubDescriptors[baseSub.subCode] = baseSub.subName
+            }
+        }
+
+        for ((sCode, sName) in allSubDescriptors) {
+            val comp = FlagsStudioEngine.compositeKey(universalFlag.code, sCode)
+            val orig = _baselineMap.value[universalFlag.code]?.get(sCode)?.value
             val prevEdit = before[comp]
             val eff = prevEdit?.currentValue ?: orig
             val type = eff?.type ?: StudioParamDataType.UNSET
@@ -635,14 +727,15 @@ class FlagsStudioController(
             val newVal = FlagParamValue.ofBoolean(enable)
             if (eff == newVal) continue
             updatedCount++
+            touchedSubKeys.add(comp)
             if (newVal == orig) {
                 after.remove(comp)
             } else {
                 after[comp] = WorkingSubEdit(
                     universalCode = universalFlag.code,
                     universalName = universalFlag.name,
-                    subCode = sf.code,
-                    subName = sf.name,
+                    subCode = sCode,
+                    subName = sName,
                     category = effCat,
                     currentValue = newVal,
                     firstModifiedAt = prevEdit?.firstModifiedAt ?: now,
@@ -655,8 +748,8 @@ class FlagsStudioController(
                 FlagsHistoryEntry(
                     universalCode = universalFlag.code,
                     universalName = universalFlag.name,
-                    subCode = sf.code,
-                    subName = sf.name,
+                    subCode = sCode,
+                    subName = sName,
                     category = effCat,
                     operation = if (enable) FlagsHistoryOperation.ENABLE else FlagsHistoryOperation.DISABLE,
                     previousValueSummary = eff?.displayValue ?: "Unset",
@@ -666,6 +759,7 @@ class FlagsStudioController(
             )
         }
         if (updatedCount > 0) {
+            markProvenanceModifiedIfTracked(universalFlag.code, touchedSubKeys, FlagsModificationSource.USER_TOGGLE)
             commitTransaction(
                 label = "${if (enable) "Enable" else "Disable"} ${universalFlag.name}",
                 before = before,
@@ -689,11 +783,13 @@ class FlagsStudioController(
         val before = _workingEdits.value
         val after = before.toMutableMap()
         val entries = ArrayList<FlagsHistoryEntry>()
+        val touchedSubKeys = ArrayList<String>()
         val effCat = _categoryOverrides.value[universalFlag.code] ?: universalFlag.category
         var resetCnt = 0
         for ((comp, edit) in before) {
             if (edit.universalCode == universalFlag.code) {
                 after.remove(comp)
+                touchedSubKeys.add(comp)
                 resetCnt++
                 val orig = _baselineMap.value[universalFlag.code]?.get(edit.subCode)?.value
                 entries.add(
@@ -712,6 +808,7 @@ class FlagsStudioController(
             }
         }
         if (resetCnt > 0) {
+            markProvenanceModifiedIfTracked(universalFlag.code, touchedSubKeys, FlagsModificationSource.RESET)
             commitTransaction("Reset ${universalFlag.name}", before, after, entries)
             recordRecentCode(_recentlyResetCodes, universalFlag.code)
             scope.launch { emitUiEvent(UiEvent.ShowToast("Reset $resetCnt parameter(s) on ${universalFlag.name}")) }
@@ -730,6 +827,7 @@ class FlagsStudioController(
             newValueSummary = "Original values restored",
             sourceLabel = "Reset All"
         )
+        markBulkProvenanceModifiedIfTracked(before.keys, FlagsModificationSource.RESET)
         commitTransaction("Reset All Modified (${before.size})", before, emptyMap(), listOf(entry))
         scope.launch { emitUiEvent(UiEvent.ShowToast("Restored all modified flags to original values")) }
     }
@@ -779,6 +877,13 @@ class FlagsStudioController(
             newValueSummary = newValue?.displayValue ?: "Unset",
             sourceLabel = sourceLabel
         )
+        val modSource = when (operation) {
+            FlagsHistoryOperation.ENABLE, FlagsHistoryOperation.DISABLE, FlagsHistoryOperation.TOGGLE -> FlagsModificationSource.USER_TOGGLE
+            FlagsHistoryOperation.RESET -> FlagsModificationSource.RESET
+            FlagsHistoryOperation.ROLLBACK -> FlagsModificationSource.ROLLBACK
+            else -> FlagsModificationSource.USER_EDIT
+        }
+        markProvenanceModifiedIfTracked(universalFlag.code, listOf(comp), modSource)
         commitTransaction("${operation.label} $subName", before, after, listOf(entry))
     }
 
@@ -991,6 +1096,10 @@ class FlagsStudioController(
                     sourceLabel = preview.title
                 )
                 val txId = commitTransaction(preview.title, before, result.first, listOf(entry))
+                markBulkProvenanceModifiedIfTracked(
+                    subKeys = (before.keys + result.first.keys),
+                    source = FlagsModificationSource.BULK_OPERATION
+                )
                 _lastBulkReport.value = FlagsBulkOperationReport(
                     title = preview.title,
                     affectedUniversalCount = result.second,
@@ -1058,7 +1167,11 @@ class FlagsStudioController(
             newSubKeys = _newSubKeys.value,
             removedSubKeys = _removedSubKeys.value,
             updatedSubKeys = _updatedSubKeys.value,
-            maxMaterialize = flags.size.coerceAtLeast(1)
+            maxMaterialize = flags.size.coerceAtLeast(1),
+            universalProvenanceMap = _universalProvenance.value,
+            subProvenanceMap = _subProvenance.value,
+            backupSessionsById = _backupSessions.value.associateBy { it.sessionId },
+            activeBackupSessionIdFilter = _activeBackupSessionFilter.value
         ).displayViews.map { it.flag }
     }
 
@@ -1570,10 +1683,31 @@ class FlagsStudioController(
     // Import & Merge System (Category 10)
     // =========================================================================
 
+    private suspend fun resolveEffectiveIndex(): MappingIndex {
+        val current = _allFlags.value
+        val serviceIdx = MappingIndexService.getOrLoadActiveIndex(application)
+        if (current.isEmpty()) return serviceIdx
+        val matchesService = current.size == serviceIdx.flags.size &&
+            current.firstOrNull()?.code == serviceIdx.flags.firstOrNull()?.code &&
+            current.lastOrNull()?.code == serviceIdx.flags.lastOrNull()?.code
+        return if (matchesService) {
+            serviceIdx
+        } else {
+            withContext(Dispatchers.Default) {
+                MappingIndex.build(
+                    flags = current,
+                    sourceName = serviceIdx.sourceName,
+                    isCustom = serviceIdx.isCustom,
+                    fingerprint = "studio:${current.size}:${current.firstOrNull()?.code}:${current.lastOrNull()?.code}"
+                )
+            }
+        }
+    }
+
     fun previewImportFromUri(uri: Uri, fileName: String) {
         scope.launch {
             _busyMessage.value = "Inspecting & validating $fileName..."
-            val idx = MappingIndexService.getOrLoadActiveIndex(application)
+            val idx = resolveEffectiveIndex()
             val preview = withContext(Dispatchers.IO) {
                 application.contentResolver.openInputStream(uri)?.use { stream ->
                     FlagsStudioEngine.previewImportStream(
@@ -1602,7 +1736,7 @@ class FlagsStudioController(
         }
         scope.launch {
             _busyMessage.value = "Parsing $sourceLabel..."
-            val idx = MappingIndexService.getOrLoadActiveIndex(application)
+            val idx = resolveEffectiveIndex()
             val preview = withContext(Dispatchers.Default) {
                 FlagsStudioEngine.previewImportText(
                     rawJson = rawJson,
@@ -1631,17 +1765,21 @@ class FlagsStudioController(
         mergeMode: StudioImportMergeMode,
         importScope: StudioImportScope,
         selectedCategory: String?,
-        importFavoritesToo: Boolean
+        importFavoritesToo: Boolean,
+        selectedEntryKeys: Set<String>? = null
     ) {
         val preview = _importPreview.value ?: return
         if (!preview.isValid) return
 
         scope.launch {
             _busyMessage.value = "Merging configuration..."
-            val idx = MappingIndexService.getOrLoadActiveIndex(application)
-            // Save pre-import rollback point
+            val idx = resolveEffectiveIndex()
+            // Save pre-import rollback point (including provenance)
             _preImportBackupBaseline.value = _baselineMap.value
             _preImportBackupEdits.value = _workingEdits.value
+            _preImportUniversalProvenance.value = _universalProvenance.value
+            _preImportSubProvenance.value = _subProvenance.value
+            _preImportBackupSessions.value = _backupSessions.value
             createSnapshotInternal("Auto Pre-Import: ${preview.fileName}", isAuto = true, editsOverride = _workingEdits.value)
 
             val prevBaseline = _baselineMap.value
@@ -1656,9 +1794,140 @@ class FlagsStudioController(
                     favoriteUniversalCodes = _favoriteUniversalCodes.value,
                     mappingIndex = idx,
                     currentBaseline = prevBaseline,
-                    currentEdits = prevEdits
+                    currentEdits = prevEdits,
+                    selectedEntryKeys = selectedEntryKeys
                 )
             }
+
+            // Record Backup Provenance strictly reflecting imported backup provenance
+            val now = System.currentTimeMillis()
+            val sessionId = "bsess_${java.util.UUID.randomUUID().toString().take(8)}"
+            val nextSubProv = _subProvenance.value.toMutableMap()
+            val nextUniProv = _universalProvenance.value.toMutableMap()
+
+            var enUni = 0
+            var disUni = 0
+            var enSub = 0
+            var disSub = 0
+
+            for ((uCode, importedSubs) in preview.parsedBaseline) {
+                val uFlag = idx?.resolveUniversal(uCode)
+                val cat = uFlag?.category ?: MetaConfigParser.detectCategory(uCode)
+                val inScope = when (importScope) {
+                    StudioImportScope.CATEGORY_ONLY -> selectedCategory.isNullOrBlank() || cat == selectedCategory
+                    StudioImportScope.UNIVERSAL_ONLY -> _selectedUniversalCodes.value.contains(uCode)
+                    StudioImportScope.FAVORITES_ONLY -> _favoriteUniversalCodes.value.contains(uCode)
+                    StudioImportScope.ALL_ENTRIES, StudioImportScope.MODIFIED_ONLY -> true
+                }
+                if (!inScope) continue
+
+                var uHadAppliedSub = false
+                var uEnabledThisImport = false
+                var uAllDisabledThisImport = true
+                var uSawBoolInImport = false
+                var firstSubImportedVal: FlagParamValue? = null
+                var firstSubPreVal: FlagParamValue? = null
+
+                for ((sCode, importedParam) in importedSubs) {
+                    val comp = FlagsStudioEngine.compositeKey(uCode, sCode)
+                    if (selectedEntryKeys != null && !selectedEntryKeys.contains(comp)) continue
+
+                    val preBase = prevBaseline[uCode]?.get(sCode)?.value
+                    val preEff = prevEdits[comp]?.currentValue ?: preBase
+                    if (importScope == StudioImportScope.MODIFIED_ONLY && preEff == importedParam.value) continue
+
+                    val appliedFromBackup = when (mergeMode) {
+                        StudioImportMergeMode.SKIP_EXISTING -> preEff == null
+                        StudioImportMergeMode.KEEP_EXISTING -> preBase == null && prevEdits[comp] == null
+                        StudioImportMergeMode.REPLACE_AFTER_CONFIRM -> true
+                        StudioImportMergeMode.MERGE_COMPATIBLE ->
+                            preEff == null || preEff.type == importedParam.value.type || preEff.type == StudioParamDataType.UNSET
+                    }
+                    if (!appliedFromBackup) continue
+
+                    uHadAppliedSub = true
+                    if (firstSubImportedVal == null) {
+                        firstSubImportedVal = importedParam.value
+                        firstSubPreVal = preEff
+                    }
+                    val isBool = importedParam.value.type == StudioParamDataType.BOOLEAN
+                    val isEnabledInBackup = isBool && importedParam.value.boolValue == true
+                    if (isBool) {
+                        uSawBoolInImport = true
+                        if (isEnabledInBackup) {
+                            uEnabledThisImport = true
+                            uAllDisabledThisImport = false
+                            enSub++
+                        } else {
+                            disSub++
+                        }
+                    } else {
+                        uAllDisabledThisImport = false
+                    }
+
+                    val existingProv = nextSubProv[comp]
+                    // Strict rule: BACKUP badge reflects backup provenance ONLY:
+                    // enabled in an imported backup (never set true for manually enabled flags)
+                    val resolvedEnabledByBackup = isEnabledInBackup || (existingProv?.enabledByBackup == true)
+                    nextSubProv[comp] = BackupProvenanceRecord(
+                        key = comp,
+                        universalCode = uCode,
+                        subCode = sCode,
+                        includedInBackup = true,
+                        enabledByBackup = resolvedEnabledByBackup,
+                        originalPreImportValue = existingProv?.originalPreImportValue ?: preEff,
+                        importedBackupValue = importedParam.value,
+                        manuallyModifiedAfterImport = false,
+                        lastModificationSource = FlagsModificationSource.BACKUP_IMPORT,
+                        lastModificationTimestamp = now,
+                        importSessionId = sessionId,
+                        backupName = preview.fileName,
+                        backupFormat = preview.detectedFormat
+                    )
+                }
+
+                if (uHadAppliedSub) {
+                    if (uEnabledThisImport) enUni++
+                    else if (uSawBoolInImport && uAllDisabledThisImport) disUni++
+
+                    val prevUProv = nextUniProv[uCode]
+                    val anySubBacked = uEnabledThisImport ||
+                        (prevUProv?.enabledByBackup == true) ||
+                        nextSubProv.values.any { it.universalCode == uCode && it.enabledByBackup }
+                    nextUniProv[uCode] = BackupProvenanceRecord(
+                        key = uCode,
+                        universalCode = uCode,
+                        subCode = null,
+                        includedInBackup = true,
+                        enabledByBackup = anySubBacked,
+                        originalPreImportValue = prevUProv?.originalPreImportValue ?: firstSubPreVal,
+                        importedBackupValue = firstSubImportedVal,
+                        manuallyModifiedAfterImport = false,
+                        lastModificationSource = FlagsModificationSource.BACKUP_IMPORT,
+                        lastModificationTimestamp = now,
+                        importSessionId = sessionId,
+                        backupName = preview.fileName,
+                        backupFormat = preview.detectedFormat
+                    )
+                }
+            }
+
+            val session = BackupImportSession(
+                sessionId = sessionId,
+                backupName = preview.fileName,
+                backupFormat = preview.detectedFormat,
+                importedAt = now,
+                checksumSha256 = preview.envelope?.checksumSha256.orEmpty(),
+                mergeMode = mergeMode,
+                enabledUniversalCount = enUni,
+                enabledSubFlagCount = enSub,
+                disabledUniversalCount = disUni,
+                disabledSubFlagCount = disSub,
+                totalAppliedCount = count,
+                unmatchedCount = preview.unmappedCount,
+                conflictCount = preview.conflictCount
+            )
+            val nextSessions = (listOf(session) + _backupSessions.value).take(50)
 
             // Compute automatic comparison markers (New, Removed, Updated vs previous baseline)
             val newCodes = LinkedHashSet<String>()
@@ -1678,6 +1947,9 @@ class FlagsStudioController(
             _updatedFlagCodes.value = updCodes
 
             _baselineMap.value = nextBase
+            _subProvenance.value = nextSubProv
+            _universalProvenance.value = nextUniProv
+            _backupSessions.value = nextSessions
             if (preview.envelope != null) _preservedEnvelope.value = preview.envelope
             if (importFavoritesToo && preview.importedFavorites.isNotEmpty()) {
                 _favoriteUniversalCodes.value = _favoriteUniversalCodes.value + preview.importedFavorites
@@ -1694,6 +1966,22 @@ class FlagsStudioController(
                 sourceLabel = preview.detectedFormat.label
             )
             commitTransaction("Import ${preview.fileName}", prevEdits, nextEdits, listOf(entry))
+            withContext(Dispatchers.IO) {
+                FlagsStudioStorage.saveBackupProvenance(
+                    application,
+                    FlagsStudioStorage.PersistedBackupProvenanceState(
+                        subProvenance = nextSubProv,
+                        universalProvenance = nextUniProv,
+                        sessions = nextSessions
+                    )
+                )
+                FlagsStudioStorage.saveWorkingDraft(
+                    context = application,
+                    baseline = nextBase,
+                    edits = nextEdits,
+                    sourceLabel = preview.envelope?.fileName ?: preview.fileName
+                )
+            }
             _canRollbackImport.value = true
             _importPreview.value = null
             _busyMessage.value = null
@@ -1707,14 +1995,173 @@ class FlagsStudioController(
         val prevEdits = _preImportBackupEdits.value ?: return
         _baselineMap.value = prevBase
         _workingEdits.value = prevEdits
+        _preImportUniversalProvenance.value?.let { _universalProvenance.value = it }
+        _preImportSubProvenance.value?.let { _subProvenance.value = it }
+        _preImportBackupSessions.value?.let { _backupSessions.value = it }
         _preImportBackupBaseline.value = null
         _preImportBackupEdits.value = null
+        _preImportUniversalProvenance.value = null
+        _preImportSubProvenance.value = null
+        _preImportBackupSessions.value = null
         _canRollbackImport.value = false
         _newFlagCodes.value = emptySet()
         _removedFlagCodes.value = emptySet()
         _updatedFlagCodes.value = emptySet()
+        persistProvenanceAndDraftAsync()
         refreshAnalyticsAsync()
         scope.launch { emitUiEvent(UiEvent.ShowToast("Rolled back last import cleanly")) }
+    }
+
+    // =========================================================================
+    // Backup Provenance Tracking & Management (Part B)
+    // =========================================================================
+
+    private fun markProvenanceModifiedIfTracked(
+        universalCode: String,
+        subKeys: Collection<String>,
+        source: FlagsModificationSource
+    ) {
+        val curSub = _subProvenance.value
+        val curUni = _universalProvenance.value
+        val hasTrackedSub = subKeys.any { curSub.containsKey(it) }
+        val hasTrackedUni = curUni.containsKey(universalCode)
+        if (!hasTrackedSub && !hasTrackedUni) return
+
+        val now = System.currentTimeMillis()
+        if (hasTrackedSub) {
+            val nextSub = curSub.toMutableMap()
+            for (comp in subKeys) {
+                val rec = nextSub[comp] ?: continue
+                nextSub[comp] = rec.copy(
+                    manuallyModifiedAfterImport = true,
+                    lastModificationSource = source,
+                    lastModificationTimestamp = now
+                )
+            }
+            _subProvenance.value = nextSub
+        }
+        if (hasTrackedUni) {
+            val nextUni = curUni.toMutableMap()
+            val uRec = nextUni[universalCode]
+            if (uRec != null) {
+                nextUni[universalCode] = uRec.copy(
+                    manuallyModifiedAfterImport = true,
+                    lastModificationSource = source,
+                    lastModificationTimestamp = now
+                )
+                _universalProvenance.value = nextUni
+            }
+        }
+        persistProvenanceAsync()
+    }
+
+    private fun markBulkProvenanceModifiedIfTracked(
+        subKeys: Collection<String>,
+        source: FlagsModificationSource
+    ) {
+        val curSub = _subProvenance.value
+        val curUni = _universalProvenance.value
+        if (curSub.isEmpty() && curUni.isEmpty()) return
+
+        val now = System.currentTimeMillis()
+        val touchedUni = HashSet<String>()
+        var subChanged = false
+        val nextSub = curSub.toMutableMap()
+        for (comp in subKeys) {
+            val rec = nextSub[comp] ?: continue
+            subChanged = true
+            touchedUni.add(rec.universalCode)
+            nextSub[comp] = rec.copy(
+                manuallyModifiedAfterImport = true,
+                lastModificationSource = source,
+                lastModificationTimestamp = now
+            )
+        }
+        var uniChanged = false
+        val nextUni = curUni.toMutableMap()
+        for (uCode in touchedUni) {
+            val uRec = nextUni[uCode] ?: continue
+            uniChanged = true
+            nextUni[uCode] = uRec.copy(
+                manuallyModifiedAfterImport = true,
+                lastModificationSource = source,
+                lastModificationTimestamp = now
+            )
+        }
+        if (subChanged) _subProvenance.value = nextSub
+        if (uniChanged) _universalProvenance.value = nextUni
+        if (subChanged || uniChanged) persistProvenanceAsync()
+    }
+
+    fun clearSelectedProvenance(universalCodes: Set<String>) {
+        if (universalCodes.isEmpty()) return
+        val nextUni = _universalProvenance.value.toMutableMap()
+        val nextSub = _subProvenance.value.toMutableMap()
+        universalCodes.forEach { uCode ->
+            nextUni.remove(uCode)
+            val toRemove = nextSub.keys.filter { it.startsWith("$uCode::") }
+            toRemove.forEach { nextSub.remove(it) }
+        }
+        _universalProvenance.value = nextUni
+        _subProvenance.value = nextSub
+        persistProvenanceAsync()
+        scope.launch { emitUiEvent(UiEvent.ShowToast("Cleared backup metadata for ${universalCodes.size} flag(s); states preserved")) }
+    }
+
+    fun clearSessionProvenance(sessionId: String) {
+        val nextSub = _subProvenance.value.filterValues { it.importSessionId != sessionId }
+        val nextUni = _universalProvenance.value.filterValues { it.importSessionId != sessionId }
+        val nextSessions = _backupSessions.value.filterNot { it.sessionId == sessionId }
+        if (_activeBackupSessionFilter.value == sessionId) {
+            _activeBackupSessionFilter.value = null
+        }
+        _subProvenance.value = nextSub
+        _universalProvenance.value = nextUni
+        _backupSessions.value = nextSessions
+        persistProvenanceAsync()
+        scope.launch { emitUiEvent(UiEvent.ShowToast("Cleared session metadata; flag states preserved")) }
+    }
+
+    fun clearAllProvenance() {
+        _subProvenance.value = emptyMap()
+        _universalProvenance.value = emptyMap()
+        _backupSessions.value = emptyList()
+        _activeBackupSessionFilter.value = null
+        persistProvenanceAsync()
+        scope.launch { emitUiEvent(UiEvent.ShowToast("Cleared all backup provenance badges; flag states preserved")) }
+    }
+
+    private fun persistProvenanceAsync() {
+        val state = FlagsStudioStorage.PersistedBackupProvenanceState(
+            subProvenance = _subProvenance.value,
+            universalProvenance = _universalProvenance.value,
+            sessions = _backupSessions.value
+        )
+        provenanceSaveJob?.cancel()
+        provenanceSaveJob = scope.launch(Dispatchers.IO) {
+            FlagsStudioStorage.saveBackupProvenance(application, state)
+        }
+    }
+
+    private fun persistProvenanceAndDraftAsync() {
+        val state = FlagsStudioStorage.PersistedBackupProvenanceState(
+            subProvenance = _subProvenance.value,
+            universalProvenance = _universalProvenance.value,
+            sessions = _backupSessions.value
+        )
+        val base = _baselineMap.value
+        val edits = _workingEdits.value
+        val src = _preservedEnvelope.value?.fileName
+        provenanceSaveJob?.cancel()
+        provenanceSaveJob = scope.launch(Dispatchers.IO) {
+            FlagsStudioStorage.saveBackupProvenance(application, state)
+            FlagsStudioStorage.saveWorkingDraft(application, base, edits, src)
+        }
+    }
+
+    suspend fun flushPendingPersistence() {
+        autosaveJob?.join()
+        provenanceSaveJob?.join()
     }
 
     // =========================================================================

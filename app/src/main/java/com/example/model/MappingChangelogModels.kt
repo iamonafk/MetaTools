@@ -291,3 +291,109 @@ data class FlagAnalysisDisplayItem(
     val totalStateFilteredSubCount: Int = flag.subFlags.size,
     val showAllSubsExpanded: Boolean = false
 )
+
+// =========================================================================
+// Changelog Export Center Models (4 Independent Typed Changelogs)
+// =========================================================================
+
+enum class ChangelogExportType(
+    val title: String,
+    val sectionHeader: String,
+    val shortLabel: String,
+    val fileSlug: String,
+    val jsonKey: String
+) {
+    NEW_UNIVERSAL_FLAGS(
+        title = "New Universal Flags",
+        sectionHeader = "New Universal flags",
+        shortLabel = "New Universal",
+        fileSlug = "new_universal_flags",
+        jsonKey = "new_universal_flags"
+    ),
+    NEW_SUBFLAGS(
+        title = "New SubFlags",
+        sectionHeader = "New SubFlags",
+        shortLabel = "New SubFlags",
+        fileSlug = "new_subflags",
+        jsonKey = "new_subflags"
+    ),
+    REMOVED_UNIVERSAL_FLAGS(
+        title = "Removed Universal Flags",
+        sectionHeader = "Removed Universal flags",
+        shortLabel = "Removed Universal",
+        fileSlug = "removed_universal_flags",
+        jsonKey = "removed_universal_flags"
+    ),
+    REMOVED_SUBFLAGS(
+        title = "Removed SubFlags",
+        sectionHeader = "Removed SubFlags",
+        shortLabel = "Removed SubFlags",
+        fileSlug = "removed_subflags",
+        jsonKey = "removed_subflags"
+    )
+}
+
+enum class ExportCenterSortMode(val label: String) {
+    ALPHABETICAL("Alphabetical"),
+    STABLE_ID("Stable ID")
+}
+
+data class ExportCenterCardOptions(
+    val searchQuery: String = "",
+    val selectedCategories: Set<String> = emptySet(),
+    val sortMode: ExportCenterSortMode = ExportCenterSortMode.ALPHABETICAL,
+    val includeMetadata: Boolean = true,
+    val includeTimestamp: Boolean = false,
+    val selectedEntryKeys: Set<String> = emptySet(),
+    val customTextOverride: String? = null
+)
+
+data class ExportCenterEntryItem(
+    val entryKey: String,
+    val category: String,
+    val universalFlagName: String,
+    val universalFlagCode: String,
+    val subFlagName: String? = null,
+    val subFlagCode: String? = null,
+    val isRemoval: Boolean = false
+)
+
+data class ExportCenterSubFlagParentGroup(
+    val category: String,
+    val parentFlagName: String,
+    val parentFlagCode: String,
+    val subFlags: List<ExportCenterEntryItem>
+)
+
+data class ExportCenterCardData(
+    val type: ChangelogExportType,
+    val application: String,
+    val version: String,
+    val options: ExportCenterCardOptions,
+    val entries: List<ExportCenterEntryItem>,
+    val filteredEntries: List<ExportCenterEntryItem>,
+    val availableCategories: List<String>,
+    val totalCount: Int,
+    val filteredCount: Int,
+    val parentCount: Int,
+    val categoryCount: Int,
+    val generatedText: String,
+    val effectiveText: String,
+    val isEdited: Boolean,
+    val timestampMillis: Long = System.currentTimeMillis()
+)
+
+data class ExportCenterHistoryRecord(
+    val id: String = "echg_${UUID.randomUUID().toString().take(8)}",
+    val exportType: ChangelogExportType,
+    val title: String,
+    val application: String,
+    val version: String,
+    val entryCount: Int,
+    val categoryCount: Int,
+    val txtContent: String,
+    val jsonContent: String,
+    val htmlContent: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
+

@@ -98,7 +98,8 @@ fun FlagInfoEnhancedToolboxCard(
     onOpenCompareModal: () -> Unit,
     onMergeSelectedFlags: () -> Unit,
     onExportAllTxt: () -> Unit,
-    onExportAllJson: () -> Unit
+    onExportAllJson: () -> Unit,
+    onExportAllMarkdown: () -> Unit = {}
 ) {
     val theme = LocalMetaTheme.current
     var showAddFieldDialog by remember { mutableStateOf(false) }
@@ -412,6 +413,15 @@ fun FlagInfoEnhancedToolboxCard(
                     Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(15.dp), tint = theme.infoColor)
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Save JSON", color = theme.infoColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11.5f))
+                }
+                OutlinedButton(
+                    onClick = onExportAllMarkdown,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, theme.border),
+                    shape = RoundedCornerShape(theme.buttonRadius)
+                ) {
+                    Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(15.dp), tint = theme.successColor)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Export MD", color = theme.successColor, fontFamily = theme.fontButton, fontSize = theme.scaledSp(11.5f))
                 }
             }
 

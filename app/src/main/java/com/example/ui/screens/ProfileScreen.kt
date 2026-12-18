@@ -169,7 +169,7 @@ fun ProfileScreen(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "MetaTools v3.15.46",
+                        text = "MetaTools v3.12.17",
                         color = theme.textPrimary,
                         fontFamily = theme.fontHeading,
                         fontSize = theme.scaledSp(14f),

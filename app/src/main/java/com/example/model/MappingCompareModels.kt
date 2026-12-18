@@ -175,6 +175,49 @@ data class PotentialRenameCandidate(
     val category: String
 )
 
+enum class AmbiguousMatchScope(val label: String) {
+    UNIVERSAL("Universal Flag"),
+    SUBFLAG("SubFlag")
+}
+
+enum class AmbiguousResolutionAction(val label: String) {
+    UNRESOLVED("Review"),
+    TREAT_AS_RENAMED("Confirm Rename"),
+    TREAT_AS_ADD_AND_REMOVE("New + Removed")
+}
+
+data class ReliableRenameMatch(
+    val scope: AmbiguousMatchScope,
+    val stableId: String,
+    val oldName: String,
+    val newName: String,
+    val category: String,
+    val parentFlagName: String? = null,
+    val sharedSubFlagCount: Int = 0,
+    val confidenceReason: String = ""
+)
+
+data class AmbiguousMatchCandidate(
+    val resolutionKey: String,
+    val scope: AmbiguousMatchScope,
+    val stableId: String,
+    val oldNames: List<String>,
+    val newNames: List<String>,
+    val category: String,
+    val parentFlagName: String? = null,
+    val reason: String
+)
+
+data class SubFlagRenameCandidate(
+    val parentFlagName: String,
+    val parentFlagCode: String,
+    val category: String,
+    val stableId: String,
+    val oldName: String,
+    val newName: String,
+    val isReliable: Boolean
+)
+
 data class NamespaceStatItem(
     val prefix: String,
     val oldCount: Int,
@@ -360,7 +403,10 @@ data class ComparisonReport(
     val newDiagnostics: MappingParseDiagnostics? = null,
     val parentChildChanges: List<ParentChildChangeItem> = emptyList(),
     val namespaceStats: List<NamespaceStatItem> = emptyList(),
-    val cleanupSuggestions: List<DuplicateCleanupSuggestion> = emptyList()
+    val cleanupSuggestions: List<DuplicateCleanupSuggestion> = emptyList(),
+    val reliableRenames: List<ReliableRenameMatch> = emptyList(),
+    val ambiguousMatches: List<AmbiguousMatchCandidate> = emptyList(),
+    val renamedSubFlags: List<SubFlagRenameCandidate> = emptyList()
 ) {
     val totalNewCount: Int get() = newFlags.size + newSubFlags.size
     val totalRemovedCount: Int get() = removedFlags.size + removedSubFlags.size
@@ -401,7 +447,7 @@ enum class CompareSectionTab(val label: String) {
  */
 enum class CompareResultSection(val label: String) {
     OVERVIEW("Overview"),
-    CHANGELOG("Changelog"),
+    CHANGELOG("Changelog & Export"),
     ANALYTICS("Analytics"),
     SIDE_BY_SIDE("Side-by-Side"),
     VERSION_HISTORY("Version History"),

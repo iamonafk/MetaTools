@@ -483,6 +483,12 @@ object FlagInfoAdvancedEngine {
         return flags.joinToString("\n\n$divider\n\n") { it.toStandardTextFormat() }
     }
 
+    fun exportFlagsAsMarkdown(flags: List<ParsedFlagItem>): String {
+        return flags.joinToString("\n\n---\n\n") { item ->
+            formatWithPreset(item, FlagInfoFormatPreset.DISCORD_MARKDOWN)
+        }
+    }
+
     // --- #4, #5, #6 Local Custom Templates Persistence + Import/Export ---
 
     fun saveTemplates(context: Context, templates: List<FlagInfoTemplate>) {

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.MergeType
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Speed
@@ -58,6 +60,7 @@ fun SettingsScreen(
     themeViewModel: ThemeViewModel = viewModel()
 ) {
     val mappingSource by viewModel.mappingSource.collectAsStateWithLifecycle()
+    val isMergedActive by viewModel.isMergedMappingActive.collectAsStateWithLifecycle()
     val activeTheme by themeViewModel.activeConfig.collectAsStateWithLifecycle()
     var showThemesAndAppearance by remember { mutableStateOf(false) }
 
@@ -101,6 +104,7 @@ fun SettingsScreen(
             IconButton(
                 onClick = onClose,
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .size(36.dp)
                     .testTag("settings_close_button")
             ) {
@@ -211,13 +215,27 @@ fun SettingsScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                Text(
-                    text = mappingSource?.name ?: "Askxtylishh.json",
-                    color = theme.textPrimary,
-                    fontFamily = theme.fontHeading,
-                    fontSize = theme.scaledSp(15f),
-                    fontWeight = FontWeight.SemiBold
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = mappingSource?.name ?: "Askxtylishh.json",
+                        color = theme.textPrimary,
+                        fontFamily = theme.fontHeading,
+                        fontSize = theme.scaledSp(15f),
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (isMergedActive) {
+                        com.example.ui.components.flags.StatusPill(
+                            text = "MERGED",
+                            color = theme.infoColor,
+                            modifier = Modifier.testTag("settings_active_merged_badge")
+                        )
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(4.dp))
 
@@ -263,6 +281,14 @@ fun SettingsScreen(
             icon = Icons.Default.Restore,
             onClick = { viewModel.restoreBuiltInMapping() },
             testTag = "settings_restore_builtin"
+        )
+
+        SettingsActionRow(
+            title = "Merge Mapping",
+            subtitle = "Compare & safely merge an incoming mapping into active mapping",
+            icon = Icons.Default.MergeType,
+            onClick = { viewModel.openMergeMappingDialog() },
+            testTag = "settings_merge_mapping"
         )
 
         Text(

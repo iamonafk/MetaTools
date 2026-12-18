@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.model.AppScreenTarget
 import com.example.ui.components.MappingSourceDialog
+import com.example.ui.components.MergeMappingDialog
 import com.example.ui.components.StickyBottomNavBar
 import com.example.ui.components.StickyTopHeader
 import com.example.ui.components.theme.ThemedScreenBackground
@@ -55,6 +56,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        com.example.data.perf.DisplayRefreshController.applyOptimalRefreshRate(this)
 
         setContent {
             val activeTheme by themeViewModel.activeConfig.collectAsStateWithLifecycle()
@@ -87,6 +89,7 @@ fun MainScreen(
     val showSettingsSheet by viewModel.showSettingsSheet.collectAsStateWithLifecycle()
     val showDiagnosticsScreen by viewModel.showDiagnosticsScreen.collectAsStateWithLifecycle()
     val showSourceDialog by viewModel.showSourceDialog.collectAsStateWithLifecycle()
+    val showMergeMappingDialog by viewModel.showMergeMappingDialog.collectAsStateWithLifecycle()
     val mappingSource by viewModel.mappingSource.collectAsStateWithLifecycle()
     val hasCustomMapping by viewModel.hasCustomMapping.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
@@ -257,6 +260,13 @@ fun MainScreen(
             onRestoreBuiltIn = {
                 viewModel.restoreBuiltInMapping()
             }
+        )
+    }
+
+    if (showMergeMappingDialog) {
+        MergeMappingDialog(
+            viewModel = viewModel,
+            onDismiss = { viewModel.closeMergeMappingDialog() }
         )
     }
 }

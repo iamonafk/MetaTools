@@ -162,6 +162,48 @@ enum class StudioConfigFormat(val label: String) {
     COLON_MAPPING_ARRAY("Mapping Array")
 }
 
+enum class FlagsModificationSource(val label: String) {
+    NONE("None"),
+    BACKUP_IMPORT("Backup Import"),
+    USER_TOGGLE("User Toggle"),
+    USER_EDIT("User Value Edit"),
+    BULK_OPERATION("Bulk Operation"),
+    RESET("Reset"),
+    ROLLBACK("Rollback")
+}
+
+data class BackupProvenanceRecord(
+    val key: String, // universalCode for universal-level, "universalCode::subCode" for sub-flag level
+    val universalCode: String,
+    val subCode: String? = null,
+    val includedInBackup: Boolean = true,
+    val enabledByBackup: Boolean = false,
+    val originalPreImportValue: FlagParamValue? = null,
+    val importedBackupValue: FlagParamValue? = null,
+    val manuallyModifiedAfterImport: Boolean = false,
+    val lastModificationSource: FlagsModificationSource = FlagsModificationSource.BACKUP_IMPORT,
+    val lastModificationTimestamp: Long = System.currentTimeMillis(),
+    val importSessionId: String = "",
+    val backupName: String = "",
+    val backupFormat: StudioConfigFormat = StudioConfigFormat.FLAT_JSON
+)
+
+data class BackupImportSession(
+    val sessionId: String = "bsess_${UUID.randomUUID().toString().take(8)}",
+    val backupName: String,
+    val backupFormat: StudioConfigFormat,
+    val importedAt: Long = System.currentTimeMillis(),
+    val checksumSha256: String = "",
+    val mergeMode: StudioImportMergeMode = StudioImportMergeMode.MERGE_COMPATIBLE,
+    val enabledUniversalCount: Int = 0,
+    val enabledSubFlagCount: Int = 0,
+    val disabledUniversalCount: Int = 0,
+    val disabledSubFlagCount: Int = 0,
+    val totalAppliedCount: Int = 0,
+    val unmatchedCount: Int = 0,
+    val conflictCount: Int = 0
+)
+
 /**
  * Materialized UI/Inspector model for a single Sub-Flag (built lazily on demand for visible/inspected items).
  */
@@ -183,7 +225,10 @@ data class SubFlagRuntimeState(
     val lastModifiedSummary: String? = null,
     val validationSeverity: StudioValidationSeverity = StudioValidationSeverity.VALID,
     val validationMessage: String? = null,
-    val isDuplicateWarning: Boolean = false
+    val isDuplicateWarning: Boolean = false,
+    val hasBackupSourceBadge: Boolean = false,
+    val backupProvenance: BackupProvenanceRecord? = null,
+    val isModifiedAfterBackupImport: Boolean = false
 ) {
     val effectiveValue: FlagParamValue?
         get() = currentValue ?: originalValue
@@ -230,7 +275,11 @@ data class UniversalFlagRuntimeView(
     val totalModificationCount: Int = 0,
     val lastModifiedSummary: String? = null,
     val favoriteLabel: String? = null,
-    val favoriteNote: String? = null
+    val favoriteNote: String? = null,
+    val hasBackupSourceBadge: Boolean = false,
+    val backupProvenance: BackupProvenanceRecord? = null,
+    val isModifiedAfterBackupImport: Boolean = false,
+    val backupSessionName: String? = null
 ) {
     val isModified: Boolean get() = modifiedCount > 0
 }
@@ -287,7 +336,14 @@ enum class FlagsFilterMode(val label: String) {
     TYPE_LONG("Long"),
     TYPE_FLOAT("Float"),
     TYPE_DOUBLE("Double"),
-    TYPE_JSON("JSON")
+    TYPE_JSON("JSON"),
+    BACKUP_SOURCE_ONLY("BACKUP Only"),
+    HIDE_BACKUP_SOURCE("Hide BACKUP"),
+    BACKUP_UNIVERSALS("Backup Universals"),
+    BACKUP_SUBFLAGS("Backup Sub-Flags"),
+    BACKUP_MODIFIED_POST_IMPORT("Backup Edited"),
+    BACKUP_UNCHANGED_POST_IMPORT("Backup Unchanged"),
+    BACKUP_DIFFERS_FROM_IMPORTED("Current ≠ Backup")
 }
 
 enum class FlagsSortMode(val label: String) {
@@ -451,6 +507,19 @@ data class StudioImportConflictItem(
     val importedValueSummary: String
 )
 
+data class BackupImportPreviewEntry(
+    val compositeKey: String,
+    val universalCode: String,
+    val universalName: String,
+    val category: String,
+    val subCode: String,
+    val subName: String,
+    val importedValue: FlagParamValue,
+    val currentValue: FlagParamValue?,
+    val isMapped: Boolean,
+    val actionLabel: String // "ENABLE", "DISABLE", "VALUE_UPDATE", "UNCHANGED", "CONFLICT"
+)
+
 data class FlagsImportPreviewResult(
     val fileName: String,
     val detectedFormat: StudioConfigFormat,
@@ -469,7 +538,13 @@ data class FlagsImportPreviewResult(
     val validationReport: StudioValidationReport? = null,
     val parsedBaseline: Map<String, Map<String, BaselineSubParam>> = emptyMap(),
     val envelope: PreservedBackupEnvelope? = null,
-    val importedFavorites: Set<String> = emptySet()
+    val importedFavorites: Set<String> = emptySet(),
+    val universalsToEnableCount: Int = 0,
+    val universalsToDisableCount: Int = 0,
+    val subsToEnableCount: Int = 0,
+    val subsToDisableCount: Int = 0,
+    val unchangedCount: Int = 0,
+    val previewEntries: List<BackupImportPreviewEntry> = emptyList()
 )
 
 enum class FlagsExportScope(val label: String) {

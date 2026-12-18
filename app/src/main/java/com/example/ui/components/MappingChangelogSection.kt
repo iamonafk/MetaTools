@@ -54,11 +54,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.model.AmbiguousResolutionAction
 import com.example.model.ChangelogCompareResult
 import com.example.model.ChangelogDocument
 import com.example.model.ChangelogExportFormat
+import com.example.model.ChangelogExportType
 import com.example.model.ChangelogSectionType
 import com.example.model.ChangelogTemplateConfig
+import com.example.model.ComparisonReport
+import com.example.model.ExportCenterCardData
+import com.example.model.ExportCenterHistoryRecord
 import com.example.model.SavedChangelogRecord
 import com.example.ui.theme.LocalMetaTheme
 
@@ -100,7 +105,15 @@ fun MappingChangelogSection(
     onDeleteSavedChangelog: (String) -> Unit,
     onCompareSavedChangelogs: (SavedChangelogRecord, SavedChangelogRecord) -> Unit,
     onClearChangelogCompare: () -> Unit,
-    onMultiExportSavedChangelogs: (List<SavedChangelogRecord>, ChangelogExportFormat) -> Unit
+    onMultiExportSavedChangelogs: (List<SavedChangelogRecord>, ChangelogExportFormat) -> Unit,
+    report: ComparisonReport? = null,
+    exportCenterCards: Map<ChangelogExportType, ExportCenterCardData> = emptyMap(),
+    recentVersions: List<String> = emptyList(),
+    ambiguousResolutions: Map<String, AmbiguousResolutionAction> = emptyMap(),
+    overriddenSplitReliableKeys: Set<String> = emptySet(),
+    exportCenterHistory: List<ExportCenterHistoryRecord> = emptyList(),
+    exportCenterCompareResult: ChangelogCompareResult? = null,
+    exportCenterCallbacks: ExportCenterUiCallbacks = ExportCenterUiCallbacks()
 ) {
     val theme = LocalMetaTheme.current
     var editorMode by remember { mutableStateOf(false) }
@@ -350,6 +363,21 @@ fun MappingChangelogSection(
                     }
                 }
             }
+        }
+
+        // Dedicated Changelog Export Center (4 Independent Export Cards)
+        if (report != null && exportCenterCards.isNotEmpty()) {
+            ChangelogExportCenterSection(
+                report = report,
+                cards = exportCenterCards,
+                versionInput = versionInput,
+                recentVersions = recentVersions,
+                ambiguousResolutions = ambiguousResolutions,
+                overriddenSplitReliableKeys = overriddenSplitReliableKeys,
+                exportHistory = exportCenterHistory,
+                historyCompareResult = exportCenterCompareResult,
+                callbacks = exportCenterCallbacks
+            )
         }
 
         // 2. Action Bar: Copy All, Share Text, Share File (TXT/JSON/HTML), Save SAF, Save to Library

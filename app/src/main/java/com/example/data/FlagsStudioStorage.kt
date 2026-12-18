@@ -21,6 +21,7 @@ object FlagsStudioStorage {
     private const val DRAFT_FILE = "working_draft.json"
     private const val HISTORY_FILE = "history.json"
     private const val SNAPSHOTS_FILE = "snapshots.json"
+    private const val PROVENANCE_FILE = "backup_provenance.json"
     private val ioLock = Any()
 
     private fun rootDir(context: Context): File = File(context.filesDir, DIR).apply { mkdirs() }
@@ -742,4 +743,241 @@ object FlagsStudioStorage {
         if (name.isBlank()) null
         else FlagsFilterPreset(name = name, searchQuery = q, searchMode = sMode, searchScope = sScope, filterMode = fMode, sortMode = sort, categoryFilter = catF)
     }.getOrNull()
+
+    data class PersistedBackupProvenanceState(
+        val subProvenance: Map<String, BackupProvenanceRecord> = emptyMap(),
+        val universalProvenance: Map<String, BackupProvenanceRecord> = emptyMap(),
+        val sessions: List<BackupImportSession> = emptyList()
+    )
+
+    private fun writeFlagParamVal(w: JsonWriter, name: String, value: FlagParamValue?) {
+        if (value == null) {
+            w.name(name).nullValue()
+        } else {
+            w.name(name).beginObject()
+            w.name("type").value(value.type.name)
+            w.name("rawText").value(value.rawText)
+            w.endObject()
+        }
+    }
+
+    private fun readFlagParamVal(r: JsonReader): FlagParamValue? {
+        if (r.peek() == JsonReader.Token.NULL) {
+            r.nextNull<Any?>()
+            return null
+        }
+        var type = StudioParamDataType.UNSET
+        var raw = ""
+        r.beginObject()
+        while (r.hasNext()) {
+            when (r.nextName()) {
+                "type" -> type = runCatching { StudioParamDataType.valueOf(r.nextString()) }.getOrDefault(StudioParamDataType.STRING)
+                "rawText" -> raw = r.nextString()
+                else -> r.skipValue()
+            }
+        }
+        r.endObject()
+        return if (type == StudioParamDataType.UNSET) null
+        else FlagsStudioEngine.validateTypedInput(type, raw).first ?: FlagParamValue(type, raw)
+    }
+
+    private fun writeProvenanceRecord(w: JsonWriter, rec: BackupProvenanceRecord) {
+        w.beginObject()
+        w.name("key").value(rec.key)
+        w.name("universalCode").value(rec.universalCode)
+        w.name("subCode").value(rec.subCode)
+        w.name("includedInBackup").value(rec.includedInBackup)
+        w.name("enabledByBackup").value(rec.enabledByBackup)
+        writeFlagParamVal(w, "originalPreImportValue", rec.originalPreImportValue)
+        writeFlagParamVal(w, "importedBackupValue", rec.importedBackupValue)
+        w.name("manuallyModifiedAfterImport").value(rec.manuallyModifiedAfterImport)
+        w.name("lastModificationSource").value(rec.lastModificationSource.name)
+        w.name("lastModificationTimestamp").value(rec.lastModificationTimestamp)
+        w.name("importSessionId").value(rec.importSessionId)
+        w.name("backupName").value(rec.backupName)
+        w.name("backupFormat").value(rec.backupFormat.name)
+        w.endObject()
+    }
+
+    private fun readProvenanceRecord(r: JsonReader): BackupProvenanceRecord {
+        var key = ""
+        var uCode = ""
+        var sCode: String? = null
+        var included = true
+        var enabled = false
+        var origVal: FlagParamValue? = null
+        var impVal: FlagParamValue? = null
+        var modAfter = false
+        var src = FlagsModificationSource.BACKUP_IMPORT
+        var ts = 0L
+        var sessId = ""
+        var bName = ""
+        var bFmt = StudioConfigFormat.FLAT_JSON
+        r.beginObject()
+        while (r.hasNext()) {
+            when (r.nextName()) {
+                "key" -> key = r.nextString()
+                "universalCode" -> uCode = r.nextString()
+                "subCode" -> sCode = if (r.peek() == JsonReader.Token.NULL) { r.nextNull<Any?>(); null } else r.nextString()
+                "includedInBackup" -> included = r.nextBoolean()
+                "enabledByBackup" -> enabled = r.nextBoolean()
+                "originalPreImportValue" -> origVal = readFlagParamVal(r)
+                "importedBackupValue" -> impVal = readFlagParamVal(r)
+                "manuallyModifiedAfterImport" -> modAfter = r.nextBoolean()
+                "lastModificationSource" -> src = runCatching { FlagsModificationSource.valueOf(r.nextString()) }.getOrDefault(FlagsModificationSource.BACKUP_IMPORT)
+                "lastModificationTimestamp" -> ts = r.nextLong()
+                "importSessionId" -> sessId = r.nextString()
+                "backupName" -> bName = r.nextString()
+                "backupFormat" -> bFmt = runCatching { StudioConfigFormat.valueOf(r.nextString()) }.getOrDefault(StudioConfigFormat.FLAT_JSON)
+                else -> r.skipValue()
+            }
+        }
+        r.endObject()
+        return BackupProvenanceRecord(
+            key = key,
+            universalCode = uCode,
+            subCode = sCode,
+            includedInBackup = included,
+            enabledByBackup = enabled,
+            originalPreImportValue = origVal,
+            importedBackupValue = impVal,
+            manuallyModifiedAfterImport = modAfter,
+            lastModificationSource = src,
+            lastModificationTimestamp = ts,
+            importSessionId = sessId,
+            backupName = bName,
+            backupFormat = bFmt
+        )
+    }
+
+    fun saveBackupProvenance(context: Context, state: PersistedBackupProvenanceState) {
+        val file = File(rootDir(context), PROVENANCE_FILE)
+        runCatching {
+            writeAtomic(file) { w ->
+                w.beginObject()
+                w.name("subProvenance").beginArray()
+                state.subProvenance.values.forEach { writeProvenanceRecord(w, it) }
+                w.endArray()
+                w.name("universalProvenance").beginArray()
+                state.universalProvenance.values.forEach { writeProvenanceRecord(w, it) }
+                w.endArray()
+                w.name("sessions").beginArray()
+                state.sessions.take(50).forEach { s ->
+                    w.beginObject()
+                    w.name("sessionId").value(s.sessionId)
+                    w.name("backupName").value(s.backupName)
+                    w.name("backupFormat").value(s.backupFormat.name)
+                    w.name("importedAt").value(s.importedAt)
+                    w.name("checksumSha256").value(s.checksumSha256)
+                    w.name("mergeMode").value(s.mergeMode.name)
+                    w.name("enabledUniversalCount").value(s.enabledUniversalCount)
+                    w.name("enabledSubFlagCount").value(s.enabledSubFlagCount)
+                    w.name("disabledUniversalCount").value(s.disabledUniversalCount)
+                    w.name("disabledSubFlagCount").value(s.disabledSubFlagCount)
+                    w.name("totalAppliedCount").value(s.totalAppliedCount)
+                    w.name("unmatchedCount").value(s.unmatchedCount)
+                    w.name("conflictCount").value(s.conflictCount)
+                    w.endObject()
+                }
+                w.endArray()
+                w.endObject()
+            }
+        }
+    }
+
+    fun loadBackupProvenance(context: Context): PersistedBackupProvenanceState = synchronized(ioLock) {
+        val file = File(rootDir(context), PROVENANCE_FILE)
+        if (!file.exists()) return@synchronized PersistedBackupProvenanceState()
+        return@synchronized runCatching {
+            file.source().buffer().use { src ->
+                val r = JsonReader.of(src)
+                r.isLenient = true
+                val subMap = LinkedHashMap<String, BackupProvenanceRecord>()
+                val uniMap = LinkedHashMap<String, BackupProvenanceRecord>()
+                val sessions = ArrayList<BackupImportSession>()
+                r.beginObject()
+                while (r.hasNext()) {
+                    when (r.nextName()) {
+                        "subProvenance" -> {
+                            r.beginArray()
+                            while (r.hasNext()) {
+                                val rec = readProvenanceRecord(r)
+                                if (rec.key.isNotBlank()) subMap[rec.key] = rec
+                            }
+                            r.endArray()
+                        }
+                        "universalProvenance" -> {
+                            r.beginArray()
+                            while (r.hasNext()) {
+                                val rec = readProvenanceRecord(r)
+                                if (rec.key.isNotBlank()) uniMap[rec.key] = rec
+                            }
+                            r.endArray()
+                        }
+                        "sessions" -> {
+                            r.beginArray()
+                            while (r.hasNext()) {
+                                var sId = ""
+                                var bName = ""
+                                var bFmt = StudioConfigFormat.FLAT_JSON
+                                var impAt = 0L
+                                var sha = ""
+                                var mode = StudioImportMergeMode.MERGE_COMPATIBLE
+                                var enU = 0
+                                var enS = 0
+                                var disU = 0
+                                var disS = 0
+                                var tot = 0
+                                var unm = 0
+                                var conf = 0
+                                r.beginObject()
+                                while (r.hasNext()) {
+                                    when (r.nextName()) {
+                                        "sessionId" -> sId = r.nextString()
+                                        "backupName" -> bName = r.nextString()
+                                        "backupFormat" -> bFmt = runCatching { StudioConfigFormat.valueOf(r.nextString()) }.getOrDefault(StudioConfigFormat.FLAT_JSON)
+                                        "importedAt" -> impAt = r.nextLong()
+                                        "checksumSha256" -> sha = r.nextString()
+                                        "mergeMode" -> mode = runCatching { StudioImportMergeMode.valueOf(r.nextString()) }.getOrDefault(StudioImportMergeMode.MERGE_COMPATIBLE)
+                                        "enabledUniversalCount" -> enU = r.nextInt()
+                                        "enabledSubFlagCount" -> enS = r.nextInt()
+                                        "disabledUniversalCount" -> disU = r.nextInt()
+                                        "disabledSubFlagCount" -> disS = r.nextInt()
+                                        "totalAppliedCount" -> tot = r.nextInt()
+                                        "unmatchedCount" -> unm = r.nextInt()
+                                        "conflictCount" -> conf = r.nextInt()
+                                        else -> r.skipValue()
+                                    }
+                                }
+                                r.endObject()
+                                if (sId.isNotBlank()) {
+                                    sessions.add(
+                                        BackupImportSession(
+                                            sessionId = sId,
+                                            backupName = bName,
+                                            backupFormat = bFmt,
+                                            importedAt = impAt,
+                                            checksumSha256 = sha,
+                                            mergeMode = mode,
+                                            enabledUniversalCount = enU,
+                                            enabledSubFlagCount = enS,
+                                            disabledUniversalCount = disU,
+                                            disabledSubFlagCount = disS,
+                                            totalAppliedCount = tot,
+                                            unmatchedCount = unm,
+                                            conflictCount = conf
+                                        )
+                                    )
+                                }
+                            }
+                            r.endArray()
+                        }
+                        else -> r.skipValue()
+                    }
+                }
+                r.endObject()
+                PersistedBackupProvenanceState(subMap, uniMap, sessions)
+            }
+        }.getOrDefault(PersistedBackupProvenanceState())
+    }
 }

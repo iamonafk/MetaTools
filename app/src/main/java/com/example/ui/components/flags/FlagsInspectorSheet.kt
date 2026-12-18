@@ -103,6 +103,10 @@ fun FlagsInspectorSheet(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 StatusPill(text = runtimeView.derivedStatus.label, color = theme.accent)
+                                if (runtimeView.hasBackupSourceBadge) {
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    StatusPill(text = "BACKUP", color = theme.infoColor)
+                                }
                             }
                             Text(
                                 text = runtimeView.flag.name,

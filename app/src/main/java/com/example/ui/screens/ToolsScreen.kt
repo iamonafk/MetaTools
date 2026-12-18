@@ -32,6 +32,7 @@ import com.example.ui.screens.BackupFileMakerScreen
 import com.example.ui.screens.FlagTransferManagerScreen
 import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.DriveFileMove
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Search
@@ -71,6 +72,7 @@ import com.example.model.CompareMode
 import com.example.model.ExportFileFormat
 import com.example.model.ExportReportType
 import com.example.ui.components.CompareModeSelector
+import com.example.ui.components.ExportCenterUiCallbacks
 import com.example.ui.components.FlagDetailInspectorDialog
 import com.example.ui.components.MappingExportDialog
 import com.example.ui.components.MappingHistorySection
@@ -175,53 +177,17 @@ fun ToolsScreen(
     val multiSlots by viewModel.multiCompareSlots.collectAsStateWithLifecycle()
     val isComparing by viewModel.isComparing.collectAsStateWithLifecycle()
     val report by viewModel.comparisonReport.collectAsStateWithLifecycle()
-    val multiFileReport by viewModel.multiFileReport.collectAsStateWithLifecycle()
-    val sessionDiffReport by viewModel.sessionDiffReport.collectAsStateWithLifecycle()
-    val activeResultSection by viewModel.activeResultSection.collectAsStateWithLifecycle()
-    val quickFilter by viewModel.compareQuickFilter.collectAsStateWithLifecycle()
-    val searchQuery by viewModel.compareSearchQuery.collectAsStateWithLifecycle()
-    val compareSearchHistory by viewModel.compareSearchHistory.collectAsStateWithLifecycle()
     val catalogCategory by viewModel.catalogCategoryFilter.collectAsStateWithLifecycle()
     val selectedCatalogCategories by viewModel.selectedCatalogCategories.collectAsStateWithLifecycle()
-    val catalogSort by viewModel.catalogSortOption.collectAsStateWithLifecycle()
-    val catalogScope by viewModel.catalogScopeFilter.collectAsStateWithLifecycle()
-    val namespaceFilter by viewModel.namespaceFilter.collectAsStateWithLifecycle()
-    val exactSubflagCount by viewModel.exactSubflagCountFilter.collectAsStateWithLifecycle()
-    val onlyInOneMapping by viewModel.onlyInOneMappingFilter.collectAsStateWithLifecycle()
-    val favoritesOnly by viewModel.favoritesOnlyFilter.collectAsStateWithLifecycle()
     val favoriteFlagNames by viewModel.favoriteFlagNames.collectAsStateWithLifecycle()
-    val catalogDisplayMode by viewModel.catalogDisplayMode.collectAsStateWithLifecycle()
-    val expandAllCategories by viewModel.expandAllCatalogCategories.collectAsStateWithLifecycle()
     val selectedResultKeys by viewModel.selectedResultKeys.collectAsStateWithLifecycle()
-    val searchIndex by viewModel.compareSearchIndex.collectAsStateWithLifecycle()
     val selectedFlagDetail by viewModel.selectedCatalogFlagDetail.collectAsStateWithLifecycle()
     val compareHistory by viewModel.compareHistory.collectAsStateWithLifecycle()
     val threeWayBase by viewModel.threeWayBaseSource.collectAsStateWithLifecycle()
     val threeWayA by viewModel.threeWaySourceA.collectAsStateWithLifecycle()
     val threeWayB by viewModel.threeWaySourceB.collectAsStateWithLifecycle()
     val threeWayReport by viewModel.threeWayReport.collectAsStateWithLifecycle()
-    val governanceAudit by viewModel.governanceAudit.collectAsStateWithLifecycle()
-    val growthForecast by viewModel.growthForecast.collectAsStateWithLifecycle()
-    val mappingSnapshots by viewModel.mappingSnapshots.collectAsStateWithLifecycle()
-    val customRules by viewModel.customValidationRules.collectAsStateWithLifecycle()
-    val bulkValidationResults by viewModel.bulkCategoryValidation.collectAsStateWithLifecycle()
     val selectedSubFlagKeys by viewModel.selectedSubFlagKeys.collectAsStateWithLifecycle()
-    val frequentlyModified by viewModel.frequentlyModifiedFlags.collectAsStateWithLifecycle()
-    val flagActivityTimeline by viewModel.flagActivityTimeline.collectAsStateWithLifecycle()
-    val activitySearchQuery by viewModel.activitySearchQuery.collectAsStateWithLifecycle()
-    val changelogDocument by viewModel.currentChangelogDoc.collectAsStateWithLifecycle()
-    val changelogRawText by viewModel.changelogRawText.collectAsStateWithLifecycle()
-    val changelogApplication by viewModel.changelogApplication.collectAsStateWithLifecycle()
-    val changelogVersion by viewModel.changelogVersion.collectAsStateWithLifecycle()
-    val activeChangelogTemplate by viewModel.activeChangelogTemplate.collectAsStateWithLifecycle()
-    val availableChangelogTemplates by viewModel.availableChangelogTemplates.collectAsStateWithLifecycle()
-    val canUndoChangelog by viewModel.canUndoChangelog.collectAsStateWithLifecycle()
-    val canRedoChangelog by viewModel.canRedoChangelog.collectAsStateWithLifecycle()
-    val savedChangelogs by viewModel.savedChangelogs.collectAsStateWithLifecycle()
-    val changelogCompareResult by viewModel.changelogCompareResult.collectAsStateWithLifecycle()
-    val comparisonFilterConfig by viewModel.comparisonFilterConfig.collectAsStateWithLifecycle()
-    val savedFilterPresets by viewModel.savedFilterPresets.collectAsStateWithLifecycle()
-    val analyticsMetrics by viewModel.analyticsMetrics.collectAsStateWithLifecycle()
     val mappingVersionHistory by viewModel.mappingVersionHistory.collectAsStateWithLifecycle()
     val flagTimelineQuery by viewModel.flagTimelineQuery.collectAsStateWithLifecycle()
     val flagTimelineResult by viewModel.flagTimelineResult.collectAsStateWithLifecycle()
@@ -447,418 +413,7 @@ fun ToolsScreen(
             }
         }
 
-        // Quick Launch Card for JSON Code to Name Converter
-        Card(
-            onClick = { viewModel.selectToolTab(ActiveToolTab.CODE_TO_NAME_CONVERTER) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(theme.cardBorderWidth, theme.accentBorder, RoundedCornerShape(theme.cardRadius))
-                .testTag("card_open_code_to_name"),
-            shape = RoundedCornerShape(theme.cardRadius),
-            colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor())
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(theme.accentContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.AutoFixHigh,
-                        contentDescription = null,
-                        tint = theme.accent,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "JSON Code to Name Converter",
-                        color = theme.textPrimary,
-                        fontFamily = theme.fontHeading,
-                        fontSize = theme.scaledSp(14f),
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Convert numeric-code JSON backups into readable name-based JSON backups with coverage analysis",
-                        color = theme.textSecondary,
-                        fontFamily = theme.fontBody,
-                        fontSize = theme.scaledSp(12f),
-                        lineHeight = 15.sp
-                    )
-                }
-
-                Icon(
-                    imageVector = Icons.Default.ChevronRight,
-                    contentDescription = null,
-                    tint = theme.textTertiary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-        }
-
-        // Quick Launch Card for Flag Information
-        Card(
-            onClick = { viewModel.selectToolTab(ActiveToolTab.FLAG_INFORMATION) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
-                .testTag("card_open_flag_information"),
-            shape = RoundedCornerShape(theme.cardRadius),
-            colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor())
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(theme.accentContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Info,
-                        contentDescription = null,
-                        tint = theme.accent,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Flag Information",
-                        color = theme.textPrimary,
-                        fontFamily = theme.fontHeading,
-                        fontSize = theme.scaledSp(14f),
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Paste raw flag info, separate into editable cards, copy fields individually, or copy all",
-                        color = theme.textSecondary,
-                        fontFamily = theme.fontBody,
-                        fontSize = theme.scaledSp(12f),
-                        lineHeight = 15.sp
-                    )
-                }
-
-                Icon(
-                    imageVector = Icons.Default.ChevronRight,
-                    contentDescription = null,
-                    tint = theme.textTertiary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-        }
-
-        // Quick Launch Card for Flag Analysis
-        Card(
-            onClick = { viewModel.selectToolTab(ActiveToolTab.FLAG_ANALYSIS) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
-                .testTag("card_open_flag_analysis"),
-            shape = RoundedCornerShape(theme.cardRadius),
-            colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor())
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(theme.accentContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = null,
-                        tint = theme.accent,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Flag Analysis",
-                        color = theme.textPrimary,
-                        fontFamily = theme.fontHeading,
-                        fontSize = theme.scaledSp(14f),
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Import iBackup/JSON, resolve numeric codes with database, toggle flags, and export",
-                        color = theme.textSecondary,
-                        fontFamily = theme.fontBody,
-                        fontSize = theme.scaledSp(12f),
-                        lineHeight = 15.sp
-                    )
-                }
-
-                Icon(
-                    imageVector = Icons.Default.ChevronRight,
-                    contentDescription = null,
-                    tint = theme.textTertiary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-        }
-
-        // Quick Launch Card for iBackup Converter
-        Card(
-            onClick = { viewModel.selectToolTab(ActiveToolTab.IBACKUP_CONVERTER) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
-                .testTag("card_open_ibackup_converter"),
-            shape = RoundedCornerShape(theme.cardRadius),
-            colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor())
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(theme.infoContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.SwapVert,
-                        contentDescription = null,
-                        tint = theme.infoColor,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "iBackup ↔ JSON Converter",
-                        color = theme.textPrimary,
-                        fontFamily = theme.fontHeading,
-                        fontSize = theme.scaledSp(14f),
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Convert Instagram iBackup to JSON or package JSON into .ibackup",
-                        color = theme.textSecondary,
-                        fontFamily = theme.fontBody,
-                        fontSize = theme.scaledSp(12f),
-                        lineHeight = 15.sp
-                    )
-                }
-
-                Icon(
-                    imageVector = Icons.Default.ChevronRight,
-                    contentDescription = null,
-                    tint = theme.textTertiary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-        }
-
-        // Quick Launch Card for Flag Transfer Manager
-        Card(
-            onClick = { viewModel.selectToolTab(ActiveToolTab.FLAG_TRANSFER_MANAGER) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(theme.cardBorderWidth, theme.accentBorder, RoundedCornerShape(theme.cardRadius))
-                .testTag("card_open_flag_transfer"),
-            shape = RoundedCornerShape(theme.cardRadius),
-            colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor())
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(theme.accentContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.DriveFileMove,
-                        contentDescription = null,
-                        tint = theme.accent,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Flag Transfer Manager",
-                        color = theme.textPrimary,
-                        fontFamily = theme.fontHeading,
-                        fontSize = theme.scaledSp(14f),
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Browse File A & B, select & edit individual flags or subflags, resolve conflicts, and export",
-                        color = theme.textSecondary,
-                        fontFamily = theme.fontBody,
-                        fontSize = theme.scaledSp(12f),
-                        lineHeight = 15.sp
-                    )
-                }
-
-                Icon(
-                    imageVector = Icons.Default.ChevronRight,
-                    contentDescription = null,
-                    tint = theme.textTertiary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-        }
-
-        // Quick Launch Card for Backup File Maker
-        Card(
-            onClick = { viewModel.selectToolTab(ActiveToolTab.BACKUP_FILE_MAKER) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(theme.cardBorderWidth, theme.accentBorder, RoundedCornerShape(theme.cardRadius))
-                .testTag("card_open_backup_maker"),
-            shape = RoundedCornerShape(theme.cardRadius),
-            colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor())
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(theme.accentContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Build,
-                        contentDescription = null,
-                        tint = theme.accent,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Backup File Maker",
-                        color = theme.textPrimary,
-                        fontFamily = theme.fontHeading,
-                        fontSize = theme.scaledSp(14f),
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Create MetaConfig backups from mapping or scratch; export as iBackup, Standard JSON, InstaAir, or HushGram",
-                        color = theme.textSecondary,
-                        fontFamily = theme.fontBody,
-                        fontSize = theme.scaledSp(12f),
-                        lineHeight = 15.sp
-                    )
-                }
-
-                Icon(
-                    imageVector = Icons.Default.ChevronRight,
-                    contentDescription = null,
-                    tint = theme.textTertiary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-        }
-
-        // Quick Launch Card for Mapping Comparator & Backup Updater Studio
-        Card(
-            onClick = { viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARATOR_BACKUP_UPDATER) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(theme.cardBorderWidth, theme.accentBorder, RoundedCornerShape(theme.cardRadius))
-                .testTag("card_open_mapping_updater_studio"),
-            shape = RoundedCornerShape(theme.cardRadius),
-            colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor())
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(theme.accentContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.CompareArrows,
-                        contentDescription = null,
-                        tint = theme.accent,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Mapping Comparator & Backup Updater",
-                        color = theme.textPrimary,
-                        fontFamily = theme.fontHeading,
-                        fontSize = theme.scaledSp(14f),
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Automatically compare a new Instagram mapping with your active mapping, detect new flags and integrate selected entries into an existing backup safely.",
-                        color = theme.textSecondary,
-                        fontFamily = theme.fontBody,
-                        fontSize = theme.scaledSp(12f),
-                        lineHeight = 15.sp
-                    )
-                }
-
-                Icon(
-                    imageVector = Icons.Default.ChevronRight,
-                    contentDescription = null,
-                    tint = theme.textTertiary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-        }
+        ToolsQuickLaunchCards(viewModel = viewModel)
 
         // Section: Mapping File Compare & Analyzer
         Row(
@@ -1037,77 +592,15 @@ fun ToolsScreen(
         // Dedicated Comparison Results, Catalog, Intelligence & Governance Hub
         if (report != null) {
             val currentReport = report!!
-            MappingResultSectionsHub(
-                report = currentReport,
-                multiFileReport = multiFileReport,
-                sessionDiffReport = sessionDiffReport,
-                activeSection = activeResultSection,
-                onSelectSection = { viewModel.setActiveResultSection(it) },
-                searchQuery = searchQuery,
-                onSearchQueryChanged = { viewModel.onCompareSearchQueryChanged(it) },
-                onCommitSearchHistory = { viewModel.commitCompareSearchToHistory(it) },
-                onClearSearch = { viewModel.clearCompareSearch() },
-                compareSearchHistory = compareSearchHistory,
-                onClearSearchHistory = { viewModel.clearCompareSearchHistory() },
-                quickFilter = quickFilter,
-                onQuickFilterSelected = { viewModel.setCompareQuickFilter(it) },
-                catalogCategory = catalogCategory,
-                selectedCatalogCategories = selectedCatalogCategories,
-                onSelectCatalogCategory = { viewModel.setCatalogCategoryFilter(it) },
+            ToolsComparisonResultsSection(
+                viewModel = viewModel,
+                currentReport = currentReport,
                 onOpenMultiCategoryDialog = { showMultiCategoryDialog = true },
-                catalogSort = catalogSort,
-                onSelectCatalogSort = { viewModel.setCatalogSortOption(it) },
-                catalogScope = catalogScope,
-                onSelectCatalogScope = { viewModel.setCatalogScopeFilter(it) },
-                namespaceFilter = namespaceFilter,
-                onSelectNamespaceFilter = { viewModel.setNamespaceFilter(it) },
-                exactSubflagCount = exactSubflagCount,
-                onSelectExactSubflagCount = { viewModel.setExactSubflagCountFilter(it) },
-                onlyInOneMapping = onlyInOneMapping,
-                onToggleOnlyInOneMapping = { viewModel.setOnlyInOneMappingFilter(it) },
-                favoritesOnly = favoritesOnly,
-                onToggleFavoritesOnly = { viewModel.setFavoritesOnlyFilter(it) },
-                favoriteFlagNames = favoriteFlagNames,
-                onToggleFavoriteFlag = { viewModel.toggleFavoriteFlag(it) },
-                catalogDisplayMode = catalogDisplayMode,
-                onSelectCatalogDisplayMode = { viewModel.setCatalogDisplayMode(it) },
-                expandAllCategories = expandAllCategories,
-                onToggleExpandAllCategories = { viewModel.toggleExpandAllCatalogCategories() },
-                selectedResultKeys = selectedResultKeys,
-                onToggleResultSelection = { viewModel.toggleResultSelection(it) },
-                onClearResultSelection = { viewModel.clearResultSelection() },
-                onBulkCopySelected = { viewModel.bulkCopySelected(currentReport) },
-                selectedSubFlagKeys = selectedSubFlagKeys,
-                onToggleSubFlagSelection = { viewModel.toggleSubFlagSelection(it) },
-                governanceAudit = governanceAudit,
-                growthForecast = growthForecast,
-                snapshots = mappingSnapshots,
-                customRules = customRules,
-                bulkValidationResults = bulkValidationResults,
-                frequentlyModified = frequentlyModified,
-                flagActivityTimeline = flagActivityTimeline,
-                activitySearchQuery = activitySearchQuery,
-                onActivitySearchQueryChange = { viewModel.updateActivitySearchQuery(it) },
-                onCreateSnapshot = { viewModel.createMappingSnapshot(it) },
-                onRestoreSnapshot = { viewModel.restoreMappingSnapshot(it) },
-                onDeleteSnapshot = { viewModel.deleteMappingSnapshot(it) },
-                onAddCustomRule = { n, t, p, c -> viewModel.addCustomValidationRule(n, t, p, c) },
-                onToggleCustomRule = { viewModel.toggleCustomValidationRule(it) },
-                onDeleteCustomRule = { viewModel.deleteCustomValidationRule(it) },
-                onRunBulkCategoryValidation = { viewModel.runBulkCategoryValidation() },
-                onExportSpecialized = { kind, fmt, save ->
-                    val content = viewModel.buildSpecializedCompareExport(currentReport, kind, fmt)
-                    if (save) {
-                        pendingSpecializedKind = kind
-                        pendingSpecializedFormat = fmt
-                        specializedExportSaveLauncher.launch("${kind.lowercase()}_export.${fmt.extension}")
-                    } else if (kind.startsWith("SHARE_")) {
-                        viewModel.shareText(content, "Share $kind Report")
-                    } else {
-                        viewModel.copyText(content, "$kind Report")
-                    }
+                onLaunchSpecializedSave = { kind, fmt ->
+                    pendingSpecializedKind = kind
+                    pendingSpecializedFormat = fmt
+                    specializedExportSaveLauncher.launch("${kind.lowercase()}_export.${fmt.extension}")
                 },
-                onResetSavedFilterPreferences = { viewModel.resetCompareFilterPreferences() },
                 onOpenExportDialog = { type, cat ->
                     pendingExportType = type
                     pendingExportCategory = cat
@@ -1126,117 +619,11 @@ fun ToolsScreen(
                     }
                     exportSaveLauncher.launch(name)
                 },
-                onDirectCopyReport = { type, fmt, cat ->
-                    val content = viewModel.buildExportContentForReport(currentReport, type, fmt, cat)
-                    viewModel.copyText(content, type.title)
-                },
-                onDirectShareReport = { type, fmt, cat ->
-                    val content = viewModel.buildExportContentForReport(currentReport, type, fmt, cat)
-                    viewModel.shareText(content, type.title)
-                },
-                onCopyAllInCategory = { cat -> viewModel.copyAllFlagsInCategory(currentReport, cat) },
-                onOpenFlagDetail = { viewModel.openFlagDetail(it) },
-                onOpenFlagDetailByName = { viewModel.openFlagDetailByName(it) },
-                onCopy = { text, label -> viewModel.copyText(text, label) },
-                onShare = { text, title -> viewModel.shareText(text, title) },
-                onRefreshReindex = { viewModel.refreshAndReindexComparison() },
-                searchIndex = searchIndex,
-                compareHistory = compareHistory,
-                onLoadHistoryRecord = { viewModel.loadHistorySession(it) },
-                onDeleteHistoryRecord = { viewModel.deleteHistorySession(it) },
-                onClearAllHistory = { viewModel.clearAllCompareHistory() },
-                upgradeState = MappingToolUpgradeState(
-                    changelogDocument = changelogDocument,
-                    changelogRawText = changelogRawText,
-                    changelogApplication = changelogApplication,
-                    changelogVersion = changelogVersion,
-                    activeTemplate = activeChangelogTemplate,
-                    availableTemplates = availableChangelogTemplates,
-                    canUndoChangelog = canUndoChangelog,
-                    canRedoChangelog = canRedoChangelog,
-                    savedChangelogs = savedChangelogs,
-                    changelogCompareResult = changelogCompareResult,
-                    filterConfig = comparisonFilterConfig,
-                    savedFilterPresets = savedFilterPresets,
-                    analyticsMetrics = analyticsMetrics,
-                    versionHistory = mappingVersionHistory,
-                    flagTimelineQuery = flagTimelineQuery,
-                    flagTimelineResult = flagTimelineResult
-                ),
-                upgradeCallbacks = MappingToolUpgradeCallbacks(
-                    onChangelogAppChange = { viewModel.setChangelogApplication(it) },
-                    onChangelogVersionChange = { viewModel.setChangelogVersion(it) },
-                    onSelectChangelogTemplate = { viewModel.selectChangelogTemplate(it) },
-                    onSaveChangelogTemplate = { viewModel.saveOrUpdateChangelogTemplate(it) },
-                    onDeleteChangelogTemplate = { viewModel.deleteChangelogTemplate(it) },
-                    onRestoreDefaultTemplates = { viewModel.restoreDefaultChangelogTemplates() },
-                    onEditChangelogRaw = { viewModel.editChangelogRawText(it) },
-                    onUpdateChangelogCustomSection = { t, b -> viewModel.updateChangelogCustomSection(t, b) },
-                    onUndoChangelog = { viewModel.undoChangelogEdit() },
-                    onRedoChangelog = { viewModel.redoChangelogEdit() },
-                    onRegenerateChangelog = { viewModel.regenerateChangelog() },
-                    onCopyChangelogComplete = { viewModel.copyChangelogComplete() },
-                    onCopyChangelogSection = { viewModel.copyChangelogSection(it) },
-                    onShareChangelogText = { viewModel.shareChangelogAsText() },
-                    onShareChangelogFile = { viewModel.shareChangelogAsFile(it) },
-                    onSaveChangelogSaf = { fmt ->
-                        val doc = changelogDocument
-                        val content = viewModel.buildChangelogExportContent(fmt)
-                        if (doc != null && content.isNotBlank()) {
-                            pendingTextExportContent = content
-                            pendingTextExportToast = "Saved ${fmt.label} changelog"
-                            genericTextExportLauncher.launch(
-                                MappingChangelogEngine.suggestedFileName(doc.application, doc.version, fmt.extension)
-                            )
-                        }
-                    },
-                    onSaveChangelogToLibrary = { viewModel.saveCurrentChangelogToLibrary(it) },
-                    onLoadSavedChangelog = { viewModel.loadSavedChangelog(it) },
-                    onRenameSavedChangelog = { id, title -> viewModel.renameSavedChangelog(id, title) },
-                    onDuplicateSavedChangelog = { viewModel.duplicateSavedChangelog(it) },
-                    onToggleFavoriteSavedChangelog = { viewModel.toggleSavedChangelogFavorite(it) },
-                    onTogglePinSavedChangelog = { viewModel.toggleSavedChangelogPin(it) },
-                    onDeleteSavedChangelog = { viewModel.deleteSavedChangelog(it) },
-                    onCompareSavedChangelogs = { l, r -> viewModel.compareTwoSavedChangelogs(l, r) },
-                    onClearChangelogCompare = { viewModel.clearChangelogCompareResult() },
-                    onMultiExportSavedChangelogs = { records, fmt ->
-                        val bundled = MappingChangelogEngine.buildMultiChangelogExport(records, fmt)
-                        if (bundled.isNotBlank()) {
-                            pendingTextExportContent = bundled
-                            pendingTextExportToast = "Exported ${records.size} changelogs (${fmt.label})"
-                            genericTextExportLauncher.launch("MetaTools_Changelogs_Bundle.${fmt.extension}")
-                        }
-                    },
-                    onUpdateFilterConfig = { viewModel.updateComparisonFilterConfig(it) },
-                    onResetComparisonFilters = { viewModel.resetComparisonFilters() },
-                    onSaveFilterPreset = { viewModel.saveComparisonFilterPreset(it) },
-                    onApplyFilterPreset = { viewModel.applyComparisonFilterPreset(it) },
-                    onDeleteFilterPreset = { viewModel.deleteComparisonFilterPreset(it) },
-                    onRevalidateMapping = { viewModel.revalidateCurrentComparison() },
-                    onExportValidationReport = {
-                        val txt = viewModel.buildValidationReportText()
-                        if (txt.isNotBlank()) {
-                            pendingTextExportContent = txt
-                            pendingTextExportToast = "Saved validation report"
-                            genericTextExportLauncher.launch("Mapping_Validation_Report.txt")
-                        }
-                    },
-                    onSendToBackupUpdater = { viewModel.sendComparisonToBackupUpdater() },
-                    onSaveMappingVersion = { isNew, lbl, ver -> viewModel.saveCurrentMappingVersion(isNew, lbl, ver) },
-                    onRenameMappingVersion = { id, lbl, ver -> viewModel.renameMappingVersion(id, lbl, ver) },
-                    onDeleteMappingVersion = { viewModel.deleteMappingVersion(it) },
-                    onCompareTwoMappingVersions = { a, b -> viewModel.compareTwoMappingVersions(a, b) },
-                    onRestoreMappingVersion = { e, asOld -> viewModel.restoreMappingVersionIntoCompare(e, asOld) },
-                    onLookupFlagTimeline = { viewModel.lookupFlagTimeline(it) },
-                    onExportMappingHistory = { asJson ->
-                        val content = viewModel.buildMappingHistoryExportText(asJson)
-                        if (content.isNotBlank()) {
-                            pendingTextExportContent = content
-                            pendingTextExportToast = "Saved mapping version history"
-                            genericTextExportLauncher.launch(if (asJson) "Mapping_History.json" else "Mapping_History.txt")
-                        }
-                    }
-                )
+                onLaunchGenericTextSave = { content, toast, fileName ->
+                    pendingTextExportContent = content
+                    pendingTextExportToast = toast
+                    genericTextExportLauncher.launch(fileName)
+                }
             )
         } else {
             if (compareHistory.isNotEmpty()) {
@@ -1308,6 +695,21 @@ fun ToolsScreen(
             },
             onClick = { viewModel.selectTab(AppTab.FLAGS) },
             testTag = "tool_explore_flags"
+        )
+
+        UtilityItem(
+            title = "Global File Manager & Diagnostics",
+            subtitle = "Browse mappings & backups, verify SHA-256 integrity, find duplicates & manage storage",
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.FolderOpen,
+                    contentDescription = null,
+                    tint = theme.infoColor,
+                    modifier = Modifier.size(20.dp)
+                )
+            },
+            onClick = { viewModel.openDiagnostics() },
+            testTag = "tool_open_global_file_manager"
         )
 
         UtilityItem(
@@ -1540,4 +942,444 @@ private fun ToolSwitcherTab(
         )
     }
 }
+
+@Composable
+private fun ToolsQuickLaunchCards(viewModel: MetaToolsViewModel) {
+    val theme = LocalMetaTheme.current
+    Column(verticalArrangement = Arrangement.spacedBy(theme.sectionSpacing)) {
+        QuickLaunchToolCard(
+            title = "JSON Code to Name Converter",
+            subtitle = "Convert numeric-code JSON backups into readable name-based JSON backups with coverage analysis",
+            icon = Icons.Default.AutoFixHigh,
+            iconTint = theme.accent,
+            iconBg = theme.accentContainer,
+            accentBorder = true,
+            testTag = "card_open_code_to_name",
+            onClick = { viewModel.selectToolTab(ActiveToolTab.CODE_TO_NAME_CONVERTER) }
+        )
+        QuickLaunchToolCard(
+            title = "Flag Information",
+            subtitle = "Paste raw flag info, separate into editable cards, copy fields individually, or copy all",
+            icon = Icons.Default.Info,
+            iconTint = theme.accent,
+            iconBg = theme.accentContainer,
+            accentBorder = false,
+            testTag = "card_open_flag_information",
+            onClick = { viewModel.selectToolTab(ActiveToolTab.FLAG_INFORMATION) }
+        )
+        QuickLaunchToolCard(
+            title = "Flag Analysis",
+            subtitle = "Import iBackup/JSON, resolve numeric codes with database, toggle flags, and export",
+            icon = Icons.Default.Search,
+            iconTint = theme.accent,
+            iconBg = theme.accentContainer,
+            accentBorder = false,
+            testTag = "card_open_flag_analysis",
+            onClick = { viewModel.selectToolTab(ActiveToolTab.FLAG_ANALYSIS) }
+        )
+        QuickLaunchToolCard(
+            title = "iBackup ↔ JSON Converter",
+            subtitle = "Convert Instagram iBackup to JSON or package JSON into .ibackup",
+            icon = Icons.Default.SwapVert,
+            iconTint = theme.infoColor,
+            iconBg = theme.infoContainer,
+            accentBorder = false,
+            testTag = "card_open_ibackup_converter",
+            onClick = { viewModel.selectToolTab(ActiveToolTab.IBACKUP_CONVERTER) }
+        )
+        QuickLaunchToolCard(
+            title = "Flag Transfer Manager",
+            subtitle = "Browse File A & B, select & edit individual flags or subflags, resolve conflicts, and export",
+            icon = Icons.Default.DriveFileMove,
+            iconTint = theme.accent,
+            iconBg = theme.accentContainer,
+            accentBorder = true,
+            testTag = "card_open_flag_transfer",
+            onClick = { viewModel.selectToolTab(ActiveToolTab.FLAG_TRANSFER_MANAGER) }
+        )
+        QuickLaunchToolCard(
+            title = "Backup File Maker",
+            subtitle = "Create MetaConfig backups from mapping or scratch; export as iBackup, Standard JSON, InstaAir, or HushGram",
+            icon = Icons.Default.Build,
+            iconTint = theme.accent,
+            iconBg = theme.accentContainer,
+            accentBorder = true,
+            testTag = "card_open_backup_maker",
+            onClick = { viewModel.selectToolTab(ActiveToolTab.BACKUP_FILE_MAKER) }
+        )
+        QuickLaunchToolCard(
+            title = "Mapping Comparator & Backup Updater",
+            subtitle = "Automatically compare a new Instagram mapping with your active mapping, detect new flags and integrate selected entries into an existing backup safely.",
+            icon = Icons.Default.CompareArrows,
+            iconTint = theme.accent,
+            iconBg = theme.accentContainer,
+            accentBorder = true,
+            testTag = "card_open_mapping_updater_studio",
+            onClick = { viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARATOR_BACKUP_UPDATER) }
+        )
+    }
+}
+
+@Composable
+private fun QuickLaunchToolCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    iconTint: Color,
+    iconBg: Color,
+    accentBorder: Boolean,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    val theme = LocalMetaTheme.current
+    Card(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(
+                theme.cardBorderWidth,
+                if (accentBorder) theme.accentBorder else theme.border,
+                RoundedCornerShape(theme.cardRadius)
+            )
+            .testTag(testTag),
+        shape = RoundedCornerShape(theme.cardRadius),
+        colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor())
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(iconBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = theme.textPrimary,
+                    fontFamily = theme.fontHeading,
+                    fontSize = theme.scaledSp(14f),
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = subtitle,
+                    color = theme.textSecondary,
+                    fontFamily = theme.fontBody,
+                    fontSize = theme.scaledSp(12f),
+                    lineHeight = 15.sp
+                )
+            }
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = theme.textTertiary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ToolsComparisonResultsSection(
+    viewModel: MetaToolsViewModel,
+    currentReport: com.example.model.ComparisonReport,
+    onOpenMultiCategoryDialog: () -> Unit,
+    onLaunchSpecializedSave: (String, ExportFileFormat) -> Unit,
+    onOpenExportDialog: (ExportReportType, String?) -> Unit,
+    onDirectSaveReport: (ExportReportType, ExportFileFormat, String?, Boolean) -> Unit,
+    onLaunchGenericTextSave: (String, String, String) -> Unit
+) {
+    val multiFileReport by viewModel.multiFileReport.collectAsStateWithLifecycle()
+    val sessionDiffReport by viewModel.sessionDiffReport.collectAsStateWithLifecycle()
+    val activeResultSection by viewModel.activeResultSection.collectAsStateWithLifecycle()
+    val quickFilter by viewModel.compareQuickFilter.collectAsStateWithLifecycle()
+    val searchQuery by viewModel.compareSearchQuery.collectAsStateWithLifecycle()
+    val compareSearchHistory by viewModel.compareSearchHistory.collectAsStateWithLifecycle()
+    val catalogCategory by viewModel.catalogCategoryFilter.collectAsStateWithLifecycle()
+    val selectedCatalogCategories by viewModel.selectedCatalogCategories.collectAsStateWithLifecycle()
+    val catalogSort by viewModel.catalogSortOption.collectAsStateWithLifecycle()
+    val catalogScope by viewModel.catalogScopeFilter.collectAsStateWithLifecycle()
+    val namespaceFilter by viewModel.namespaceFilter.collectAsStateWithLifecycle()
+    val exactSubflagCount by viewModel.exactSubflagCountFilter.collectAsStateWithLifecycle()
+    val onlyInOneMapping by viewModel.onlyInOneMappingFilter.collectAsStateWithLifecycle()
+    val favoritesOnly by viewModel.favoritesOnlyFilter.collectAsStateWithLifecycle()
+    val favoriteFlagNames by viewModel.favoriteFlagNames.collectAsStateWithLifecycle()
+    val catalogDisplayMode by viewModel.catalogDisplayMode.collectAsStateWithLifecycle()
+    val expandAllCategories by viewModel.expandAllCatalogCategories.collectAsStateWithLifecycle()
+    val selectedResultKeys by viewModel.selectedResultKeys.collectAsStateWithLifecycle()
+    val searchIndex by viewModel.compareSearchIndex.collectAsStateWithLifecycle()
+    val compareHistory by viewModel.compareHistory.collectAsStateWithLifecycle()
+    val governanceAudit by viewModel.governanceAudit.collectAsStateWithLifecycle()
+    val growthForecast by viewModel.growthForecast.collectAsStateWithLifecycle()
+    val mappingSnapshots by viewModel.mappingSnapshots.collectAsStateWithLifecycle()
+    val customRules by viewModel.customValidationRules.collectAsStateWithLifecycle()
+    val bulkValidationResults by viewModel.bulkCategoryValidation.collectAsStateWithLifecycle()
+    val selectedSubFlagKeys by viewModel.selectedSubFlagKeys.collectAsStateWithLifecycle()
+    val frequentlyModified by viewModel.frequentlyModifiedFlags.collectAsStateWithLifecycle()
+    val flagActivityTimeline by viewModel.flagActivityTimeline.collectAsStateWithLifecycle()
+    val activitySearchQuery by viewModel.activitySearchQuery.collectAsStateWithLifecycle()
+    val mappingVersionHistory by viewModel.mappingVersionHistory.collectAsStateWithLifecycle()
+    val flagTimelineQuery by viewModel.flagTimelineQuery.collectAsStateWithLifecycle()
+    val flagTimelineResult by viewModel.flagTimelineResult.collectAsStateWithLifecycle()
+    val changelogDocument by viewModel.currentChangelogDoc.collectAsStateWithLifecycle()
+    val changelogRawText by viewModel.changelogRawText.collectAsStateWithLifecycle()
+    val changelogApplication by viewModel.changelogApplication.collectAsStateWithLifecycle()
+    val changelogVersion by viewModel.changelogVersion.collectAsStateWithLifecycle()
+    val activeChangelogTemplate by viewModel.activeChangelogTemplate.collectAsStateWithLifecycle()
+    val availableChangelogTemplates by viewModel.availableChangelogTemplates.collectAsStateWithLifecycle()
+    val canUndoChangelog by viewModel.canUndoChangelog.collectAsStateWithLifecycle()
+    val canRedoChangelog by viewModel.canRedoChangelog.collectAsStateWithLifecycle()
+    val savedChangelogs by viewModel.savedChangelogs.collectAsStateWithLifecycle()
+    val changelogCompareResult by viewModel.changelogCompareResult.collectAsStateWithLifecycle()
+    val comparisonFilterConfig by viewModel.comparisonFilterConfig.collectAsStateWithLifecycle()
+    val savedFilterPresets by viewModel.savedFilterPresets.collectAsStateWithLifecycle()
+    val analyticsMetrics by viewModel.analyticsMetrics.collectAsStateWithLifecycle()
+    val exportCenterCards by viewModel.exportCenterCards.collectAsStateWithLifecycle()
+    val recentChangelogVersions by viewModel.recentChangelogVersions.collectAsStateWithLifecycle()
+    val ambiguousResolutions by viewModel.ambiguousResolutions.collectAsStateWithLifecycle()
+    val overriddenSplitReliableKeys by viewModel.overriddenSplitReliableKeys.collectAsStateWithLifecycle()
+    val exportCenterHistory by viewModel.exportCenterHistory.collectAsStateWithLifecycle()
+    val exportCenterCompareResult by viewModel.exportCenterCompareResult.collectAsStateWithLifecycle()
+
+    MappingResultSectionsHub(
+        report = currentReport,
+        multiFileReport = multiFileReport,
+        sessionDiffReport = sessionDiffReport,
+        activeSection = activeResultSection,
+        onSelectSection = { viewModel.setActiveResultSection(it) },
+        searchQuery = searchQuery,
+        onSearchQueryChanged = { viewModel.onCompareSearchQueryChanged(it) },
+        onCommitSearchHistory = { viewModel.commitCompareSearchToHistory(it) },
+        onClearSearch = { viewModel.clearCompareSearch() },
+        compareSearchHistory = compareSearchHistory,
+        onClearSearchHistory = { viewModel.clearCompareSearchHistory() },
+        quickFilter = quickFilter,
+        onQuickFilterSelected = { viewModel.setCompareQuickFilter(it) },
+        catalogCategory = catalogCategory,
+        selectedCatalogCategories = selectedCatalogCategories,
+        onSelectCatalogCategory = { viewModel.setCatalogCategoryFilter(it) },
+        onOpenMultiCategoryDialog = onOpenMultiCategoryDialog,
+        catalogSort = catalogSort,
+        onSelectCatalogSort = { viewModel.setCatalogSortOption(it) },
+        catalogScope = catalogScope,
+        onSelectCatalogScope = { viewModel.setCatalogScopeFilter(it) },
+        namespaceFilter = namespaceFilter,
+        onSelectNamespaceFilter = { viewModel.setNamespaceFilter(it) },
+        exactSubflagCount = exactSubflagCount,
+        onSelectExactSubflagCount = { viewModel.setExactSubflagCountFilter(it) },
+        onlyInOneMapping = onlyInOneMapping,
+        onToggleOnlyInOneMapping = { viewModel.setOnlyInOneMappingFilter(it) },
+        favoritesOnly = favoritesOnly,
+        onToggleFavoritesOnly = { viewModel.setFavoritesOnlyFilter(it) },
+        favoriteFlagNames = favoriteFlagNames,
+        onToggleFavoriteFlag = { viewModel.toggleFavoriteFlag(it) },
+        catalogDisplayMode = catalogDisplayMode,
+        onSelectCatalogDisplayMode = { viewModel.setCatalogDisplayMode(it) },
+        expandAllCategories = expandAllCategories,
+        onToggleExpandAllCategories = { viewModel.toggleExpandAllCatalogCategories() },
+        selectedResultKeys = selectedResultKeys,
+        onToggleResultSelection = { viewModel.toggleResultSelection(it) },
+        onClearResultSelection = { viewModel.clearResultSelection() },
+        onBulkCopySelected = { viewModel.bulkCopySelected(currentReport) },
+        selectedSubFlagKeys = selectedSubFlagKeys,
+        onToggleSubFlagSelection = { viewModel.toggleSubFlagSelection(it) },
+        governanceAudit = governanceAudit,
+        growthForecast = growthForecast,
+        snapshots = mappingSnapshots,
+        customRules = customRules,
+        bulkValidationResults = bulkValidationResults,
+        frequentlyModified = frequentlyModified,
+        flagActivityTimeline = flagActivityTimeline,
+        activitySearchQuery = activitySearchQuery,
+        onActivitySearchQueryChange = { viewModel.updateActivitySearchQuery(it) },
+        onCreateSnapshot = { viewModel.createMappingSnapshot(it) },
+        onRestoreSnapshot = { viewModel.restoreMappingSnapshot(it) },
+        onDeleteSnapshot = { viewModel.deleteMappingSnapshot(it) },
+        onAddCustomRule = { n, t, p, c -> viewModel.addCustomValidationRule(n, t, p, c) },
+        onToggleCustomRule = { viewModel.toggleCustomValidationRule(it) },
+        onDeleteCustomRule = { viewModel.deleteCustomValidationRule(it) },
+        onRunBulkCategoryValidation = { viewModel.runBulkCategoryValidation() },
+        onExportSpecialized = { kind, fmt, save ->
+            val content = viewModel.buildSpecializedCompareExport(currentReport, kind, fmt)
+            if (save) {
+                onLaunchSpecializedSave(kind, fmt)
+            } else if (kind.startsWith("SHARE_")) {
+                viewModel.shareText(content, "Share $kind Report")
+            } else {
+                viewModel.copyText(content, "$kind Report")
+            }
+        },
+        onResetSavedFilterPreferences = { viewModel.resetCompareFilterPreferences() },
+        onOpenExportDialog = onOpenExportDialog,
+        onDirectSaveReport = onDirectSaveReport,
+        onDirectCopyReport = { type, fmt, cat ->
+            val content = viewModel.buildExportContentForReport(currentReport, type, fmt, cat)
+            viewModel.copyText(content, type.title)
+        },
+        onDirectShareReport = { type, fmt, cat ->
+            val content = viewModel.buildExportContentForReport(currentReport, type, fmt, cat)
+            viewModel.shareText(content, type.title)
+        },
+        onCopyAllInCategory = { cat -> viewModel.copyAllFlagsInCategory(currentReport, cat) },
+        onOpenFlagDetail = { viewModel.openFlagDetail(it) },
+        onOpenFlagDetailByName = { viewModel.openFlagDetailByName(it) },
+        onCopy = { text, label -> viewModel.copyText(text, label) },
+        onShare = { text, title -> viewModel.shareText(text, title) },
+        onRefreshReindex = { viewModel.refreshAndReindexComparison() },
+        searchIndex = searchIndex,
+        compareHistory = compareHistory,
+        onLoadHistoryRecord = { viewModel.loadHistorySession(it) },
+        onDeleteHistoryRecord = { viewModel.deleteHistorySession(it) },
+        onClearAllHistory = { viewModel.clearAllCompareHistory() },
+        upgradeState = MappingToolUpgradeState(
+            changelogDocument = changelogDocument,
+            changelogRawText = changelogRawText,
+            changelogApplication = changelogApplication,
+            changelogVersion = changelogVersion,
+            activeTemplate = activeChangelogTemplate,
+            availableTemplates = availableChangelogTemplates,
+            canUndoChangelog = canUndoChangelog,
+            canRedoChangelog = canRedoChangelog,
+            savedChangelogs = savedChangelogs,
+            changelogCompareResult = changelogCompareResult,
+            filterConfig = comparisonFilterConfig,
+            savedFilterPresets = savedFilterPresets,
+            analyticsMetrics = analyticsMetrics,
+            versionHistory = mappingVersionHistory,
+            flagTimelineQuery = flagTimelineQuery,
+            flagTimelineResult = flagTimelineResult,
+            exportCenterCards = exportCenterCards,
+            recentChangelogVersions = recentChangelogVersions,
+            ambiguousResolutions = ambiguousResolutions,
+            overriddenSplitReliableKeys = overriddenSplitReliableKeys,
+            exportCenterHistory = exportCenterHistory,
+            exportCenterCompareResult = exportCenterCompareResult
+        ),
+        upgradeCallbacks = MappingToolUpgradeCallbacks(
+            onChangelogAppChange = { viewModel.setChangelogApplication(it) },
+            onChangelogVersionChange = { viewModel.setChangelogVersion(it) },
+            onSelectChangelogTemplate = { viewModel.selectChangelogTemplate(it) },
+            onSaveChangelogTemplate = { viewModel.saveOrUpdateChangelogTemplate(it) },
+            onDeleteChangelogTemplate = { viewModel.deleteChangelogTemplate(it) },
+            onRestoreDefaultTemplates = { viewModel.restoreDefaultChangelogTemplates() },
+            onEditChangelogRaw = { viewModel.editChangelogRawText(it) },
+            onUpdateChangelogCustomSection = { t, b -> viewModel.updateChangelogCustomSection(t, b) },
+            onUndoChangelog = { viewModel.undoChangelogEdit() },
+            onRedoChangelog = { viewModel.redoChangelogEdit() },
+            onRegenerateChangelog = { viewModel.regenerateChangelog() },
+            onCopyChangelogComplete = { viewModel.copyChangelogComplete() },
+            onCopyChangelogSection = { viewModel.copyChangelogSection(it) },
+            onShareChangelogText = { viewModel.shareChangelogAsText() },
+            onShareChangelogFile = { viewModel.shareChangelogAsFile(it) },
+            onSaveChangelogSaf = { fmt ->
+                val doc = changelogDocument
+                val content = viewModel.buildChangelogExportContent(fmt)
+                if (doc != null && content.isNotBlank()) {
+                    onLaunchGenericTextSave(
+                        content,
+                        "Saved ${fmt.label} changelog",
+                        MappingChangelogEngine.suggestedFileName(doc.application, doc.version, fmt.extension)
+                    )
+                }
+            },
+            onSaveChangelogToLibrary = { viewModel.saveCurrentChangelogToLibrary(it) },
+            onLoadSavedChangelog = { viewModel.loadSavedChangelog(it) },
+            onRenameSavedChangelog = { id, title -> viewModel.renameSavedChangelog(id, title) },
+            onDuplicateSavedChangelog = { viewModel.duplicateSavedChangelog(it) },
+            onToggleFavoriteSavedChangelog = { viewModel.toggleSavedChangelogFavorite(it) },
+            onTogglePinSavedChangelog = { viewModel.toggleSavedChangelogPin(it) },
+            onDeleteSavedChangelog = { viewModel.deleteSavedChangelog(it) },
+            onCompareSavedChangelogs = { l, r -> viewModel.compareTwoSavedChangelogs(l, r) },
+            onClearChangelogCompare = { viewModel.clearChangelogCompareResult() },
+            onMultiExportSavedChangelogs = { records, fmt ->
+                val bundled = MappingChangelogEngine.buildMultiChangelogExport(records, fmt)
+                if (bundled.isNotBlank()) {
+                    onLaunchGenericTextSave(
+                        bundled,
+                        "Exported ${records.size} changelogs (${fmt.label})",
+                        "MetaTools_Changelogs_Bundle.${fmt.extension}"
+                    )
+                }
+            },
+            onUpdateFilterConfig = { viewModel.updateComparisonFilterConfig(it) },
+            onResetComparisonFilters = { viewModel.resetComparisonFilters() },
+            onSaveFilterPreset = { viewModel.saveComparisonFilterPreset(it) },
+            onApplyFilterPreset = { viewModel.applyComparisonFilterPreset(it) },
+            onDeleteFilterPreset = { viewModel.deleteComparisonFilterPreset(it) },
+            onRevalidateMapping = { viewModel.revalidateCurrentComparison() },
+            onExportValidationReport = {
+                val txt = viewModel.buildValidationReportText()
+                if (txt.isNotBlank()) {
+                    onLaunchGenericTextSave(txt, "Saved validation report", "Mapping_Validation_Report.txt")
+                }
+            },
+            onSendToBackupUpdater = { viewModel.sendComparisonToBackupUpdater() },
+            onSaveMappingVersion = { isNew, lbl, ver -> viewModel.saveCurrentMappingVersion(isNew, lbl, ver) },
+            onRenameMappingVersion = { id, lbl, ver -> viewModel.renameMappingVersion(id, lbl, ver) },
+            onDeleteMappingVersion = { viewModel.deleteMappingVersion(it) },
+            onCompareTwoMappingVersions = { a, b -> viewModel.compareTwoMappingVersions(a, b) },
+            onRestoreMappingVersion = { e, asOld -> viewModel.restoreMappingVersionIntoCompare(e, asOld) },
+            onLookupFlagTimeline = { viewModel.lookupFlagTimeline(it) },
+            onExportMappingHistory = { asJson ->
+                val content = viewModel.buildMappingHistoryExportText(asJson)
+                if (content.isNotBlank()) {
+                    onLaunchGenericTextSave(
+                        content,
+                        "Saved mapping version history",
+                        if (asJson) "Mapping_History.json" else "Mapping_History.txt"
+                    )
+                }
+            },
+            exportCenterCallbacks = ExportCenterUiCallbacks(
+                onSearchChange = { type, q -> viewModel.updateExportCenterSearch(type, q) },
+                onToggleCategory = { type, cat -> viewModel.toggleExportCenterCategory(type, cat) },
+                onClearCategories = { type -> viewModel.clearExportCenterCategories(type) },
+                onSortChange = { type, sort -> viewModel.setExportCenterSort(type, sort) },
+                onToggleIncludeMetadata = { type, inc -> viewModel.setExportCenterIncludeMetadata(type, inc) },
+                onToggleIncludeTimestamp = { type, inc -> viewModel.setExportCenterIncludeTimestamp(type, inc) },
+                onToggleEntrySelection = { type, key -> viewModel.toggleExportCenterEntrySelection(type, key) },
+                onSelectAllEntries = { type -> viewModel.selectAllExportCenterEntries(type) },
+                onDeselectAllEntries = { type -> viewModel.deselectAllExportCenterEntries(type) },
+                onEditText = { type, txt -> viewModel.editExportCenterText(type, txt) },
+                onResetText = { type -> viewModel.resetExportCenterText(type) },
+                onCopyCard = { type, selOnly -> viewModel.copyExportCenterCard(type, selOnly) },
+                onShareCardText = { type, selOnly -> viewModel.shareExportCenterCardText(type, selOnly) },
+                onShareCardFile = { type, fmt, selOnly -> viewModel.shareExportCenterCardFile(type, fmt, selOnly) },
+                onExportCardSaf = { type, fmt, selOnly ->
+                    val content = viewModel.buildExportCenterContent(type, fmt, selOnly)
+                    if (content.isNotBlank()) {
+                        onLaunchGenericTextSave(
+                            content,
+                            "Exported ${type.shortLabel} (.${fmt.extension})",
+                            viewModel.suggestedExportCenterFileName(type, fmt, selOnly)
+                        )
+                    }
+                },
+                onSaveCardToHistory = { type -> viewModel.saveExportCenterCardToHistory(type) },
+                onReopenHistoryRecord = { rec -> viewModel.reopenExportCenterHistoryRecord(rec) },
+                onDeleteHistoryRecord = { id -> viewModel.deleteExportCenterHistoryRecord(id) },
+                onCompareHistoryRecords = { l, r -> viewModel.compareExportCenterHistoryRecords(l, r) },
+                onClearHistoryCompare = { viewModel.clearExportCenterCompareResult() },
+                onResolveAmbiguousMatch = { key, act -> viewModel.resolveAmbiguousMatch(key, act) },
+                onToggleSplitReliableRename = { key -> viewModel.toggleSplitReliableRename(key) },
+                onCommitVersionPreset = { ver -> viewModel.commitChangelogVersionPreset(ver) },
+                onSelectRecentVersion = { ver -> viewModel.setChangelogVersion(ver) }
+            )
+        )
+    )
+}
+
 

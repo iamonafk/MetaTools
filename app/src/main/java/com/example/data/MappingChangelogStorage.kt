@@ -2,11 +2,13 @@ package com.example.data
 
 import android.content.Context
 import com.example.model.CategoryOrderMode
+import com.example.model.ChangelogExportType
 import com.example.model.ChangelogSortMode
 import com.example.model.ChangelogSummaryCounts
 import com.example.model.ChangelogTemplateConfig
 import com.example.model.CompareScopeMode
 import com.example.model.ComparisonFilterConfig
+import com.example.model.ExportCenterHistoryRecord
 import com.example.model.SavedChangelogRecord
 import com.example.model.SavedChangelogRevision
 import org.json.JSONArray
@@ -22,10 +24,12 @@ object MappingChangelogStorage {
     private const val DIR_NAME = "mapping_changelog"
     private const val TEMPLATES_FILE = "templates.json"
     private const val CHANGELOGS_FILE = "saved_changelogs.json"
+    private const val EXPORT_CENTER_HISTORY_FILE = "export_center_history.json"
     private const val FILTERS_FILE = "filter_presets.json"
     private const val PREFS_NAME = "metatools_changelog_prefs"
     private const val KEY_ACTIVE_TEMPLATE_ID = "active_template_id"
     private const val KEY_LAST_APP_NAME = "last_changelog_app_name"
+    private const val KEY_RECENT_VERSIONS = "recent_changelog_versions"
 
     private fun dir(context: Context): File = File(context.filesDir, DIR_NAME).apply { mkdirs() }
 
@@ -56,6 +60,25 @@ object MappingChangelogStorage {
     fun saveLastApplicationName(context: Context, name: String) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit().putString(KEY_LAST_APP_NAME, name.ifBlank { "Instagram" }).apply()
+    }
+
+    fun loadRecentVersions(context: Context): List<String> {
+        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_RECENT_VERSIONS, null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { arr.optString(it).trim().takeIf { v -> v.isNotEmpty() } }
+        }.getOrDefault(emptyList())
+    }
+
+    fun recordRecentVersion(context: Context, version: String): List<String> {
+        val clean = version.trim()
+        val existing = loadRecentVersions(context)
+        if (clean.isEmpty()) return existing
+        val updated = (listOf(clean) + existing.filterNot { it == clean }).take(10)
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putString(KEY_RECENT_VERSIONS, JSONArray(updated).toString()).apply()
+        return updated
     }
 
     fun loadTemplates(context: Context): List<ChangelogTemplateConfig> {
@@ -283,5 +306,52 @@ object MappingChangelogStorage {
             })
         }
         atomicWrite(File(dir(context), FILTERS_FILE), arr.toString())
+    }
+
+    fun loadExportCenterHistory(context: Context): List<ExportCenterHistoryRecord> {
+        val file = File(dir(context), EXPORT_CENTER_HISTORY_FILE)
+        if (!file.exists()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(file.readText(Charsets.UTF_8))
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                val type = runCatching {
+                    ChangelogExportType.valueOf(o.optString("exportType"))
+                }.getOrDefault(ChangelogExportType.NEW_UNIVERSAL_FLAGS)
+                ExportCenterHistoryRecord(
+                    id = o.optString("id"),
+                    exportType = type,
+                    title = o.optString("title"),
+                    application = o.optString("application", "Instagram"),
+                    version = o.optString("version", ""),
+                    entryCount = o.optInt("entryCount", 0),
+                    categoryCount = o.optInt("categoryCount", 0),
+                    txtContent = o.optString("txtContent", ""),
+                    jsonContent = o.optString("jsonContent", ""),
+                    htmlContent = o.optString("htmlContent", ""),
+                    createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                )
+            }.sortedByDescending { it.createdAt }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveExportCenterHistory(context: Context, records: List<ExportCenterHistoryRecord>) {
+        val arr = JSONArray()
+        records.take(40).forEach { rec ->
+            arr.put(JSONObject().apply {
+                put("id", rec.id)
+                put("exportType", rec.exportType.name)
+                put("title", rec.title)
+                put("application", rec.application)
+                put("version", rec.version)
+                put("entryCount", rec.entryCount)
+                put("categoryCount", rec.categoryCount)
+                put("txtContent", rec.txtContent)
+                put("jsonContent", rec.jsonContent)
+                put("htmlContent", rec.htmlContent)
+                put("createdAt", rec.createdAt)
+            })
+        }
+        atomicWrite(File(dir(context), EXPORT_CENTER_HISTORY_FILE), arr.toString())
     }
 }

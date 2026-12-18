@@ -122,6 +122,10 @@ fun FlagsScreen(
     val validationReport by studio.validationReport.collectAsStateWithLifecycle()
     val comparisonReport by studio.comparisonReport.collectAsStateWithLifecycle()
     val analyticsReport by studio.analyticsReport.collectAsStateWithLifecycle()
+    val universalProvenance by studio.universalProvenance.collectAsStateWithLifecycle()
+    val subProvenance by studio.subProvenance.collectAsStateWithLifecycle()
+    val backupSessions by studio.backupSessions.collectAsStateWithLifecycle()
+    val activeBackupSessionFilter by studio.activeBackupSessionFilter.collectAsStateWithLifecycle()
     val preferences by studio.preferences.collectAsStateWithLifecycle()
     val hasRecoverableDraft by studio.hasRecoverableDraft.collectAsStateWithLifecycle()
     val hasUnsavedDraftChanges by studio.hasUnsavedDraftChanges.collectAsStateWithLifecycle()
@@ -141,6 +145,7 @@ fun FlagsScreen(
     var showSelectionDialog by remember { mutableStateOf(false) }
     var showBulkEditDialog by remember { mutableStateOf(false) }
     var showPrefsDialog by remember { mutableStateOf(false) }
+    var showBackupsManagerDialog by remember { mutableStateOf(false) }
     var showSearchOptionsBar by remember { mutableStateOf(false) }
 
     // SAF Pending Export buffer
@@ -259,6 +264,12 @@ fun FlagsScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             QuickStudioChip("Import", theme.accent, { showImportDialog = true }, "studio_import_btn")
+            QuickStudioChip(
+                label = if (backupSessions.isNotEmpty()) "Backups (${backupSessions.size})" else "Backups",
+                color = if (activeBackupSessionFilter != null || backupSessions.isNotEmpty()) theme.infoColor else theme.textSecondary,
+                onClick = { showBackupsManagerDialog = true },
+                testTag = "studio_backups_btn"
+            )
             QuickStudioChip("Export", theme.infoColor, { exportDialogConfig = FlagsExportScope.ALL_FLAGS to null }, "studio_export_btn")
             QuickStudioChip(
                 label = if (canUndo) "Undo" else "Undo",
@@ -744,6 +755,8 @@ fun FlagsScreen(
                             newFlagCodes = newFlagCodes,
                             workingEdits = workingEdits,
                             baselineMap = baselineMap,
+                            universalProvenance = universalProvenance,
+                            subProvenance = subProvenance,
                             buildRuntimeView = { studio.buildRuntimeView(it) },
                             onToggleCategory = { viewModel.toggleCategory(it) },
                             onLoadMoreCategory = { viewModel.loadMoreCategoryFlags(it) },
@@ -955,7 +968,9 @@ fun FlagsScreen(
             favoriteLabels,
             favoriteNotes,
             categoryOverrides,
-            newFlagCodes
+            newFlagCodes,
+            universalProvenance[uFlag.code],
+            subProvenance
         ) {
             studio.buildRuntimeView(uFlag)
         }
@@ -1014,13 +1029,30 @@ fun FlagsScreen(
             onPickSafFile = { safImportLauncher.launch(arrayOf("application/json", "text/*", "*/*")) },
             onLoadClipboard = { studio.previewImportFromClipboard() },
             onParseRawJson = { studio.previewImportFromRawJson(it, "Pasted Config JSON") },
-            onApplyMerge = { mode, sc, cat, fav ->
-                studio.applyImportPreview(mode, sc, cat, fav)
+            onApplyMerge = { mode, sc, cat, fav, selKeys ->
+                studio.applyImportPreview(mode, sc, cat, fav, selKeys)
                 showImportDialog = false
             },
             onRollbackLastImport = { studio.rollbackLastImport() },
             onClearPreview = { studio.dismissImportPreview() },
             onDismiss = { showImportDialog = false }
+        )
+    }
+
+    if (showBackupsManagerDialog) {
+        BackupProvenanceManagerDialog(
+            sessions = backupSessions,
+            universalProvenance = universalProvenance,
+            subProvenance = subProvenance,
+            activeSessionFilterId = activeBackupSessionFilter,
+            activeFilterMode = filterMode,
+            selectedUniversalCount = selectedUniversalCodes.size,
+            onSelectFilterMode = { fm -> studio.setFilterMode(fm) },
+            onSelectSessionFilter = { sessId -> studio.setBackupSessionFilter(sessId) },
+            onClearSelectedProvenance = { studio.clearSelectedProvenance(selectedUniversalCodes) },
+            onClearSessionProvenance = { sessId -> studio.clearSessionProvenance(sessId) },
+            onClearAllProvenance = { studio.clearAllProvenance() },
+            onDismiss = { showBackupsManagerDialog = false }
         )
     }
 
@@ -1155,6 +1187,8 @@ private fun StudioCategoriesBrowserView(
     newFlagCodes: Set<String>,
     workingEdits: Map<String, WorkingSubEdit>,
     baselineMap: Map<String, Map<String, BaselineSubParam>>,
+    universalProvenance: Map<String, BackupProvenanceRecord>,
+    subProvenance: Map<String, BackupProvenanceRecord>,
     buildRuntimeView: (UniversalFlag) -> UniversalFlagRuntimeView,
     onToggleCategory: (String) -> Unit,
     onLoadMoreCategory: (String) -> Unit,
@@ -1277,7 +1311,9 @@ private fun StudioCategoriesBrowserView(
                             favoriteLabels,
                             favoriteNotes,
                             categoryOverrides,
-                            newFlagCodes
+                            newFlagCodes,
+                            universalProvenance[flag.code],
+                            subProvenance
                         ) {
                             buildRuntimeView(flag)
                         }
