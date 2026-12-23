@@ -21,7 +21,8 @@ enum class CategoryOrderMode(val label: String) {
 enum class ChangelogExportFormat(val extension: String, val mimeType: String, val label: String) {
     TXT("txt", "text/plain", "TXT"),
     JSON("json", "application/json", "JSON"),
-    HTML("html", "text/html", "HTML")
+    HTML("html", "text/html", "HTML"),
+    PDF("pdf", "application/pdf", "PDF")
 }
 
 enum class ChangelogSectionType(val title: String) {

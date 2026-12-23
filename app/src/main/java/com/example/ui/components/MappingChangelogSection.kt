@@ -54,18 +54,36 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import android.content.Intent
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.ChangelogPdfEngine
 import com.example.model.AmbiguousResolutionAction
 import com.example.model.ChangelogCompareResult
+import com.example.model.ChangelogDesignRegistry
 import com.example.model.ChangelogDocument
 import com.example.model.ChangelogExportFormat
 import com.example.model.ChangelogExportType
+import com.example.model.ChangelogMode
 import com.example.model.ChangelogSectionType
 import com.example.model.ChangelogTemplateConfig
 import com.example.model.ComparisonReport
 import com.example.model.ExportCenterCardData
 import com.example.model.ExportCenterHistoryRecord
 import com.example.model.SavedChangelogRecord
+import com.example.ui.components.changelog.ChangelogCustomizeTemplateDialog
+import com.example.ui.components.changelog.ChangelogDesignControlBar
+import com.example.ui.components.changelog.ChangelogPdfPageEditorDialog
+import com.example.ui.components.changelog.StyledChangelogInlinePreview
 import com.example.ui.theme.LocalMetaTheme
+import com.example.viewmodel.ChangelogDesignEvent
+import com.example.viewmodel.ChangelogDesignViewModel
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -116,12 +134,87 @@ fun MappingChangelogSection(
     exportCenterCallbacks: ExportCenterUiCallbacks = ExportCenterUiCallbacks()
 ) {
     val theme = LocalMetaTheme.current
+    val context = LocalContext.current
+    val activityOwner = context as? ComponentActivity
+    val designVm: ChangelogDesignViewModel = if (activityOwner != null) {
+        viewModel(viewModelStoreOwner = activityOwner)
+    } else {
+        viewModel()
+    }
+
+    val designTemplates by designVm.availableDesignTemplates.collectAsStateWithLifecycle()
+    val activeDesignId by designVm.activeDesignTemplateId.collectAsStateWithLifecycle()
+    val changelogMode by designVm.changelogMode.collectAsStateWithLifecycle()
+    val separateSection by designVm.separateSection.collectAsStateWithLifecycle()
+    val customizationsByTpl by designVm.customizationsByTemplateId.collectAsStateWithLifecycle()
+    val activePageDoc by designVm.activePageDocument.collectAsStateWithLifecycle()
+
+    val activeDesignTemplate = remember(designTemplates, activeDesignId) {
+        designTemplates.firstOrNull { it.id == activeDesignId } ?: ChangelogDesignRegistry.template1
+    }
+    val activeVisualStyle = remember(activeDesignTemplate, customizationsByTpl) {
+        customizationsByTpl[activeDesignTemplate.id] ?: activeDesignTemplate.defaultStyle
+    }
+    val isTemplate1Default = activeDesignTemplate.id == ChangelogDesignRegistry.TEMPLATE_1_ID &&
+        activeVisualStyle == ChangelogDesignRegistry.template1.defaultStyle
+
+    var showCustomizeDialog by remember { mutableStateOf(false) }
     var editorMode by remember { mutableStateOf(false) }
     var showTemplateDialog by remember { mutableStateOf(false) }
     var showSaveDialog by remember { mutableStateOf(false) }
     var showCustomSectionBox by remember { mutableStateOf(false) }
     var shareFileMenuExpanded by remember { mutableStateOf(false) }
     var safSaveMenuExpanded by remember { mutableStateOf(false) }
+    var pendingStyledHtmlContent by remember { mutableStateOf<String?>(null) }
+
+    val pdfExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        if (uri != null) {
+            designVm.writePendingPdfToUri(uri)
+        }
+    }
+
+    val styledHtmlExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/html")
+    ) { uri ->
+        val html = pendingStyledHtmlContent
+        pendingStyledHtmlContent = null
+        if (uri != null && html != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri, "w")?.use { out ->
+                    out.write(html.toByteArray(Charsets.UTF_8))
+                }
+            }.onSuccess {
+                Toast.makeText(context, "Exported styled HTML changelog", Toast.LENGTH_SHORT).show()
+            }.onFailure { err ->
+                Toast.makeText(context, "HTML export failed: ${err.message}", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    LaunchedEffect(designVm) {
+        designVm.events.collect { event ->
+            when (event) {
+                is ChangelogDesignEvent.Toast -> {
+                    Toast.makeText(context, event.message, Toast.LENGTH_SHORT).show()
+                }
+                is ChangelogDesignEvent.SharePdf -> {
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/pdf"
+                        putExtra(Intent.EXTRA_STREAM, event.uri)
+                        putExtra(Intent.EXTRA_SUBJECT, event.title)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    runCatching {
+                        context.startActivity(Intent.createChooser(shareIntent, event.title))
+                    }.onFailure {
+                        Toast.makeText(context, "Unable to open share sheet.", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
 
     var customTitleDraft by remember(document?.customSectionTitle) {
         mutableStateOf(document?.customSectionTitle.orEmpty())
@@ -365,8 +458,62 @@ fun MappingChangelogSection(
             }
         }
 
+        // 1B. Design Templates (Template 1 / GG Template T2 / Future), Dual Modes & PDF Controls
+        ChangelogDesignControlBar(
+            availableTemplates = designTemplates,
+            activeTemplateId = activeDesignTemplate.id,
+            mode = changelogMode,
+            separateSection = separateSection,
+            onSelectTemplate = { designVm.selectDesignTemplate(it) },
+            onSelectMode = { designVm.selectChangelogMode(it) },
+            onSelectSeparateSection = { designVm.selectSeparateSection(it) },
+            onOpenCustomizeTemplate = { showCustomizeDialog = true },
+            onOpenPageEditor = {
+                designVm.openPageEditorForDocument(document, activeTemplate)
+            },
+            onExportPdfDirect = {
+                val paged = ChangelogPdfEngine.buildPagedDocument(
+                    doc = document,
+                    templateConfig = activeTemplate,
+                    designTemplate = activeDesignTemplate,
+                    style = activeVisualStyle,
+                    mode = changelogMode,
+                    separateSection = separateSection
+                )
+                val fileName = designVm.stagePageDocumentForPdfExport(paged, activeVisualStyle)
+                pdfExportLauncher.launch(fileName)
+            }
+        )
+
         // Dedicated Changelog Export Center (4 Independent Export Cards)
         if (report != null && exportCenterCards.isNotEmpty()) {
+            val wrappedExportCenterCallbacks = remember(exportCenterCallbacks, exportCenterCards, activeDesignTemplate, activeVisualStyle) {
+                exportCenterCallbacks.copy(
+                    onExportCardSaf = { type, fmt, selOnly ->
+                        if (fmt == ChangelogExportFormat.PDF) {
+                            exportCenterCards[type]?.let { card -> designVm.openPageEditorForCard(card) }
+                        } else if (fmt == ChangelogExportFormat.HTML && !isTemplate1Default) {
+                            exportCenterCards[type]?.let { card ->
+                                val paged = ChangelogPdfEngine.buildPagedDocumentFromCard(card, activeDesignTemplate, activeVisualStyle)
+                                pendingStyledHtmlContent = ChangelogPdfEngine.renderHtmlWithDesign(paged, activeVisualStyle)
+                                styledHtmlExportLauncher.launch("${card.application}_${card.type.fileSlug}.html")
+                            }
+                        } else {
+                            exportCenterCallbacks.onExportCardSaf(type, fmt, selOnly)
+                        }
+                    },
+                    onShareCardFile = { type, fmt, selOnly ->
+                        if (fmt == ChangelogExportFormat.PDF) {
+                            exportCenterCards[type]?.let { card ->
+                                val paged = ChangelogPdfEngine.buildPagedDocumentFromCard(card, activeDesignTemplate, activeVisualStyle)
+                                designVm.sharePdfForPageDocument(paged, activeVisualStyle)
+                            }
+                        } else {
+                            exportCenterCallbacks.onShareCardFile(type, fmt, selOnly)
+                        }
+                    }
+                )
+            }
             ChangelogExportCenterSection(
                 report = report,
                 cards = exportCenterCards,
@@ -376,7 +523,7 @@ fun MappingChangelogSection(
                 overriddenSplitReliableKeys = overriddenSplitReliableKeys,
                 exportHistory = exportCenterHistory,
                 historyCompareResult = exportCenterCompareResult,
-                callbacks = exportCenterCallbacks
+                callbacks = wrappedExportCenterCallbacks
             )
         }
 
@@ -420,7 +567,19 @@ fun MappingChangelogSection(
                             text = { Text("Share as .${fmt.extension} (${fmt.label})", color = theme.textPrimary, fontSize = theme.scaledSp(12f)) },
                             onClick = {
                                 shareFileMenuExpanded = false
-                                onShareFile(fmt)
+                                if (fmt == ChangelogExportFormat.PDF) {
+                                    val paged = ChangelogPdfEngine.buildPagedDocument(
+                                        doc = document,
+                                        templateConfig = activeTemplate,
+                                        designTemplate = activeDesignTemplate,
+                                        style = activeVisualStyle,
+                                        mode = changelogMode,
+                                        separateSection = separateSection
+                                    )
+                                    designVm.sharePdfForPageDocument(paged, activeVisualStyle)
+                                } else {
+                                    onShareFile(fmt)
+                                }
                             }
                         )
                     }
@@ -446,7 +605,22 @@ fun MappingChangelogSection(
                             text = { Text("Save .${fmt.extension} (${fmt.label})", color = theme.textPrimary, fontSize = theme.scaledSp(12f)) },
                             onClick = {
                                 safSaveMenuExpanded = false
-                                onSaveExportViaSaf(fmt)
+                                if (fmt == ChangelogExportFormat.PDF) {
+                                    designVm.openPageEditorForDocument(document, activeTemplate)
+                                } else if (fmt == ChangelogExportFormat.HTML && !isTemplate1Default) {
+                                    val paged = ChangelogPdfEngine.buildPagedDocument(
+                                        doc = document,
+                                        templateConfig = activeTemplate,
+                                        designTemplate = activeDesignTemplate,
+                                        style = activeVisualStyle,
+                                        mode = changelogMode,
+                                        separateSection = separateSection
+                                    )
+                                    pendingStyledHtmlContent = ChangelogPdfEngine.renderHtmlWithDesign(paged, activeVisualStyle)
+                                    styledHtmlExportLauncher.launch("${document.application}_changelog.html")
+                                } else {
+                                    onSaveExportViaSaf(fmt)
+                                }
                             }
                         )
                     }
@@ -507,11 +681,25 @@ fun MappingChangelogSection(
                 )
             }
         } else {
-            StructuredChangelogPreview(
-                document = document,
-                template = activeTemplate,
-                onCopySection = onCopySection
-            )
+            if (!isTemplate1Default || changelogMode == ChangelogMode.SEPARATE) {
+                StyledChangelogInlinePreview(
+                    document = document,
+                    templateConfig = activeTemplate,
+                    designTemplate = activeDesignTemplate,
+                    style = activeVisualStyle,
+                    mode = changelogMode,
+                    separateSection = separateSection,
+                    onOpenFullPageEditor = {
+                        designVm.openPageEditorForDocument(document, activeTemplate)
+                    }
+                )
+            } else {
+                StructuredChangelogPreview(
+                    document = document,
+                    template = activeTemplate,
+                    onCopySection = onCopySection
+                )
+            }
         }
 
         // 4. Saved Changelogs Library & Comparison
@@ -551,6 +739,49 @@ fun MappingChangelogSection(
             defaultTitle = defTitle,
             onDismiss = { showSaveDialog = false },
             onSave = onSaveToLibrary
+        )
+    }
+
+    if (showCustomizeDialog) {
+        ChangelogCustomizeTemplateDialog(
+            availableTemplates = designTemplates,
+            selectedTemplateId = activeDesignTemplate.id,
+            customizationsByTemplateId = customizationsByTpl,
+            sampleDocument = document,
+            templateConfig = activeTemplate,
+            mode = changelogMode,
+            separateSection = separateSection,
+            onSelectTemplate = { designVm.selectDesignTemplate(it) },
+            onSaveChanges = { tplId, style ->
+                designVm.saveTemplateCustomization(tplId, style, showToast = true)
+            },
+            onApplyChanges = { tplId, style ->
+                designVm.saveTemplateCustomization(tplId, style, showToast = true)
+                showCustomizeDialog = false
+            },
+            onResetToDefault = { tplId ->
+                designVm.resetTemplateCustomization(tplId)
+                designVm.styleForTemplate(tplId)
+            },
+            onDismiss = { showCustomizeDialog = false }
+        )
+    }
+
+    activePageDoc?.let { pageDoc ->
+        ChangelogPdfPageEditorDialog(
+            pageDocument = pageDoc,
+            style = activeVisualStyle,
+            onSaveChanges = { updated ->
+                designVm.saveEditedPageDocument(updated)
+            },
+            onExportPdf = { editedDoc, style ->
+                val fileName = designVm.stagePageDocumentForPdfExport(editedDoc, style)
+                pdfExportLauncher.launch(fileName)
+            },
+            onSharePdf = { editedDoc, style ->
+                designVm.sharePdfForPageDocument(editedDoc, style)
+            },
+            onDismiss = { designVm.closePageEditor() }
         )
     }
 }

@@ -365,6 +365,14 @@ object MappingChangelogExportCenterEngine {
                 options = card.options,
                 timestampMillis = card.timestampMillis
             )
+            ChangelogExportFormat.PDF -> formatTxt(
+                type = card.type,
+                application = card.application,
+                version = card.version,
+                entries = entries,
+                options = card.options,
+                timestampMillis = card.timestampMillis
+            )
         }
     }
 

@@ -144,7 +144,8 @@ enum class ActiveToolTab {
     IBACKUP_CONVERTER,
     FLAG_TRANSFER_MANAGER,
     BACKUP_FILE_MAKER,
-    MAPPING_COMPARATOR_BACKUP_UPDATER
+    MAPPING_COMPARATOR_BACKUP_UPDATER,
+    BACKUP_MERGE_TOOL
 }
 
 data class CategoryCountsSummary(
@@ -3383,6 +3384,7 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
             ChangelogExportFormat.TXT -> MappingChangelogEngine.formatAsTxt(doc, tpl)
             ChangelogExportFormat.JSON -> MappingChangelogEngine.formatAsJson(doc, tpl)
             ChangelogExportFormat.HTML -> MappingChangelogEngine.formatAsHtml(doc, tpl)
+            ChangelogExportFormat.PDF -> MappingChangelogEngine.formatAsTxt(doc, tpl)
         }
     }
 

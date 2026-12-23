@@ -16,4 +16,8 @@
     <string name="tool_updater_menu_cd">Studio options menu</string>
     <string name="tool_updater_scroll_top_cd">Scroll to beginning</string>
     <string name="tool_updater_save_session_cd">Save studio session</string>
+    <string name="tool_backup_merge_title">Backup Merge Tool</string>
+    <string name="tool_backup_merge_short_tab">Backup Merge</string>
+    <string name="tool_backup_merge_description">Merge 2–50+ JSON and iBackup files into one combined backup with conflict resolution and user-selected output format.</string>
+    <string name="tool_backup_merge_back_cd">Back to Tools</string>
 </resources>

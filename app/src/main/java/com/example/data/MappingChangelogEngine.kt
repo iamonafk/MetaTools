@@ -873,6 +873,9 @@ object MappingChangelogEngine {
                 }
                 "<!DOCTYPE html><html><body style=\"background:#0b0e14;color:#e6edf3;font-family:sans-serif;padding:20px;\">$body</body></html>"
             }
+            ChangelogExportFormat.PDF -> records.joinToString("\n\n====================\n\n") { rec ->
+                "### ${rec.title}\n${rec.txtContent}"
+            }
         }
     }
 

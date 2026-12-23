@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.MergeType
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Button
@@ -157,6 +158,14 @@ fun ToolsScreen(
 
     if (activeToolTab == ActiveToolTab.MAPPING_COMPARATOR_BACKUP_UPDATER) {
         MappingComparatorBackupUpdaterScreen(
+            onBack = { viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARE) },
+            modifier = modifier
+        )
+        return
+    }
+
+    if (activeToolTab == ActiveToolTab.BACKUP_MERGE_TOOL) {
+        BackupMergeToolScreen(
             onBack = { viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARE) },
             modifier = modifier
         )
@@ -399,6 +408,13 @@ fun ToolsScreen(
                 isSelected = activeToolTab == ActiveToolTab.MAPPING_COMPARATOR_BACKUP_UPDATER,
                 onClick = { viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARATOR_BACKUP_UPDATER) },
                 testTag = "tab_mapping_updater_studio"
+            )
+            ToolSwitcherTab(
+                title = stringResource(R.string.tool_backup_merge_short_tab),
+                icon = Icons.Default.MergeType,
+                isSelected = activeToolTab == ActiveToolTab.BACKUP_MERGE_TOOL,
+                onClick = { viewModel.selectToolTab(ActiveToolTab.BACKUP_MERGE_TOOL) },
+                testTag = "tab_backup_merge_tool"
             )
         }
 
@@ -1016,6 +1032,16 @@ private fun ToolsQuickLaunchCards(viewModel: MetaToolsViewModel) {
             accentBorder = true,
             testTag = "card_open_mapping_updater_studio",
             onClick = { viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARATOR_BACKUP_UPDATER) }
+        )
+        QuickLaunchToolCard(
+            title = stringResource(R.string.tool_backup_merge_title),
+            subtitle = stringResource(R.string.tool_backup_merge_description),
+            icon = Icons.Default.MergeType,
+            iconTint = theme.accent,
+            iconBg = theme.accentContainer,
+            accentBorder = true,
+            testTag = "card_open_backup_merge_tool",
+            onClick = { viewModel.selectToolTab(ActiveToolTab.BACKUP_MERGE_TOOL) }
         )
     }
 }
