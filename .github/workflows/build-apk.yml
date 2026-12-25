@@ -68,10 +68,29 @@ jobs:
           fi
           echo "Temporary debug keystore verified."
 
+      - name: Prepare google-services.json (optional secret)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            echo "Writing app/google-services.json from GOOGLE_SERVICES_JSON secret..."
+            mkdir -p app
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          fi
+          if [ ! -f "app/google-services.json" ]; then
+            echo "::warning ::app/google-services.json is missing. Build will continue, but Direct Google Sign-In will report unconfigured until a valid google-services.json with a Web OAuth client (client_type 3) is provided."
+          elif ! grep -q '"client_type"[[:space:]]*:[[:space:]]*3' app/google-services.json; then
+            echo "::warning ::app/google-services.json exists but has no OAuth Web client (client_type: 3). Direct Google Sign-In will report unconfigured."
+          else
+            echo "Verified app/google-services.json contains a Web OAuth client (client_type: 3)."
+          fi
+
       - name: Build debug APK
+        id: build_apk
         run: gradle :app:assembleDebug --stacktrace --no-daemon
 
       - name: Validate debug APK
+        id: validate_apk
         run: |
           EXPECTED_APK="app/build/outputs/apk/debug/app-debug.apk"
           if [ -f "$EXPECTED_APK" ] && [ -s "$EXPECTED_APK" ]; then
@@ -89,6 +108,7 @@ jobs:
           fi
 
       - name: Upload debug APK artifact
+        id: upload_artifact
         uses: actions/upload-artifact@v4
         with:
           name: app-debug-apk
@@ -141,11 +161,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          BUILD_OUTCOME="${{ steps.build_apk.outcome }}"
+          VALIDATE_OUTCOME="${{ steps.validate_apk.outcome }}"
+          UPLOAD_OUTCOME="${{ steps.upload_artifact.outcome }}"
           RELEASE_OUTCOME="${{ steps.publish_release.outcome }}"
           TAG="debug-apk-build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
           ASSET_NAME="${{ steps.prepare_asset.outputs.asset_name }}"
 
-          if [ "$RELEASE_OUTCOME" = "success" ]; then
+          if [ "$BUILD_OUTCOME" != "success" ]; then
+            echo "::error ::Debug APK build did not succeed (outcome: $BUILD_OUTCOME). Artifact upload and GitHub Release publishing were skipped."
+            echo "### ❌ Debug APK Build Failed" >> $GITHUB_STEP_SUMMARY
+            echo "The debug APK build failed (outcome: \`$BUILD_OUTCOME\`). No **app-debug-apk** artifact or GitHub Release was produced." >> $GITHUB_STEP_SUMMARY
+          elif [ "$VALIDATE_OUTCOME" != "success" ] || [ "$UPLOAD_OUTCOME" != "success" ]; then
+            echo "::error ::Debug APK validation or artifact upload did not succeed (validate: $VALIDATE_OUTCOME, upload: $UPLOAD_OUTCOME)."
+            echo "### ❌ Artifact Validation / Upload Failed" >> $GITHUB_STEP_SUMMARY
+            echo "The build finished, but APK validation (\`$VALIDATE_OUTCOME\`) or artifact upload (\`$UPLOAD_OUTCOME\`) failed. GitHub Release publishing was skipped." >> $GITHUB_STEP_SUMMARY
+          elif [ "$RELEASE_OUTCOME" = "success" ]; then
             echo "GitHub Release published successfully."
             RELEASE_URL=$(gh release view "$TAG" --json url --jq '.url')
             RELEASE_TITLE=$(gh release view "$TAG" --json name --jq '.name')
@@ -160,9 +191,9 @@ jobs:
             echo "- **APK Filename**: \`$ASSET_NAME\`" >> $GITHUB_STEP_SUMMARY
             echo "- **Direct Release URL**: [$RELEASE_URL]($RELEASE_URL)" >> $GITHUB_STEP_SUMMARY
           else
-            echo "::warning ::GitHub Release publishing was not completed or failed."
+            echo "::warning ::GitHub Release publishing was not completed or failed (outcome: $RELEASE_OUTCOME)."
             echo "Notice: The debug APK build and 'app-debug-apk' workflow artifact succeeded and remain available under the GitHub Actions run artifacts."
 
             echo "### ⚠️ Release Publishing Status" >> $GITHUB_STEP_SUMMARY
-            echo "GitHub Release publishing did not complete. However, the APK compilation and artifact upload succeeded. You can download the APK from the **app-debug-apk** artifact on this GitHub Actions run." >> $GITHUB_STEP_SUMMARY
+            echo "GitHub Release publishing did not complete (outcome: \`$RELEASE_OUTCOME\`). However, the APK compilation and artifact upload succeeded. You can download the APK from the **app-debug-apk** artifact on this GitHub Actions run." >> $GITHUB_STEP_SUMMARY
           fi
