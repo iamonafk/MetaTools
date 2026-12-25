@@ -201,8 +201,11 @@ fun JsonCodeToNameConverterScreen(
     // Shared Mapping Index State
     var builtInIndex by remember { mutableStateOf<MappingIndex?>(null) }
     var customIndex by remember { mutableStateOf<MappingIndex?>(null) }
+    var localImportedIndex by remember { mutableStateOf<MappingIndex?>(null) }
+    var localImportedFileName by remember { mutableStateOf<String?>(null) }
     var builtInFlags by remember { mutableStateOf<List<UniversalFlag>>(emptyList()) }
     var customFlags by remember { mutableStateOf<List<UniversalFlag>>(emptyList()) }
+    var localImportedFlags by remember { mutableStateOf<List<UniversalFlag>>(emptyList()) }
     var activeMappingFlags by remember { mutableStateOf<List<UniversalFlag>>(emptyList()) }
     val hasCustomMapping by viewModel.hasCustomMapping.collectAsStateWithLifecycle()
     var detectionReport by remember { mutableStateOf<JsonFormatDetectionReport?>(null) }
@@ -256,10 +259,10 @@ fun JsonCodeToNameConverterScreen(
         customIndex = cuIdx
         builtInFlags = biIdx.flags
         customFlags = cuIdx?.flags ?: emptyList()
-        activeMappingFlags = if (selectedMappingSource == CodeToNameMappingSource.CUSTOM && cuIdx != null && cuIdx.flags.isNotEmpty()) {
-            cuIdx.flags
-        } else {
-            biIdx.flags
+        activeMappingFlags = when (selectedMappingSource) {
+            CodeToNameMappingSource.IMPORTED_LOCAL -> localImportedIndex?.flags?.takeIf { it.isNotEmpty() } ?: biIdx.flags
+            CodeToNameMappingSource.CUSTOM -> cuIdx?.flags?.takeIf { it.isNotEmpty() } ?: biIdx.flags
+            CodeToNameMappingSource.BUILT_IN -> biIdx.flags
         }
         withContext(Dispatchers.IO) {
             manualCorrections = CodeToNameAdvancedEngine.loadManualCorrections(context)
@@ -268,11 +271,56 @@ fun JsonCodeToNameConverterScreen(
         refreshRecentActivity()
     }
 
-    LaunchedEffect(selectedMappingSource, builtInFlags, customFlags) {
-        activeMappingFlags = if (selectedMappingSource == CodeToNameMappingSource.CUSTOM && customFlags.isNotEmpty()) {
-            customFlags
-        } else {
-            builtInFlags
+    // Converter-scoped local SAF JSON mapping import (never touches global mapping)
+    val localMappingPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            coroutineScope.launch {
+                try {
+                    val desc = withContext(Dispatchers.IO) {
+                        StreamingJsonIo.querySafFileDescriptor(context, uri, "local_mapping.json")
+                    }
+                    val parsedIndex = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.use { stream ->
+                            val flags = com.example.data.MappingIndexService.parseFlagsStreaming(stream)
+                            if (flags.isEmpty()) {
+                                throw IllegalArgumentException("Selected JSON file contains no valid MetaConfig flags.")
+                            }
+                            MappingIndex.build(
+                                flags = flags,
+                                sourceName = desc.displayName,
+                                isCustom = true,
+                                fingerprint = "local_${desc.displayName}_${flags.size}_${desc.byteSize}",
+                                byteSize = desc.byteSize
+                            )
+                        } ?: throw IllegalStateException("Could not open the selected file.")
+                    }
+                    localImportedIndex = parsedIndex
+                    localImportedFlags = parsedIndex.flags
+                    localImportedFileName = desc.displayName
+                    selectedMappingSource = CodeToNameMappingSource.IMPORTED_LOCAL
+                    Toast.makeText(
+                        context,
+                        "Loaded ${desc.displayName} (${parsedIndex.flags.size} flags) for this converter",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } catch (e: Exception) {
+                    Toast.makeText(
+                        context,
+                        "Import failed: ${e.message ?: "Invalid mapping JSON"}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(selectedMappingSource, builtInFlags, customFlags, localImportedFlags) {
+        activeMappingFlags = when (selectedMappingSource) {
+            CodeToNameMappingSource.IMPORTED_LOCAL -> localImportedFlags.ifEmpty { builtInFlags }
+            CodeToNameMappingSource.CUSTOM -> customFlags.ifEmpty { builtInFlags }
+            CodeToNameMappingSource.BUILT_IN -> builtInFlags
         }
     }
 
@@ -622,7 +670,11 @@ fun JsonCodeToNameConverterScreen(
                         customFlags = it.flags
                     }
                 } else null
-                val activeIdx = if (useCustom && cuIdx != null && cuIdx.flags.isNotEmpty()) cuIdx else biIdx
+                val activeIdx = when (selectedMappingSource) {
+                    CodeToNameMappingSource.IMPORTED_LOCAL -> localImportedIndex?.takeIf { it.flags.isNotEmpty() } ?: biIdx
+                    CodeToNameMappingSource.CUSTOM -> cuIdx?.takeIf { it.flags.isNotEmpty() } ?: biIdx
+                    CodeToNameMappingSource.BUILT_IN -> biIdx
+                }
 
                 PerformanceDiagnosticsManager.updateJobStage(jobId, ProcessingStage.RESOLVING_NAMES)
                 operationProgress = operationProgress?.copy(
@@ -659,10 +711,15 @@ fun JsonCodeToNameConverterScreen(
                     validationNotice = "Converted (${overrideDirection.label}) • ${res.stats.mappedUniversalFlags}/${res.stats.totalUniversalFlags} universal mapped"
 
                     withContext(Dispatchers.IO) {
+                        val mappingSourceLabel = when (selectedMappingSource) {
+                            CodeToNameMappingSource.BUILT_IN -> "Askxtylishh.json"
+                            CodeToNameMappingSource.CUSTOM -> "Custom Mapping"
+                            CodeToNameMappingSource.IMPORTED_LOCAL -> localImportedFileName ?: "Imported Local Mapping"
+                        }
                         saveConversionHistory(
                             prefs = prefs,
                             fileName = importedFileName,
-                            mapping = if (selectedMappingSource == CodeToNameMappingSource.BUILT_IN) "Askxtylishh.json" else "Custom Mapping",
+                            mapping = mappingSourceLabel,
                             stats = res.stats
                         )
                         MetaToolsSharedUtils.recordOperation(
@@ -732,7 +789,11 @@ fun JsonCodeToNameConverterScreen(
             isBatchRunning = true
             try {
                 val useCustom = selectedMappingSource == CodeToNameMappingSource.CUSTOM && viewModel.hasCustomMapping.value
-                val activeIdx = viewModel.getMappingIndexByType(useCustom = useCustom)
+                val activeIdx = if (selectedMappingSource == CodeToNameMappingSource.IMPORTED_LOCAL && localImportedIndex != null) {
+                    localImportedIndex!!
+                } else {
+                    viewModel.getMappingIndexByType(useCustom = useCustom)
+                }
                 val effectiveOpts = conversionOptions.copy(
                     direction = conversionDirection,
                     indentOption = indentOption
@@ -963,10 +1024,19 @@ fun JsonCodeToNameConverterScreen(
                                 )
 
                                 Text(
-                                    text = if (selectedMappingSource == CodeToNameMappingSource.CUSTOM && customFlags.isNotEmpty()) {
-                                        "Custom (${customFlags.size} flags)"
-                                    } else {
-                                        "Askxtylishh (${builtInFlags.size} flags)"
+                                    text = when (selectedMappingSource) {
+                                        CodeToNameMappingSource.IMPORTED_LOCAL -> {
+                                            if (localImportedFlags.isNotEmpty()) {
+                                                "${localImportedFileName ?: "Local"} (${localImportedFlags.size} flags)"
+                                            } else {
+                                                "Askxtylishh (${builtInFlags.size} flags)"
+                                            }
+                                        }
+                                        CodeToNameMappingSource.CUSTOM -> {
+                                            if (customFlags.isNotEmpty()) "Custom (${customFlags.size} flags)"
+                                            else "Askxtylishh (${builtInFlags.size} flags)"
+                                        }
+                                        CodeToNameMappingSource.BUILT_IN -> "Askxtylishh (${builtInFlags.size} flags)"
                                     },
                                     color = theme.accent,
                                     fontFamily = theme.fontBody,
@@ -975,44 +1045,78 @@ fun JsonCodeToNameConverterScreen(
                                 )
                             }
 
-                            Row(
+                            Column(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                FilterChip(
-                                    selected = selectedMappingSource == CodeToNameMappingSource.BUILT_IN,
-                                    onClick = {
-                                        selectedMappingSource = CodeToNameMappingSource.BUILT_IN
-                                        if (conversionResult != null) executeConversion()
-                                    },
-                                    label = { Text("Built-in (Askxtylishh.json)", fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f)) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        containerColor = theme.cardHover,
-                                        labelColor = theme.textSecondary,
-                                        selectedContainerColor = theme.accentContainer,
-                                        selectedLabelColor = theme.accent
-                                    ),
-                                    border = FilterChipDefaults.filterChipBorder(
-                                        enabled = true,
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    FilterChip(
                                         selected = selectedMappingSource == CodeToNameMappingSource.BUILT_IN,
-                                        borderColor = theme.border,
-                                        selectedBorderColor = theme.accent
-                                    ),
-                                    shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier.weight(1f)
-                                )
+                                        onClick = {
+                                            selectedMappingSource = CodeToNameMappingSource.BUILT_IN
+                                            if (conversionResult != null) executeConversion()
+                                        },
+                                        label = { Text("Built-in (Askxtylishh.json)", fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f)) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            containerColor = theme.cardHover,
+                                            labelColor = theme.textSecondary,
+                                            selectedContainerColor = theme.accentContainer,
+                                            selectedLabelColor = theme.accent
+                                        ),
+                                        border = FilterChipDefaults.filterChipBorder(
+                                            enabled = true,
+                                            selected = selectedMappingSource == CodeToNameMappingSource.BUILT_IN,
+                                            borderColor = theme.border,
+                                            selectedBorderColor = theme.accent
+                                        ),
+                                        shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier.weight(1f)
+                                    )
+
+                                    FilterChip(
+                                        selected = selectedMappingSource == CodeToNameMappingSource.CUSTOM,
+                                        onClick = {
+                                            if (!hasCustomMapping || customFlags.isEmpty()) {
+                                                Toast.makeText(context, "Import a custom mapping in Settings first", Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                selectedMappingSource = CodeToNameMappingSource.CUSTOM
+                                                if (conversionResult != null) executeConversion()
+                                            }
+                                        },
+                                        label = { Text("Custom Mapping", fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f)) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            containerColor = theme.cardHover,
+                                            labelColor = theme.textSecondary,
+                                            selectedContainerColor = theme.accentContainer,
+                                            selectedLabelColor = theme.accent
+                                        ),
+                                        border = FilterChipDefaults.filterChipBorder(
+                                            enabled = true,
+                                            selected = selectedMappingSource == CodeToNameMappingSource.CUSTOM,
+                                            borderColor = theme.border,
+                                            selectedBorderColor = theme.accent
+                                        ),
+                                        shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
 
                                 FilterChip(
-                                    selected = selectedMappingSource == CodeToNameMappingSource.CUSTOM,
+                                    selected = selectedMappingSource == CodeToNameMappingSource.IMPORTED_LOCAL,
                                     onClick = {
-                                        if (!hasCustomMapping || customFlags.isEmpty()) {
-                                            Toast.makeText(context, "Import a custom mapping in Settings first", Toast.LENGTH_SHORT).show()
-                                        } else {
-                                            selectedMappingSource = CodeToNameMappingSource.CUSTOM
-                                            if (conversionResult != null) executeConversion()
-                                        }
+                                        localMappingPickerLauncher.launch(arrayOf("application/json", "text/*", "*/*"))
                                     },
-                                    label = { Text("Custom Mapping", fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f)) },
+                                    label = {
+                                        val txt = if (localImportedFileName != null && localImportedFlags.isNotEmpty()) {
+                                            "Import Your Mapping · ${localImportedFileName} (${localImportedFlags.size})"
+                                        } else {
+                                            "Import Your Mapping"
+                                        }
+                                        Text(txt, fontFamily = theme.fontButton, fontSize = theme.scaledSp(12f))
+                                    },
                                     colors = FilterChipDefaults.filterChipColors(
                                         containerColor = theme.cardHover,
                                         labelColor = theme.textSecondary,
@@ -1021,12 +1125,14 @@ fun JsonCodeToNameConverterScreen(
                                     ),
                                     border = FilterChipDefaults.filterChipBorder(
                                         enabled = true,
-                                        selected = selectedMappingSource == CodeToNameMappingSource.CUSTOM,
+                                        selected = selectedMappingSource == CodeToNameMappingSource.IMPORTED_LOCAL,
                                         borderColor = theme.border,
                                         selectedBorderColor = theme.accent
                                     ),
                                     shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("chip_import_your_mapping_local")
                                 )
                             }
 
@@ -1580,7 +1686,11 @@ fun JsonCodeToNameConverterScreen(
                                         onClick = {
                                             val reportText = JsonCodeToNameEngine.generateReportText(
                                                 fileName = importedFileName,
-                                                mappingSource = if (selectedMappingSource == CodeToNameMappingSource.BUILT_IN) "Askxtylishh.json" else "Custom Mapping",
+                                                mappingSource = when (selectedMappingSource) {
+                                                    CodeToNameMappingSource.BUILT_IN -> "Askxtylishh.json"
+                                                    CodeToNameMappingSource.CUSTOM -> "Custom Mapping"
+                                                    CodeToNameMappingSource.IMPORTED_LOCAL -> localImportedFileName ?: "Imported Local Mapping"
+                                                },
                                                 stats = stats,
                                                 unmappedItems = conversionResult!!.unmappedItems
                                             )
@@ -2167,7 +2277,11 @@ fun JsonCodeToNameConverterScreen(
                         }
 
                         Text(
-                            text = "${unmappedItems.size} codes were not found in ${if (selectedMappingSource == CodeToNameMappingSource.BUILT_IN) "Askxtylishh.json" else "Custom Mapping"}.",
+                            text = "${unmappedItems.size} codes were not found in ${when (selectedMappingSource) {
+                                CodeToNameMappingSource.BUILT_IN -> "Askxtylishh.json"
+                                CodeToNameMappingSource.CUSTOM -> "Custom Mapping"
+                                CodeToNameMappingSource.IMPORTED_LOCAL -> localImportedFileName ?: "Imported Local Mapping"
+                            }}.",
                             color = dlgTheme.textSecondary,
                             fontFamily = dlgTheme.fontBody,
                             fontSize = dlgTheme.scaledSp(12f)
@@ -2265,10 +2379,10 @@ fun JsonCodeToNameConverterScreen(
     if (showLookupDialog) {
         var lookupQuery by remember { mutableStateOf("") }
         var lookupResults by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
-        val activeIdx = if (selectedMappingSource == CodeToNameMappingSource.CUSTOM && customIndex != null) {
-            customIndex
-        } else {
-            builtInIndex
+        val activeIdx = when (selectedMappingSource) {
+            CodeToNameMappingSource.IMPORTED_LOCAL -> localImportedIndex ?: builtInIndex
+            CodeToNameMappingSource.CUSTOM -> customIndex ?: builtInIndex
+            CodeToNameMappingSource.BUILT_IN -> builtInIndex
         }
 
         LaunchedEffect(lookupQuery, activeMappingFlags, activeIdx) {

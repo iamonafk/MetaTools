@@ -621,6 +621,87 @@ object IBackupAdvancedEngine {
         }
     }
 
+    /**
+     * Lossless ordered conversion from standard JSON, iBackup JSON, or InstaAir JSON
+     * into the InstaAir-overrides JSON schema.
+     */
+    @Suppress("UNCHECKED_CAST")
+    fun convertJsonToInstaAirOrdered(
+        inputContent: String,
+        sourceFileName: String? = null,
+        formatStyle: JsonFormatStyle = JsonFormatStyle.PRETTY,
+        hostPackage: String = "com.instagram.android",
+        hostVersion: String = "",
+        hostCode: Long = 0L
+    ): Result<Triple<String, ConversionPreview, String>> {
+        val trimmed = inputContent.trim()
+        if (trimmed.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Input JSON content is empty."))
+        }
+        return try {
+            val parsed = JsonCodeToNameEngine.parseOrderedJson(trimmed)
+            val overridesMap: LinkedHashMap<String, Any?> = when {
+                parsed["overrides"] is LinkedHashMap<*, *> -> parsed["overrides"] as LinkedHashMap<String, Any?>
+                parsed["backup"] is LinkedHashMap<*, *> -> parsed["backup"] as LinkedHashMap<String, Any?>
+                else -> parsed
+            }
+            val existingHost = parsed["host"] as? Map<*, *>
+            val existingSchema = parsed["schema"] as? Map<*, *>
+            val existingInfo = parsed["info"] as? Map<*, *>
+
+            var paramCount = 0L
+            for ((_, v) in overridesMap) {
+                if (v is List<*>) paramCount += v.size
+            }
+
+            val overridesCompact = JsonCodeToNameEngine.serializeOrderedJson(overridesMap, JsonFormatStyle.COMPACT)
+            val computedSha = MetaToolsSharedUtils.sha256(overridesCompact)
+
+            val root = LinkedHashMap<String, Any?>()
+            val project = (parsed["project"] as? String)?.takeIf { it.isNotBlank() } ?: "InstaAir-overrides"
+            val format = ((parsed["format"] as? Number)?.toInt() ?: 1).takeIf { it > 0 } ?: 1
+            root["project"] = project
+            root["format"] = format
+
+            val host = LinkedHashMap<String, Any?>()
+            host["package"] = (existingHost?.get("package") as? String)?.takeIf { it.isNotBlank() } ?: hostPackage.trim()
+            host["version"] = hostVersion.trim().ifBlank {
+                (existingHost?.get("version") as? String)?.takeIf { it.isNotBlank() }
+                    ?: (existingInfo?.get("version") as? String)
+                    ?: ""
+            }
+            host["code"] = if (hostCode > 0L) hostCode else ((existingHost?.get("code") as? Number)?.toLong() ?: 0L)
+            root["host"] = host
+
+            val schema = LinkedHashMap<String, Any?>()
+            schema["sha256"] = (existingSchema?.get("sha256") as? String)?.takeIf { it.isNotBlank() } ?: computedSha
+            schema["parameters"] = ((existingSchema?.get("parameters") as? Number)?.toLong() ?: 0L).takeIf { it > 0L } ?: paramCount
+            root["schema"] = schema
+
+            root["overrides"] = overridesMap
+
+            val rawName = (existingInfo?.get("name") as? String)?.trim().takeIf { !it.isNullOrBlank() }
+                ?: sourceFileName?.substringBeforeLast('.')?.trim().takeIf { !it.isNullOrBlank() }
+                ?: "instaair_backup"
+
+            val preview = calculateOrderedStats(
+                backupMap = overridesMap,
+                backupName = rawName,
+                mode = ConversionMode.JSON_TO_INSTAAIR_JSON,
+                author = (existingInfo?.get("author") as? String) ?: "",
+                version = host["version"] as? String ?: "",
+                releaseDate = (existingInfo?.get("release_date") as? String) ?: "",
+                changelog = (existingInfo?.get("changelog") as? String) ?: ""
+            )
+
+            val formatted = JsonCodeToNameEngine.serializeOrderedJson(root, formatStyle)
+            val suggestedFileName = "${IBackupConverterEngine.sanitizeFileName(rawName)}_instaair.json"
+            Result.success(Triple(formatted, preview, suggestedFileName))
+        } catch (e: Exception) {
+            Result.failure(IllegalArgumentException("Input is not a valid JSON object: ${e.message}"))
+        }
+    }
+
     fun calculateOrderedStats(
         backupMap: Map<String, Any?>,
         backupName: String,
@@ -882,24 +963,34 @@ object IBackupAdvancedEngine {
             onItemUpdated(running)
             yield()
 
-            val result = if (item.direction == ConversionMode.IBACKUP_TO_JSON) {
-                convertIbackupToJsonOrdered(
-                    inputContent = item.rawContent,
-                    sourceFileName = item.fileName,
-                    formatStyle = formatStyle
-                )
-            } else {
-                val itemInfo = baseInfo.copy(
-                    id = IBackupConverterEngine.generateRandomId(),
-                    releaseId = IBackupConverterEngine.generateReleaseId(),
-                    name = baseInfo.name.ifBlank { item.fileName.substringBeforeLast('.').ifBlank { "MetaConfig" } },
-                    releaseDate = IBackupConverterEngine.generateUtcTimestamp()
-                )
-                convertJsonToIbackupOrdered(
-                    inputContent = item.rawContent,
-                    info = itemInfo,
-                    formatStyle = formatStyle
-                )
+            val result = when (item.direction) {
+                ConversionMode.IBACKUP_TO_JSON -> {
+                    convertIbackupToJsonOrdered(
+                        inputContent = item.rawContent,
+                        sourceFileName = item.fileName,
+                        formatStyle = formatStyle
+                    )
+                }
+                ConversionMode.JSON_TO_IBACKUP -> {
+                    val itemInfo = baseInfo.copy(
+                        id = IBackupConverterEngine.generateRandomId(),
+                        releaseId = IBackupConverterEngine.generateReleaseId(),
+                        name = baseInfo.name.ifBlank { item.fileName.substringBeforeLast('.').ifBlank { "MetaConfig" } },
+                        releaseDate = IBackupConverterEngine.generateUtcTimestamp()
+                    )
+                    convertJsonToIbackupOrdered(
+                        inputContent = item.rawContent,
+                        info = itemInfo,
+                        formatStyle = formatStyle
+                    )
+                }
+                ConversionMode.JSON_TO_INSTAAIR_JSON -> {
+                    convertJsonToInstaAirOrdered(
+                        inputContent = item.rawContent,
+                        sourceFileName = item.fileName,
+                        formatStyle = formatStyle
+                    )
+                }
             }
 
             val finished = result.fold(

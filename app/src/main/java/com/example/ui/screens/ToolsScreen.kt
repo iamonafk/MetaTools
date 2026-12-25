@@ -2,9 +2,15 @@ package com.example.ui.screens
 
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,6 +30,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.ChevronRight
@@ -32,12 +40,16 @@ import com.example.ui.screens.BackupFileMakerScreen
 import com.example.ui.screens.FlagTransferManagerScreen
 import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.DriveFileMove
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.MergeType
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -99,15 +111,23 @@ fun ToolsScreen(
     viewModel: MetaToolsViewModel,
     onPickOldFile: () -> Unit,
     onPickNewFile: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    searchActive: Boolean = false,
+    searchQuery: String = "",
+    onSearchQueryChange: (String) -> Unit = {},
+    onCloseSearch: () -> Unit = {}
 ) {
     val activeToolTab by viewModel.activeToolTab.collectAsStateWithLifecycle()
     val operationProgress by viewModel.operationProgress.collectAsStateWithLifecycle()
+    var showCompareAnalyzer by remember { mutableStateOf(false) }
 
     if (activeToolTab == ActiveToolTab.CODE_TO_NAME_CONVERTER) {
         JsonCodeToNameConverterScreen(
             viewModel = viewModel,
-            onBack = { viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARE) },
+            onBack = {
+                showCompareAnalyzer = false
+                viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARE)
+            },
             modifier = modifier
         )
         return
@@ -115,7 +135,10 @@ fun ToolsScreen(
 
     if (activeToolTab == ActiveToolTab.FLAG_INFORMATION) {
         FlagInformationScreen(
-            onBack = { viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARE) },
+            onBack = {
+                showCompareAnalyzer = false
+                viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARE)
+            },
             modifier = modifier
         )
         return
@@ -123,7 +146,10 @@ fun ToolsScreen(
 
     if (activeToolTab == ActiveToolTab.IBACKUP_CONVERTER) {
         IBackupConverterScreen(
-            onBack = { viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARE) },
+            onBack = {
+                showCompareAnalyzer = false
+                viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARE)
+            },
             modifier = modifier
         )
         return
@@ -132,7 +158,10 @@ fun ToolsScreen(
     if (activeToolTab == ActiveToolTab.FLAG_ANALYSIS) {
         FlagAnalysisScreen(
             viewModel = viewModel,
-            onBack = { viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARE) },
+            onBack = {
+                showCompareAnalyzer = false
+                viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARE)
+            },
             modifier = modifier
         )
         return
@@ -141,7 +170,10 @@ fun ToolsScreen(
     if (activeToolTab == ActiveToolTab.FLAG_TRANSFER_MANAGER) {
         FlagTransferManagerScreen(
             metaToolsViewModel = viewModel,
-            onBack = { viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARE) },
+            onBack = {
+                showCompareAnalyzer = false
+                viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARE)
+            },
             modifier = modifier
         )
         return
@@ -150,7 +182,10 @@ fun ToolsScreen(
     if (activeToolTab == ActiveToolTab.BACKUP_FILE_MAKER) {
         BackupFileMakerScreen(
             metaToolsViewModel = viewModel,
-            onBack = { viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARE) },
+            onBack = {
+                showCompareAnalyzer = false
+                viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARE)
+            },
             modifier = modifier
         )
         return
@@ -158,7 +193,10 @@ fun ToolsScreen(
 
     if (activeToolTab == ActiveToolTab.MAPPING_COMPARATOR_BACKUP_UPDATER) {
         MappingComparatorBackupUpdaterScreen(
-            onBack = { viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARE) },
+            onBack = {
+                showCompareAnalyzer = false
+                viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARE)
+            },
             modifier = modifier
         )
         return
@@ -166,10 +204,31 @@ fun ToolsScreen(
 
     if (activeToolTab == ActiveToolTab.BACKUP_MERGE_TOOL) {
         BackupMergeToolScreen(
-            onBack = { viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARE) },
+            onBack = {
+                showCompareAnalyzer = false
+                viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARE)
+            },
             modifier = modifier
         )
         return
+    }
+
+    if (!showCompareAnalyzer) {
+        ToolsCategorizedHub(
+            viewModel = viewModel,
+            operationProgress = operationProgress,
+            searchActive = searchActive,
+            searchQuery = searchQuery,
+            onSearchQueryChange = onSearchQueryChange,
+            onCloseSearch = onCloseSearch,
+            onOpenCompareAnalyzer = { showCompareAnalyzer = true },
+            modifier = modifier
+        )
+        return
+    }
+
+    BackHandler {
+        showCompareAnalyzer = false
     }
 
     val context = LocalContext.current
@@ -301,26 +360,44 @@ fun ToolsScreen(
             .padding(horizontal = theme.screenHorizontalPadding, vertical = theme.screenVerticalPadding),
         verticalArrangement = Arrangement.spacedBy(theme.sectionSpacing)
     ) {
-        // Screen Title
+        // Header row with back button to return to the categorized Tools Hub
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column {
-                Text(
-                    text = "Tools",
-                    color = theme.textPrimary,
-                    fontFamily = theme.fontHeading,
-                    fontSize = theme.headingSize,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Mapping comparisons and MetaConfig inspection tools",
-                    color = theme.textSecondary,
-                    fontFamily = theme.fontBody,
-                    fontSize = theme.scaledSp(13f)
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                IconButton(
+                    onClick = { showCompareAnalyzer = false },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("button_compare_back_to_tools")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back to Tools",
+                        tint = theme.textPrimary
+                    )
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+                Column {
+                    Text(
+                        text = "Mapping File Compare & Analyzer",
+                        color = theme.textPrimary,
+                        fontFamily = theme.fontHeading,
+                        fontSize = theme.scaledSp(18f),
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "2-File, 3-Way, Multi-File & Session Diff analysis",
+                        color = theme.textSecondary,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(12f)
+                    )
+                }
             }
 
             if (report != null) {
@@ -337,94 +414,6 @@ fun ToolsScreen(
             }
         }
 
-        val spec = com.example.data.theme.LocalAppUiPresetSpec.current
-        // Tool Mode Switcher Bar (Single-line horizontally scrollable tabs, no wrapping/truncation)
-        androidx.compose.material3.Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("tools_shortcut_bar"),
-            shape = RoundedCornerShape(theme.cardRadius),
-            color = if (hasPhoto) theme.cardContainerColor().copy(alpha = 0.88f) else theme.cardContainerColor(),
-            shadowElevation = if (spec.floatingToolbars && !theme.config.accessibility.disableDecorativeShadows) 5.dp else 0.dp,
-            border = androidx.compose.foundation.BorderStroke(theme.cardBorderWidth, theme.border)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(shortcutScrollState)
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-            ToolSwitcherTab(
-                title = "Compare",
-                icon = Icons.Default.CompareArrows,
-                isSelected = activeToolTab == ActiveToolTab.MAPPING_COMPARE,
-                onClick = {
-                    viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARE)
-                    coroutineScope.launch { shortcutScrollState.animateScrollTo(0) }
-                },
-                testTag = "tab_mapping_compare"
-            )
-            ToolSwitcherTab(
-                title = "Code → Name",
-                icon = Icons.Default.AutoFixHigh,
-                isSelected = activeToolTab == ActiveToolTab.CODE_TO_NAME_CONVERTER,
-                onClick = { viewModel.selectToolTab(ActiveToolTab.CODE_TO_NAME_CONVERTER) },
-                testTag = "tab_code_to_name"
-            )
-            ToolSwitcherTab(
-                title = "Flag Info",
-                icon = Icons.Default.Info,
-                isSelected = activeToolTab == ActiveToolTab.FLAG_INFORMATION,
-                onClick = { viewModel.selectToolTab(ActiveToolTab.FLAG_INFORMATION) },
-                testTag = "tab_flag_information"
-            )
-            ToolSwitcherTab(
-                title = "Analysis",
-                icon = Icons.Default.Search,
-                isSelected = activeToolTab == ActiveToolTab.FLAG_ANALYSIS,
-                onClick = { viewModel.selectToolTab(ActiveToolTab.FLAG_ANALYSIS) },
-                testTag = "tab_flag_analysis"
-            )
-            ToolSwitcherTab(
-                title = "Converter",
-                icon = Icons.Default.SwapVert,
-                isSelected = activeToolTab == ActiveToolTab.IBACKUP_CONVERTER,
-                onClick = { viewModel.selectToolTab(ActiveToolTab.IBACKUP_CONVERTER) },
-                testTag = "tab_ibackup_converter"
-            )
-            ToolSwitcherTab(
-                title = "Transfer",
-                icon = Icons.Default.DriveFileMove,
-                isSelected = activeToolTab == ActiveToolTab.FLAG_TRANSFER_MANAGER,
-                onClick = { viewModel.selectToolTab(ActiveToolTab.FLAG_TRANSFER_MANAGER) },
-                testTag = "tab_flag_transfer"
-            )
-            ToolSwitcherTab(
-                title = "Backup Maker",
-                icon = Icons.Default.Build,
-                isSelected = activeToolTab == ActiveToolTab.BACKUP_FILE_MAKER,
-                onClick = { viewModel.selectToolTab(ActiveToolTab.BACKUP_FILE_MAKER) },
-                testTag = "tab_backup_maker"
-            )
-            ToolSwitcherTab(
-                title = stringResource(R.string.tool_updater_studio_short_tab),
-                icon = Icons.Default.CompareArrows,
-                isSelected = activeToolTab == ActiveToolTab.MAPPING_COMPARATOR_BACKUP_UPDATER,
-                onClick = { viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARATOR_BACKUP_UPDATER) },
-                testTag = "tab_mapping_updater_studio"
-            )
-            ToolSwitcherTab(
-                title = stringResource(R.string.tool_backup_merge_short_tab),
-                icon = Icons.Default.MergeType,
-                isSelected = activeToolTab == ActiveToolTab.BACKUP_MERGE_TOOL,
-                onClick = { viewModel.selectToolTab(ActiveToolTab.BACKUP_MERGE_TOOL) },
-                testTag = "tab_backup_merge_tool"
-            )
-            }
-        }
-
         operationProgress?.let { prog ->
             if (prog.isActive || prog.errorMessage != null) {
                 OperationProgressBanner(
@@ -435,8 +424,6 @@ fun ToolsScreen(
                 )
             }
         }
-
-        ToolsQuickLaunchCards(viewModel = viewModel)
 
         // Section: Mapping File Compare & Analyzer
         Row(
@@ -680,75 +667,6 @@ fun ToolsScreen(
             }
         }
 
-        // Section: Other Utilities
-        Text(
-            text = "OTHER UTILITIES",
-            color = theme.textTertiary,
-            fontSize = theme.scaledSp(11f),
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.5.sp,
-            modifier = Modifier.padding(top = 8.dp)
-        )
-
-        UtilityItem(
-            title = "Manage Mapping Source",
-            subtitle = "Switch between built-in Askxtylishh.json and imported custom JSON",
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.Layers,
-                    contentDescription = null,
-                    tint = theme.accent,
-                    modifier = Modifier.size(20.dp)
-                )
-            },
-            onClick = { viewModel.openSourceDialog() },
-            testTag = "tool_manage_mapping"
-        )
-
-        UtilityItem(
-            title = "Explore MetaConfig Flags",
-            subtitle = "Access the comprehensive 66-category flag hierarchy",
-            icon = {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_flags),
-                    contentDescription = null,
-                    tint = theme.accent,
-                    modifier = Modifier.size(20.dp)
-                )
-            },
-            onClick = { viewModel.selectTab(AppTab.FLAGS) },
-            testTag = "tool_explore_flags"
-        )
-
-        UtilityItem(
-            title = "Global File Manager & Diagnostics",
-            subtitle = "Browse mappings & backups, verify SHA-256 integrity, find duplicates & manage storage",
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.FolderOpen,
-                    contentDescription = null,
-                    tint = theme.infoColor,
-                    modifier = Modifier.size(20.dp)
-                )
-            },
-            onClick = { viewModel.openDiagnostics() },
-            testTag = "tool_open_global_file_manager"
-        )
-
-        UtilityItem(
-            title = "MetaTools Settings",
-            subtitle = "Configure search preferences and file management",
-            icon = {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_settings),
-                    contentDescription = null,
-                    tint = theme.accent,
-                    modifier = Modifier.size(20.dp)
-                )
-            },
-            onClick = { viewModel.openSettings() },
-            testTag = "tool_open_settings"
-        )
     }
 
     // Export Dialog
@@ -966,90 +884,533 @@ private fun ToolSwitcherTab(
     }
 }
 
+private data class ToolHubEntry(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val keywords: String = "",
+    val icon: ImageVector? = null,
+    val iconRes: Int? = null,
+    val isInfoTint: Boolean = false,
+    val accentBorder: Boolean = false,
+    val testTag: String,
+    val onClick: () -> Unit
+)
+
+private data class ToolHubCategory(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val entries: List<ToolHubEntry>,
+    val defaultExpanded: Boolean = true
+)
+
 @Composable
-private fun ToolsQuickLaunchCards(viewModel: MetaToolsViewModel) {
+private fun ToolsCategorizedHub(
+    viewModel: MetaToolsViewModel,
+    operationProgress: com.example.data.perf.OperationProgressState?,
+    searchActive: Boolean,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    onCloseSearch: () -> Unit,
+    onOpenCompareAnalyzer: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val theme = LocalMetaTheme.current
-    Column(verticalArrangement = Arrangement.spacedBy(theme.sectionSpacing)) {
-        QuickLaunchToolCard(
-            title = "JSON Code to Name Converter",
-            subtitle = "Convert numeric-code JSON backups into readable name-based JSON backups with coverage analysis",
-            icon = Icons.Default.AutoFixHigh,
-            iconTint = theme.accent,
-            iconBg = theme.accentContainer,
-            accentBorder = true,
-            testTag = "card_open_code_to_name",
-            onClick = { viewModel.selectToolTab(ActiveToolTab.CODE_TO_NAME_CONVERTER) }
+    val scrollState = rememberScrollState()
+    val backupMergeTitle = stringResource(R.string.tool_backup_merge_title)
+    val backupMergeSubtitle = stringResource(R.string.tool_backup_merge_description)
+
+    val categories = remember(backupMergeTitle, backupMergeSubtitle) {
+        listOf(
+            ToolHubCategory(
+                id = "converters",
+                title = "Converters & Formatting",
+                subtitle = "Convert backups between JSON, iBackup, InstaAir, and code/name formats",
+                icon = Icons.Default.SwapHoriz,
+                defaultExpanded = true,
+                entries = listOf(
+                    ToolHubEntry(
+                        id = "backup_converter",
+                        title = "Backup Converter",
+                        subtitle = "Convert between JSON, Instagram iBackup (.ibackup), and InstaAir (JSON)",
+                        keywords = "ibackup json instaair converter format",
+                        icon = Icons.Default.SwapVert,
+                        isInfoTint = true,
+                        testTag = "card_open_ibackup_converter",
+                        onClick = { viewModel.selectToolTab(ActiveToolTab.IBACKUP_CONVERTER) }
+                    ),
+                    ToolHubEntry(
+                        id = "code_to_name",
+                        title = "JSON Code to Name Converter",
+                        subtitle = "Convert numeric-code JSON backups into readable name-based JSON backups with coverage analysis",
+                        keywords = "code name converter mapping numeric readable",
+                        icon = Icons.Default.AutoFixHigh,
+                        accentBorder = true,
+                        testTag = "card_open_code_to_name",
+                        onClick = { viewModel.selectToolTab(ActiveToolTab.CODE_TO_NAME_CONVERTER) }
+                    )
+                )
+            ),
+            ToolHubCategory(
+                id = "analysis",
+                title = "Analysis & Inspection",
+                subtitle = "Inspect raw flag definitions and analyze existing backup payloads",
+                icon = Icons.Default.Analytics,
+                defaultExpanded = true,
+                entries = listOf(
+                    ToolHubEntry(
+                        id = "flag_info",
+                        title = "Flag Information",
+                        subtitle = "Paste raw flag info, separate into editable cards, copy fields individually, or copy all",
+                        keywords = "flag info inspector paste raw copy",
+                        icon = Icons.Default.Info,
+                        testTag = "card_open_flag_information",
+                        onClick = { viewModel.selectToolTab(ActiveToolTab.FLAG_INFORMATION) }
+                    ),
+                    ToolHubEntry(
+                        id = "flag_analysis",
+                        title = "Flag Analysis",
+                        subtitle = "Import iBackup/JSON, resolve numeric codes with database, toggle flags, and export",
+                        keywords = "flag analysis inspect resolve toggle export",
+                        icon = Icons.Default.Search,
+                        testTag = "card_open_flag_analysis",
+                        onClick = { viewModel.selectToolTab(ActiveToolTab.FLAG_ANALYSIS) }
+                    )
+                )
+            ),
+            ToolHubCategory(
+                id = "comparison",
+                title = "Comparison & Updating",
+                subtitle = "Compare mappings, update backups safely, and transfer flags between files",
+                icon = Icons.Default.CompareArrows,
+                defaultExpanded = true,
+                entries = listOf(
+                    ToolHubEntry(
+                        id = "mapping_compare_analyzer",
+                        title = "Mapping File Compare & Analyzer",
+                        subtitle = "Run 2-File, 3-Way, Multi-File, and Session Diff comparisons with changelog export",
+                        keywords = "compare analyzer diff 2-file 3-way multi-file session changelog",
+                        icon = Icons.Default.CompareArrows,
+                        accentBorder = true,
+                        testTag = "card_open_mapping_compare_analyzer",
+                        onClick = onOpenCompareAnalyzer
+                    ),
+                    ToolHubEntry(
+                        id = "mapping_comparator_updater",
+                        title = "Mapping Comparator & Backup Updater",
+                        subtitle = "Automatically compare a new Instagram mapping with your active mapping, detect new flags and integrate selected entries into an existing backup safely.",
+                        keywords = "comparator updater baseline backup safe integrate",
+                        icon = Icons.Default.CompareArrows,
+                        accentBorder = true,
+                        testTag = "card_open_mapping_updater_studio",
+                        onClick = { viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARATOR_BACKUP_UPDATER) }
+                    ),
+                    ToolHubEntry(
+                        id = "flag_transfer",
+                        title = "Flag Transfer Manager",
+                        subtitle = "Browse File A & B, select & edit individual flags or subflags, resolve conflicts, and export",
+                        keywords = "transfer manager move conflict file a b",
+                        icon = Icons.Default.DriveFileMove,
+                        accentBorder = true,
+                        testTag = "card_open_flag_transfer",
+                        onClick = { viewModel.selectToolTab(ActiveToolTab.FLAG_TRANSFER_MANAGER) }
+                    )
+                )
+            ),
+            ToolHubCategory(
+                id = "backup_creation",
+                title = "Backup Creation & Merging",
+                subtitle = "Build new backups from scratch or merge multiple backups into one file",
+                icon = Icons.Default.Build,
+                defaultExpanded = true,
+                entries = listOf(
+                    ToolHubEntry(
+                        id = "backup_maker",
+                        title = "Backup File Maker",
+                        subtitle = "Create MetaConfig backups from mapping or scratch; export as iBackup, Standard JSON, InstaAir, or HushGram",
+                        keywords = "backup maker create scratch instaair hushgram ibackup",
+                        icon = Icons.Default.Build,
+                        accentBorder = true,
+                        testTag = "card_open_backup_maker",
+                        onClick = { viewModel.selectToolTab(ActiveToolTab.BACKUP_FILE_MAKER) }
+                    ),
+                    ToolHubEntry(
+                        id = "backup_merge",
+                        title = backupMergeTitle,
+                        subtitle = backupMergeSubtitle,
+                        keywords = "merge combine multi backup json ibackup",
+                        icon = Icons.Default.MergeType,
+                        accentBorder = true,
+                        testTag = "card_open_backup_merge_tool",
+                        onClick = { viewModel.selectToolTab(ActiveToolTab.BACKUP_MERGE_TOOL) }
+                    )
+                )
+            ),
+            ToolHubCategory(
+                id = "other_utilities",
+                title = "Other Utilities",
+                subtitle = "Mapping management, flag explorer, file diagnostics, and settings",
+                icon = Icons.Default.Tune,
+                defaultExpanded = false,
+                entries = listOf(
+                    ToolHubEntry(
+                        id = "manage_mapping",
+                        title = "Manage Mapping Source",
+                        subtitle = "Switch between built-in Askxtylishh.json and imported custom JSON",
+                        keywords = "mapping source custom built-in switch",
+                        icon = Icons.Default.Layers,
+                        testTag = "tool_manage_mapping",
+                        onClick = { viewModel.openSourceDialog() }
+                    ),
+                    ToolHubEntry(
+                        id = "explore_flags",
+                        title = "Explore MetaConfig Flags",
+                        subtitle = "Access the comprehensive 66-category flag hierarchy",
+                        keywords = "explore flags metaconfig hierarchy categories",
+                        iconRes = R.drawable.ic_flags,
+                        testTag = "tool_explore_flags",
+                        onClick = { viewModel.selectTab(AppTab.FLAGS) }
+                    ),
+                    ToolHubEntry(
+                        id = "file_manager_diagnostics",
+                        title = "Global File Manager & Diagnostics",
+                        subtitle = "Browse mappings & backups, verify SHA-256 integrity, find duplicates & manage storage",
+                        keywords = "file manager diagnostics sha-256 storage duplicates",
+                        icon = Icons.Default.FolderOpen,
+                        isInfoTint = true,
+                        testTag = "tool_open_global_file_manager",
+                        onClick = { viewModel.openDiagnostics() }
+                    ),
+                    ToolHubEntry(
+                        id = "settings",
+                        title = "MetaTools Settings",
+                        subtitle = "Configure search preferences and file management",
+                        keywords = "settings preferences theme presets",
+                        iconRes = R.drawable.ic_settings,
+                        testTag = "tool_open_settings",
+                        onClick = { viewModel.openSettings() }
+                    )
+                )
+            )
         )
-        QuickLaunchToolCard(
-            title = "Flag Information",
-            subtitle = "Paste raw flag info, separate into editable cards, copy fields individually, or copy all",
-            icon = Icons.Default.Info,
-            iconTint = theme.accent,
-            iconBg = theme.accentContainer,
-            accentBorder = false,
-            testTag = "card_open_flag_information",
-            onClick = { viewModel.selectToolTab(ActiveToolTab.FLAG_INFORMATION) }
+    }
+
+    var expandedState by remember {
+        mutableStateOf(categories.associate { it.id to it.defaultExpanded })
+    }
+
+    val normalizedQuery = remember(searchQuery) {
+        searchQuery.trim().lowercase().replace('_', ' ')
+    }
+    val filteredCategories = remember(categories, normalizedQuery) {
+        if (normalizedQuery.isEmpty()) {
+            categories
+        } else {
+            val tokens = normalizedQuery.split(Regex("\\s+")).filter { it.isNotBlank() }
+            categories.mapNotNull { cat ->
+                val matching = cat.entries.filter { entry ->
+                    val hay = "${entry.title} ${entry.subtitle} ${entry.keywords} ${cat.title}"
+                        .lowercase()
+                        .replace('_', ' ')
+                    tokens.all { hay.contains(it) }
+                }
+                if (matching.isNotEmpty()) cat.copy(entries = matching) else null
+            }
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(scrollState)
+            .padding(horizontal = theme.screenHorizontalPadding, vertical = theme.screenVerticalPadding),
+        verticalArrangement = Arrangement.spacedBy(theme.sectionSpacing)
+    ) {
+        Column {
+            Text(
+                text = "Tools",
+                color = theme.textPrimary,
+                fontFamily = theme.fontHeading,
+                fontSize = theme.headingSize,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "Categorized MetaConfig converters, analyzers, and utilities",
+                color = theme.textSecondary,
+                fontFamily = theme.fontBody,
+                fontSize = theme.scaledSp(13f)
+            )
+        }
+
+        AnimatedVisibility(
+            visible = searchActive,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
+            com.example.ui.components.preset.PresetSearchBar(
+                query = searchQuery,
+                onQueryChange = onSearchQueryChange,
+                placeholder = "Search tools and utilities...",
+                onClear = {
+                    if (searchQuery.isNotEmpty()) onSearchQueryChange("") else onCloseSearch()
+                },
+                trailingContent = {
+                    IconButton(
+                        onClick = onCloseSearch,
+                        modifier = Modifier.testTag("button_close_tools_search")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close search",
+                            tint = theme.textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                },
+                testTag = "tools_inline_search_bar"
+            )
+        }
+
+        operationProgress?.let { prog ->
+            if (prog.isActive || prog.errorMessage != null) {
+                OperationProgressBanner(
+                    state = prog,
+                    onCancel = { viewModel.cancelActiveOperation() },
+                    onDismiss = { viewModel.dismissOperationProgress() },
+                    testTag = "tools_operation_progress"
+                )
+            }
+        }
+
+        if (filteredCategories.isEmpty()) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius)),
+                shape = RoundedCornerShape(theme.cardRadius),
+                colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor())
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = null,
+                        tint = theme.textTertiary,
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Text(
+                        text = "No matching tools",
+                        color = theme.textPrimary,
+                        fontFamily = theme.fontHeading,
+                        fontSize = theme.scaledSp(15f),
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Try a different keyword like converter, backup, compare, or mapping.",
+                        color = theme.textSecondary,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(12.5f)
+                    )
+                }
+            }
+        } else {
+            filteredCategories.forEach { category ->
+                val isExpanded = if (normalizedQuery.isNotEmpty()) true else (expandedState[category.id] ?: category.defaultExpanded)
+                ExpandableToolCategoryCard(
+                    category = category,
+                    expanded = isExpanded,
+                    onToggleExpand = {
+                        expandedState = expandedState.toMutableMap().apply {
+                            put(category.id, !isExpanded)
+                        }
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpandableToolCategoryCard(
+    category: ToolHubCategory,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit
+) {
+    val theme = LocalMetaTheme.current
+    val spec = com.example.data.theme.LocalAppUiPresetSpec.current
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
+            .testTag("tool_category_${category.id}"),
+        shape = RoundedCornerShape(theme.cardRadius),
+        colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = if (spec.isFloating && !theme.config.accessibility.disableDecorativeShadows) spec.cardElevation else 0.dp
         )
-        QuickLaunchToolCard(
-            title = "Flag Analysis",
-            subtitle = "Import iBackup/JSON, resolve numeric codes with database, toggle flags, and export",
-            icon = Icons.Default.Search,
-            iconTint = theme.accent,
-            iconBg = theme.accentContainer,
-            accentBorder = false,
-            testTag = "card_open_flag_analysis",
-            onClick = { viewModel.selectToolTab(ActiveToolTab.FLAG_ANALYSIS) }
-        )
-        QuickLaunchToolCard(
-            title = "iBackup ↔ JSON Converter",
-            subtitle = "Convert Instagram iBackup to JSON or package JSON into .ibackup",
-            icon = Icons.Default.SwapVert,
-            iconTint = theme.infoColor,
-            iconBg = theme.infoContainer,
-            accentBorder = false,
-            testTag = "card_open_ibackup_converter",
-            onClick = { viewModel.selectToolTab(ActiveToolTab.IBACKUP_CONVERTER) }
-        )
-        QuickLaunchToolCard(
-            title = "Flag Transfer Manager",
-            subtitle = "Browse File A & B, select & edit individual flags or subflags, resolve conflicts, and export",
-            icon = Icons.Default.DriveFileMove,
-            iconTint = theme.accent,
-            iconBg = theme.accentContainer,
-            accentBorder = true,
-            testTag = "card_open_flag_transfer",
-            onClick = { viewModel.selectToolTab(ActiveToolTab.FLAG_TRANSFER_MANAGER) }
-        )
-        QuickLaunchToolCard(
-            title = "Backup File Maker",
-            subtitle = "Create MetaConfig backups from mapping or scratch; export as iBackup, Standard JSON, InstaAir, or HushGram",
-            icon = Icons.Default.Build,
-            iconTint = theme.accent,
-            iconBg = theme.accentContainer,
-            accentBorder = true,
-            testTag = "card_open_backup_maker",
-            onClick = { viewModel.selectToolTab(ActiveToolTab.BACKUP_FILE_MAKER) }
-        )
-        QuickLaunchToolCard(
-            title = "Mapping Comparator & Backup Updater",
-            subtitle = "Automatically compare a new Instagram mapping with your active mapping, detect new flags and integrate selected entries into an existing backup safely.",
-            icon = Icons.Default.CompareArrows,
-            iconTint = theme.accent,
-            iconBg = theme.accentContainer,
-            accentBorder = true,
-            testTag = "card_open_mapping_updater_studio",
-            onClick = { viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARATOR_BACKUP_UPDATER) }
-        )
-        QuickLaunchToolCard(
-            title = stringResource(R.string.tool_backup_merge_title),
-            subtitle = stringResource(R.string.tool_backup_merge_description),
-            icon = Icons.Default.MergeType,
-            iconTint = theme.accent,
-            iconBg = theme.accentContainer,
-            accentBorder = true,
-            testTag = "card_open_backup_merge_tool",
-            onClick = { viewModel.selectToolTab(ActiveToolTab.BACKUP_MERGE_TOOL) }
-        )
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggleExpand)
+                    .padding(horizontal = 14.dp, vertical = 14.dp)
+                    .testTag("tool_category_header_${category.id}"),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(theme.accentContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = category.icon,
+                        contentDescription = null,
+                        tint = theme.accent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = category.title,
+                            color = theme.textPrimary,
+                            fontFamily = theme.fontHeading,
+                            fontSize = theme.scaledSp(15f),
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(theme.accentContainer)
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "${category.entries.size}",
+                                color = theme.accent,
+                                fontFamily = theme.fontBody,
+                                fontSize = theme.scaledSp(11f),
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    Text(
+                        text = category.subtitle,
+                        color = theme.textSecondary,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(12f),
+                        lineHeight = 16.sp
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Icon(
+                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = if (expanded) "Collapse ${category.title}" else "Expand ${category.title}",
+                    tint = theme.textSecondary,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    category.entries.forEach { entry ->
+                        val tint = if (entry.isInfoTint) theme.infoColor else theme.accent
+                        val bg = if (entry.isInfoTint) theme.infoContainer else theme.accentContainer
+                        Card(
+                            onClick = entry.onClick,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(
+                                    width = theme.cardBorderWidth,
+                                    color = if (entry.accentBorder) theme.accentBorder else theme.border,
+                                    shape = RoundedCornerShape(theme.cardRadius)
+                                )
+                                .testTag(entry.testTag),
+                            shape = RoundedCornerShape(theme.cardRadius),
+                            colors = CardDefaults.cardColors(containerColor = theme.cardHover.copy(alpha = 0.55f))
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(bg),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (entry.icon != null) {
+                                        Icon(
+                                            imageVector = entry.icon,
+                                            contentDescription = null,
+                                            tint = tint,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    } else if (entry.iconRes != null) {
+                                        Icon(
+                                            painter = painterResource(id = entry.iconRes),
+                                            contentDescription = null,
+                                            tint = tint,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = entry.title,
+                                        color = theme.textPrimary,
+                                        fontFamily = theme.fontHeading,
+                                        fontSize = theme.scaledSp(14f),
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = entry.subtitle,
+                                        color = theme.textSecondary,
+                                        fontFamily = theme.fontBody,
+                                        fontSize = theme.scaledSp(12f),
+                                        lineHeight = 15.sp
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.Default.ChevronRight,
+                                    contentDescription = null,
+                                    tint = theme.textTertiary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

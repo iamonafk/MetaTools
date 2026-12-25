@@ -22,6 +22,7 @@ object FlagsStudioStorage {
     private const val HISTORY_FILE = "history.json"
     private const val SNAPSHOTS_FILE = "snapshots.json"
     private const val PROVENANCE_FILE = "backup_provenance.json"
+    private const val ENVELOPE_FILE = "preserved_envelope.json"
     private val ioLock = Any()
 
     private fun rootDir(context: Context): File = File(context.filesDir, DIR).apply { mkdirs() }
@@ -979,5 +980,232 @@ object FlagsStudioStorage {
                 PersistedBackupProvenanceState(subMap, uniMap, sessions)
             }
         }.getOrDefault(PersistedBackupProvenanceState())
+    }
+
+    fun savePreservedEnvelope(context: Context, envelope: PreservedBackupEnvelope) {
+        val file = File(rootDir(context), ENVELOPE_FILE)
+        runCatching {
+            writeAtomic(file) { w ->
+                w.beginObject()
+                w.name("fileName").value(envelope.fileName)
+                w.name("detectedFormat").value(envelope.detectedFormat.name)
+                w.name("qeOverridesRaw").value(envelope.qeOverridesRaw)
+                w.name("checksumSha256").value(envelope.checksumSha256)
+
+                w.name("rawRootHeaderExtra").beginObject()
+                envelope.rawRootHeaderExtra.forEach { (k, v) -> w.name(k).value(v) }
+                w.endObject()
+
+                w.name("rawBackupExtra").beginObject()
+                envelope.rawBackupExtra.forEach { (k, v) -> w.name(k).value(v) }
+                w.endObject()
+
+                w.name("orderedUniversalKeys").beginArray()
+                envelope.orderedUniversalKeys.forEach { w.value(it) }
+                w.endArray()
+
+                w.name("duplicateIdentifiers").beginArray()
+                envelope.duplicateIdentifiers.forEach { w.value(it) }
+                w.endArray()
+
+                w.name("unmappedBackupFlags").beginArray()
+                envelope.unmappedBackupFlags.forEach { u ->
+                    w.beginObject()
+                    w.name("code").value(u.code)
+                    w.name("name").value(u.name)
+                    w.name("category").value(u.category)
+                    w.name("subFlags").beginArray()
+                    u.subFlags.forEach { s ->
+                        w.beginObject()
+                        w.name("code").value(s.code)
+                        w.name("name").value(s.name)
+                        w.name("parentFlagCode").value(s.parentFlagCode)
+                        w.name("parentFlagName").value(s.parentFlagName)
+                        w.endObject()
+                    }
+                    w.endArray()
+                    w.endObject()
+                }
+                w.endArray()
+
+                w.name("unmappedBaselineParams").beginObject()
+                envelope.unmappedBaselineParams.forEach { (uCode, subs) ->
+                    w.name(uCode).beginArray()
+                    subs.values.forEach { p ->
+                        w.beginObject()
+                        w.name("subCode").value(p.subCode)
+                        w.name("subName").value(p.subName)
+                        w.name("type").value(p.value.type.name)
+                        w.name("rawText").value(p.value.rawText)
+                        w.name("rawKeyPrefix").value(p.rawKeyPrefix)
+                        w.name("isUnknownSub").value(p.isUnknownSub)
+                        w.endObject()
+                    }
+                    w.endArray()
+                }
+                w.endObject()
+
+                w.endObject()
+            }
+        }
+    }
+
+    fun loadPreservedEnvelope(context: Context): PreservedBackupEnvelope? = synchronized(ioLock) {
+        val file = File(rootDir(context), ENVELOPE_FILE)
+        if (!file.exists()) return@synchronized null
+        return@synchronized runCatching {
+            file.source().buffer().use { src ->
+                val r = JsonReader.of(src)
+                r.isLenient = true
+                var fileName = ""
+                var format = StudioConfigFormat.FLAT_JSON
+                var qeRaw: String? = null
+                var sha = ""
+                val rootExtra = LinkedHashMap<String, String>()
+                val backupExtra = LinkedHashMap<String, String>()
+                val orderedKeys = ArrayList<String>()
+                val dupIds = ArrayList<String>()
+                val unmappedFlags = ArrayList<UniversalFlag>()
+                val unmappedParams = LinkedHashMap<String, Map<String, BaselineSubParam>>()
+
+                r.beginObject()
+                while (r.hasNext()) {
+                    when (r.nextName()) {
+                        "fileName" -> fileName = r.nextString()
+                        "detectedFormat" -> format = runCatching { StudioConfigFormat.valueOf(r.nextString()) }.getOrDefault(StudioConfigFormat.FLAT_JSON)
+                        "qeOverridesRaw" -> qeRaw = if (r.peek() == JsonReader.Token.NULL) { r.nextNull<Any?>(); null } else r.nextString()
+                        "checksumSha256" -> sha = r.nextString()
+                        "rawRootHeaderExtra" -> {
+                            r.beginObject()
+                            while (r.hasNext()) {
+                                val k = r.nextName()
+                                rootExtra[k] = if (r.peek() == JsonReader.Token.NULL) { r.nextNull<Any?>(); "null" } else r.nextString()
+                            }
+                            r.endObject()
+                        }
+                        "rawBackupExtra" -> {
+                            r.beginObject()
+                            while (r.hasNext()) {
+                                val k = r.nextName()
+                                backupExtra[k] = if (r.peek() == JsonReader.Token.NULL) { r.nextNull<Any?>(); "null" } else r.nextString()
+                            }
+                            r.endObject()
+                        }
+                        "orderedUniversalKeys" -> {
+                            r.beginArray()
+                            while (r.hasNext()) orderedKeys.add(r.nextString())
+                            r.endArray()
+                        }
+                        "duplicateIdentifiers" -> {
+                            r.beginArray()
+                            while (r.hasNext()) dupIds.add(r.nextString())
+                            r.endArray()
+                        }
+                        "unmappedBackupFlags" -> {
+                            r.beginArray()
+                            while (r.hasNext()) {
+                                var code = ""
+                                var name = ""
+                                var cat = "Other"
+                                val subs = ArrayList<SubFlag>()
+                                r.beginObject()
+                                while (r.hasNext()) {
+                                    when (r.nextName()) {
+                                        "code" -> code = r.nextString()
+                                        "name" -> name = r.nextString()
+                                        "category" -> cat = r.nextString()
+                                        "subFlags" -> {
+                                            r.beginArray()
+                                            while (r.hasNext()) {
+                                                var sc = ""
+                                                var sn = ""
+                                                var pc = ""
+                                                var pn = ""
+                                                r.beginObject()
+                                                while (r.hasNext()) {
+                                                    when (r.nextName()) {
+                                                        "code" -> sc = r.nextString()
+                                                        "name" -> sn = r.nextString()
+                                                        "parentFlagCode" -> pc = r.nextString()
+                                                        "parentFlagName" -> pn = r.nextString()
+                                                        else -> r.skipValue()
+                                                    }
+                                                }
+                                                r.endObject()
+                                                subs.add(SubFlag(sc, sn, pc, pn, cat))
+                                            }
+                                            r.endArray()
+                                        }
+                                        else -> r.skipValue()
+                                    }
+                                }
+                                r.endObject()
+                                if (code.isNotBlank()) {
+                                    val resolvedName = name.ifBlank { code }
+                                    unmappedFlags.add(
+                                        UniversalFlag(
+                                            code = code,
+                                            name = resolvedName,
+                                            subFlags = subs,
+                                            category = cat,
+                                            originalEntry = "$code:$resolvedName"
+                                        )
+                                    )
+                                }
+                            }
+                            r.endArray()
+                        }
+                        "unmappedBaselineParams" -> {
+                            r.beginObject()
+                            while (r.hasNext()) {
+                                val uCode = r.nextName()
+                                val map = LinkedHashMap<String, BaselineSubParam>()
+                                r.beginArray()
+                                while (r.hasNext()) {
+                                    var sc = ""
+                                    var sn = ""
+                                    var type = StudioParamDataType.UNSET
+                                    var raw = ""
+                                    var prefix = ""
+                                    var unk = false
+                                    r.beginObject()
+                                    while (r.hasNext()) {
+                                        when (r.nextName()) {
+                                            "subCode" -> sc = r.nextString()
+                                            "subName" -> sn = r.nextString()
+                                            "type" -> type = runCatching { StudioParamDataType.valueOf(r.nextString()) }.getOrDefault(StudioParamDataType.STRING)
+                                            "rawText" -> raw = r.nextString()
+                                            "rawKeyPrefix" -> prefix = r.nextString()
+                                            "isUnknownSub" -> unk = r.nextBoolean()
+                                            else -> r.skipValue()
+                                        }
+                                    }
+                                    r.endObject()
+                                    val valObj = FlagsStudioEngine.validateTypedInput(type, raw).first ?: FlagParamValue(type, raw)
+                                    map[sc] = BaselineSubParam(sc, sn, valObj, prefix.ifBlank { sc }, isUnknownSub = unk)
+                                }
+                                r.endArray()
+                                unmappedParams[uCode] = map
+                            }
+                            r.endObject()
+                        }
+                        else -> r.skipValue()
+                    }
+                }
+                r.endObject()
+                if (fileName.isBlank()) null else PreservedBackupEnvelope(
+                    fileName = fileName,
+                    detectedFormat = format,
+                    rawRootHeaderExtra = rootExtra,
+                    rawBackupExtra = backupExtra,
+                    qeOverridesRaw = qeRaw,
+                    unmappedBackupFlags = unmappedFlags,
+                    unmappedBaselineParams = unmappedParams,
+                    orderedUniversalKeys = orderedKeys,
+                    duplicateIdentifiers = dupIds,
+                    checksumSha256 = sha
+                )
+            }
+        }.getOrNull()
     }
 }

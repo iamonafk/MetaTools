@@ -1,0 +1,58 @@
+rules_version = '2';
+
+// Hardened Firebase Storage security rules for MetaTools Direct.
+// Note: Firebase Storage must be enabled manually in Firebase Console
+// (Storage -> Get started) for bucket gen-lang-client-0664477200.firebasestorage.app,
+// then deploy/paste these rules.
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Default deny everything else
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidImage() {
+      return request.resource.contentType.matches('image/(jpeg|jpg|png|webp)')
+        && request.resource.size > 0
+        && request.resource.size <= 10 * 1024 * 1024;
+    }
+
+    function isValidDirectMedia() {
+      return (
+          request.resource.contentType.matches('image/(jpeg|jpg|png|webp)')
+          && request.resource.size <= 15 * 1024 * 1024
+        ) || (
+          request.resource.contentType.matches('video/(mp4|webm|3gpp|quicktime)')
+          && request.resource.size <= 50 * 1024 * 1024
+        ) || (
+          request.resource.contentType.matches('audio/(mp4|mpeg|ogg|aac|m4a|x-m4a)')
+          && request.resource.size <= 15 * 1024 * 1024
+        );
+    }
+
+    // User profile avatars: authenticated users can view; only owner can upload/delete
+    match /avatars/{userId}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn()
+        && request.auth.uid == userId
+        && isValidImage();
+      allow delete: if isSignedIn() && request.auth.uid == userId;
+    }
+
+    // 1-to-1 Direct conversation media: deterministic folder id "<uidA>_<uidB>"
+    // Only participants whose UID is encoded in the conversation folder may read/upload.
+    match /direct/{conversationId}/{fileName} {
+      allow read: if isSignedIn()
+        && conversationId.matches('^(.*_)?' + request.auth.uid + '(_.*)?$');
+      allow write: if isSignedIn()
+        && conversationId.matches('^(.*_)?' + request.auth.uid + '(_.*)?$')
+        && isValidDirectMedia();
+      allow delete: if false;
+    }
+  }
+}

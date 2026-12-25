@@ -512,40 +512,51 @@ fun IBackupConverterScreen(
             try {
                 val result = withContext(Dispatchers.Default) {
                     ensureActive()
-                    if (state.mode == ConversionMode.IBACKUP_TO_JSON) {
-                        IBackupAdvancedEngine.convertIbackupToJsonOrdered(
-                            inputContent = state.rawInputContent,
-                            sourceFileName = state.sourceFileName,
-                            formatStyle = formatStyle
-                        )
-                    } else {
-                        val backupName = state.inputBackupName.trim().ifEmpty {
-                            state.sourceFileName?.substringBeforeLast('.') ?: "My Backup"
+                    when (state.mode) {
+                        ConversionMode.IBACKUP_TO_JSON -> {
+                            IBackupAdvancedEngine.convertIbackupToJsonOrdered(
+                                inputContent = state.rawInputContent,
+                                sourceFileName = state.sourceFileName,
+                                formatStyle = formatStyle
+                            )
                         }
-                        val authorName = state.inputAuthor.trim().ifEmpty { "MetaTools User" }
-                        val version = state.inputVersion.trim().ifEmpty { "1" }
-                        val changelog = state.inputChangelog.trim()
+                        ConversionMode.JSON_TO_IBACKUP -> {
+                            val backupName = state.inputBackupName.trim().ifEmpty {
+                                state.sourceFileName?.substringBeforeLast('.') ?: "My Backup"
+                            }
+                            val authorName = state.inputAuthor.trim().ifEmpty { "MetaTools User" }
+                            val version = state.inputVersion.trim().ifEmpty { "1" }
+                            val changelog = state.inputChangelog.trim()
 
-                        val backupId = state.inputBackupId.toLongOrNull() ?: IBackupConverterEngine.generateRandomId()
-                        val authorId = state.inputAuthorId.toLongOrNull() ?: 0L
+                            val backupId = state.inputBackupId.toLongOrNull() ?: IBackupConverterEngine.generateRandomId()
+                            val authorId = state.inputAuthorId.toLongOrNull() ?: 0L
 
-                        val info = IBackupInfo(
-                            id = backupId,
-                            releaseId = IBackupConverterEngine.generateReleaseId(),
-                            name = backupName,
-                            author = authorName,
-                            authorId = authorId,
-                            version = version,
-                            releaseDate = IBackupConverterEngine.generateUtcTimestamp(),
-                            changelog = changelog
-                        )
+                            val info = IBackupInfo(
+                                id = backupId,
+                                releaseId = IBackupConverterEngine.generateReleaseId(),
+                                name = backupName,
+                                author = authorName,
+                                authorId = authorId,
+                                version = version,
+                                releaseDate = IBackupConverterEngine.generateUtcTimestamp(),
+                                changelog = changelog
+                            )
 
-                        IBackupAdvancedEngine.convertJsonToIbackupOrdered(
-                            inputContent = state.rawInputContent,
-                            info = info,
-                            formatStyle = formatStyle,
-                            preserveExtraRootProperties = true
-                        )
+                            IBackupAdvancedEngine.convertJsonToIbackupOrdered(
+                                inputContent = state.rawInputContent,
+                                info = info,
+                                formatStyle = formatStyle,
+                                preserveExtraRootProperties = true
+                            )
+                        }
+                        ConversionMode.JSON_TO_INSTAAIR_JSON -> {
+                            IBackupAdvancedEngine.convertJsonToInstaAirOrdered(
+                                inputContent = state.rawInputContent,
+                                sourceFileName = state.sourceFileName,
+                                formatStyle = formatStyle,
+                                hostVersion = state.inputVersion.trim()
+                            )
+                        }
                     }
                 }
 
@@ -700,14 +711,14 @@ fun IBackupConverterScreen(
 
             Column {
                 Text(
-                    text = "iBackup ↔ JSON Converter",
+                    text = "Backup Converter",
                     color = theme.textPrimary,
                     fontFamily = theme.fontHeading,
                     fontSize = theme.scaledSp(20f),
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Convert, validate, batch & verify Instagram MetaConfig backups",
+                    text = "Convert between JSON, iBackup, and InstaAir (JSON)",
                     color = theme.textSecondary,
                     fontFamily = theme.fontBody,
                     fontSize = theme.scaledSp(12f)
@@ -801,40 +812,65 @@ fun IBackupConverterScreen(
                     letterSpacing = 0.5.sp
                 )
 
-                // 1. Two Clean Mode Selection Cards
-                Row(
+                // Exactly 3 Supported Conversion Options
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    ModeSelectionCard(
-                        title = "iBackup to JSON",
-                        description = "Extract pure backup object from Instagram .ibackup file",
-                        icon = Icons.Default.FileDownload,
-                        isSelected = state.mode == ConversionMode.IBACKUP_TO_JSON,
-                        onClick = {
-                            if (state.mode != ConversionMode.IBACKUP_TO_JSON) {
-                                state = state.copy(
-                                    mode = ConversionMode.IBACKUP_TO_JSON,
-                                    convertedOutput = null,
-                                    preview = null,
-                                    errorMessage = null
-                                )
-                                verificationResult = null
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                        testTag = "card_mode_ibackup_to_json"
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ModeSelectionCard(
+                            title = "JSON to iBackup",
+                            description = "Wrap normal JSON backup into a complete .ibackup with metadata",
+                            icon = Icons.Default.FileUpload,
+                            isSelected = state.mode == ConversionMode.JSON_TO_IBACKUP,
+                            onClick = {
+                                if (state.mode != ConversionMode.JSON_TO_IBACKUP) {
+                                    state = state.copy(
+                                        mode = ConversionMode.JSON_TO_IBACKUP,
+                                        convertedOutput = null,
+                                        preview = null,
+                                        errorMessage = null
+                                    )
+                                    verificationResult = null
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            testTag = "card_mode_json_to_ibackup"
+                        )
+
+                        ModeSelectionCard(
+                            title = "iBackup to JSON",
+                            description = "Extract pure backup object from Instagram .ibackup file",
+                            icon = Icons.Default.FileDownload,
+                            isSelected = state.mode == ConversionMode.IBACKUP_TO_JSON,
+                            onClick = {
+                                if (state.mode != ConversionMode.IBACKUP_TO_JSON) {
+                                    state = state.copy(
+                                        mode = ConversionMode.IBACKUP_TO_JSON,
+                                        convertedOutput = null,
+                                        preview = null,
+                                        errorMessage = null
+                                    )
+                                    verificationResult = null
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            testTag = "card_mode_ibackup_to_json"
+                        )
+                    }
 
                     ModeSelectionCard(
-                        title = "JSON to iBackup",
-                        description = "Wrap normal JSON backup into a complete .ibackup with metadata",
-                        icon = Icons.Default.FileUpload,
-                        isSelected = state.mode == ConversionMode.JSON_TO_IBACKUP,
+                        title = "JSON to InstaAir (JSON)",
+                        description = "Convert standard or iBackup JSON into InstaAir-overrides JSON with computed schema metadata",
+                        icon = Icons.Default.Transform,
+                        isSelected = state.mode == ConversionMode.JSON_TO_INSTAAIR_JSON,
                         onClick = {
-                            if (state.mode != ConversionMode.JSON_TO_IBACKUP) {
+                            if (state.mode != ConversionMode.JSON_TO_INSTAAIR_JSON) {
                                 state = state.copy(
-                                    mode = ConversionMode.JSON_TO_IBACKUP,
+                                    mode = ConversionMode.JSON_TO_INSTAAIR_JSON,
                                     convertedOutput = null,
                                     preview = null,
                                     errorMessage = null
@@ -842,8 +878,8 @@ fun IBackupConverterScreen(
                                 verificationResult = null
                             }
                         },
-                        modifier = Modifier.weight(1f),
-                        testTag = "card_mode_json_to_ibackup"
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "card_mode_json_to_instaair"
                     )
                 }
 
@@ -1131,7 +1167,11 @@ fun IBackupConverterScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (state.mode == ConversionMode.IBACKUP_TO_JSON) "Extract & Convert to JSON" else "Package into .ibackup",
+                                text = when (state.mode) {
+                                    ConversionMode.IBACKUP_TO_JSON -> "Extract & Convert to JSON"
+                                    ConversionMode.JSON_TO_IBACKUP -> "Package into .ibackup"
+                                    ConversionMode.JSON_TO_INSTAAIR_JSON -> "Convert to InstaAir (JSON)"
+                                },
                                 fontFamily = theme.fontButton,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = theme.scaledSp(14f)

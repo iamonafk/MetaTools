@@ -145,6 +145,98 @@ object IBackupConverterEngine {
     }
 
     /**
+     * Converts a standard JSON backup (or iBackup/InstaAir JSON) into the InstaAir-overrides
+     * JSON schema: { project, format, host, schema: { sha256, parameters }, overrides }.
+     */
+    fun convertJsonToInstaAir(
+        inputContent: String,
+        sourceFileName: String? = null,
+        hostPackage: String = "com.instagram.android",
+        hostVersion: String = "",
+        hostCode: Long = 0L
+    ): Result<Triple<String, ConversionPreview, String>> {
+        val trimmed = inputContent.trim()
+        if (trimmed.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Input JSON content is empty."))
+        }
+
+        return try {
+            val parsed = JSONObject(trimmed)
+            val overridesObj: JSONObject = when {
+                parsed.optJSONObject("overrides") != null -> parsed.getJSONObject("overrides")
+                parsed.optJSONObject("backup") != null -> parsed.getJSONObject("backup")
+                else -> parsed
+            }
+            val existingHost = parsed.optJSONObject("host")
+            val existingSchema = parsed.optJSONObject("schema")
+            val existingInfo = parsed.optJSONObject("info")
+
+            var parameterCount = 0
+            val keys = overridesObj.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val v = overridesObj.opt(key)
+                if (v is JSONArray) {
+                    parameterCount += v.length()
+                }
+            }
+
+            val overridesBytes = overridesObj.toString().toByteArray(Charsets.UTF_8)
+            val computedSha = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(overridesBytes)
+                .joinToString("") { "%02x".format(it) }
+
+            val root = JSONObject()
+            root.put("project", parsed.optString("project").takeIf { it.isNotBlank() } ?: "InstaAir-overrides")
+            root.put("format", parsed.optInt("format", 1).takeIf { it > 0 } ?: 1)
+
+            val hostObj = JSONObject()
+            hostObj.put("package", existingHost?.optString("package")?.takeIf { it.isNotBlank() } ?: hostPackage.trim())
+            hostObj.put(
+                "version",
+                hostVersion.trim().ifBlank {
+                    existingHost?.optString("version")?.takeIf { it.isNotBlank() }
+                        ?: existingInfo?.optString("version")
+                        ?: ""
+                }
+            )
+            hostObj.put("code", if (hostCode > 0L) hostCode else (existingHost?.optLong("code", 0L) ?: 0L))
+            root.put("host", hostObj)
+
+            val schemaObj = JSONObject()
+            schemaObj.put("sha256", existingSchema?.optString("sha256")?.takeIf { it.isNotBlank() } ?: computedSha)
+            schemaObj.put(
+                "parameters",
+                existingSchema?.optLong("parameters", 0L)?.takeIf { it > 0L } ?: parameterCount.toLong()
+            )
+            root.put("schema", schemaObj)
+            root.put("overrides", overridesObj)
+
+            val rawName = existingInfo?.optString("name")?.trim().takeIf { !it.isNullOrBlank() }
+                ?: sourceFileName?.substringBeforeLast('.')?.trim().takeIf { !it.isNullOrBlank() }
+                ?: "instaair_backup"
+
+            val preview = calculateStats(
+                backupObj = overridesObj,
+                backupName = rawName,
+                mode = ConversionMode.JSON_TO_INSTAAIR_JSON,
+                author = existingInfo?.optString("author") ?: "",
+                version = hostObj.optString("version"),
+                releaseDate = existingInfo?.optString("release_date") ?: "",
+                changelog = existingInfo?.optString("changelog") ?: ""
+            )
+
+            val formattedJson = root.toString(2)
+            val suggestedFileName = "${sanitizeFileName(rawName)}_instaair.json"
+            Result.success(Triple(formattedJson, preview, suggestedFileName))
+        } catch (e: JSONException) {
+            Result.failure(IllegalArgumentException("Failed to parse input as valid JSON: ${e.message}"))
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
      * Computes statistics from the backup JSONObject:
      * - Total Universal Flags
      * - Total Sub-Flag Entries

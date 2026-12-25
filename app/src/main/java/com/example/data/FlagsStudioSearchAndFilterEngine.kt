@@ -13,25 +13,7 @@ import java.util.Locale
  */
 object FlagsStudioSearchAndFilterEngine {
 
-    fun normalizeTokensText(raw: String): String {
-        if (raw.isEmpty()) return ""
-        val sb = StringBuilder(raw.length)
-        var prevSpace = false
-        for (ch in raw.lowercase(Locale.ROOT)) {
-            val mapped = if (ch == '_' || ch == '-' || ch == '.' || ch == '/') ' ' else ch
-            if (mapped.isWhitespace()) {
-                if (!prevSpace && sb.isNotEmpty()) {
-                    sb.append(' ')
-                    prevSpace = true
-                }
-            } else {
-                sb.append(mapped)
-                prevSpace = false
-            }
-        }
-        if (sb.isNotEmpty() && sb[sb.length - 1] == ' ') sb.setLength(sb.length - 1)
-        return sb.toString()
-    }
+    fun normalizeTokensText(raw: String): String = FlagSearchMatcher.normalize(raw)
 
     fun matchText(
         value: String,

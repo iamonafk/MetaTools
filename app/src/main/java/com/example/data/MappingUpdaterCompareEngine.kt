@@ -1243,28 +1243,7 @@ object MappingUpdaterCompareEngine {
     // Fast Indexed Filtering & Search (Category 10 & 11)
     // -------------------------------------------------------------------------
 
-    fun normalizeSearchText(text: String): String {
-        if (text.isEmpty()) return ""
-        val sb = StringBuilder(text.length)
-        var lastSpace = true
-        for (ch in text) {
-            val c = ch.lowercaseChar()
-            if (c == '_' || c == '-' || c == '.' || c == '/' || c.isWhitespace()) {
-                if (!lastSpace) {
-                    sb.append(' ')
-                    lastSpace = true
-                }
-            } else {
-                sb.append(c)
-                lastSpace = false
-            }
-        }
-        return if (sb.isNotEmpty() && sb[sb.length - 1] == ' ') {
-            sb.substring(0, sb.length - 1)
-        } else {
-            sb.toString()
-        }
-    }
+    fun normalizeSearchText(text: String): String = FlagSearchMatcher.normalize(text)
 
     fun tokenizeQuery(rawQuery: String): List<String> {
         val norm = normalizeSearchText(rawQuery)

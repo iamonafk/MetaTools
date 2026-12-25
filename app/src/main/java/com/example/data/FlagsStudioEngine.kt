@@ -953,36 +953,17 @@ object FlagsStudioEngine {
                     }
                     StudioImportMergeMode.REPLACE_AFTER_CONFIRM -> {
                         destSubMap[sCode] = importedParam
-                        nextEdits[comp] = WorkingSubEdit(
-                            universalCode = uCode,
-                            universalName = uFlag?.name ?: uCode,
-                            subCode = sCode,
-                            subName = importedParam.subName,
-                            category = cat,
-                            currentValue = importedParam.value,
-                            firstModifiedAt = existingEdit?.firstModifiedAt ?: now,
-                            lastModifiedAt = now,
-                            modificationCount = (existingEdit?.modificationCount ?: 0) + 1,
-                            lastModifiedSummary = "Imported (${importedParam.value.displayValue})"
-                        )
+                        // Imported backup values are the new source-of-truth baseline; only subsequent user edits belong in nextEdits.
+                        nextEdits.remove(comp)
                         mergedCount++
                     }
                     StudioImportMergeMode.MERGE_COMPATIBLE -> {
                         if (existingEff == null || existingEff.type == importedParam.value.type || existingEff.type == StudioParamDataType.UNSET) {
                             destSubMap[sCode] = importedParam
-                            if (existingEff != importedParam.value) {
-                                nextEdits[comp] = WorkingSubEdit(
-                                    universalCode = uCode,
-                                    universalName = uFlag?.name ?: uCode,
-                                    subCode = sCode,
-                                    subName = importedParam.subName,
-                                    category = cat,
-                                    currentValue = importedParam.value,
-                                    firstModifiedAt = existingEdit?.firstModifiedAt ?: now,
-                                    lastModifiedAt = now,
-                                    modificationCount = (existingEdit?.modificationCount ?: 0) + 1,
-                                    lastModifiedSummary = "Merged (${importedParam.value.displayValue})"
-                                )
+                            if (existingEdit != null && existingEdit.currentValue == importedParam.value) {
+                                nextEdits.remove(comp)
+                            } else if (existingEdit != null && existingEdit.currentValue?.type == importedParam.value.type) {
+                                nextEdits.remove(comp)
                             }
                             mergedCount++
                         }

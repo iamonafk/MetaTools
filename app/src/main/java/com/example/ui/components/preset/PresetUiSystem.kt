@@ -83,7 +83,14 @@ fun PresetSurfaceCard(
     val shape = RoundedCornerShape(spec.cardCornerRadius)
     val bg = tonalContainerColor ?: theme.cardContainerColor()
     val borderColor = if (accentBorder) theme.accent.copy(alpha = if (spec.isFloating) 0.50f else 0.65f) else theme.border
-    val elevation = if (spec.isFloating && !theme.config.accessibility.disableDecorativeShadows) spec.cardElevation else 0.dp
+    val elevation = if ((spec.isFloating || spec.usesInstagramGradient) && !theme.config.accessibility.disableDecorativeShadows) spec.cardElevation else 0.dp
+    val dotOverlay = if (spec.usesNothingDotMatrix && accentBorder) {
+        Modifier.nothingDotMatrixBackground(
+            dotColor = theme.textTertiary.copy(alpha = 0.14f),
+            spacingDp = 12f,
+            radiusDp = 0.9f
+        )
+    } else Modifier
 
     Surface(
         modifier = modifier
@@ -93,11 +100,16 @@ fun PresetSurfaceCard(
         color = bg,
         shadowElevation = elevation,
         tonalElevation = if (spec.isFloating) 2.dp else 0.dp,
-        border = BorderStroke(spec.borderWidth, borderColor)
+        border = if (accentBorder && spec.usesInstagramGradient) {
+            BorderStroke(1.2.dp, PresetThemeDecorations.instagramSubtleBorderBrush(0.65f))
+        } else {
+            BorderStroke(spec.borderWidth, borderColor)
+        }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(dotOverlay)
                 .padding(padding),
             content = content
         )
@@ -625,15 +637,36 @@ fun PresetBrandHeroAccentBar(
 ) {
     val theme = LocalMetaTheme.current
     val spec = LocalAppUiPresetSpec.current
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(if (spec.isFloating) 4.dp else 2.dp)
-            .clip(CircleShape)
-            .background(
-                Brush.horizontalGradient(
-                    colors = listOf(theme.primary, theme.secondary)
-                )
+    when {
+        spec.usesNothingDotMatrix -> {
+            NothingDottedDivider(
+                color = theme.textSecondary.copy(alpha = 0.55f),
+                dotRadius = 1.2.dp,
+                spacing = 6.dp,
+                modifier = modifier
             )
-    )
+        }
+        spec.usesInstagramGradient -> {
+            Box(
+                modifier = modifier
+                    .fillMaxWidth()
+                    .height(3.5.dp)
+                    .clip(CircleShape)
+                    .background(PresetThemeDecorations.instagramBrandBrush())
+            )
+        }
+        else -> {
+            Box(
+                modifier = modifier
+                    .fillMaxWidth()
+                    .height(if (spec.isFloating) 4.dp else 2.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(theme.primary, theme.secondary)
+                        )
+                    )
+            )
+        }
+    }
 }

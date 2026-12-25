@@ -240,7 +240,7 @@ class MappingIndex internal constructor(
         fun composeKey(parentCode: String, subKey: String): String = "$parentCode\u0000$subKey"
 
         fun normalizeForSearch(text: String): String =
-            text.lowercase(Locale.ROOT).replace('_', ' ').replace('-', ' ')
+            FlagSearchMatcher.normalize(text)
 
         fun build(
             flags: List<UniversalFlag>,

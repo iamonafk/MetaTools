@@ -24,8 +24,10 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -66,6 +68,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         com.example.data.perf.DisplayRefreshController.applyOptimalRefreshRate(this)
         com.example.data.theme.AppUiPresetController.ensureInitialized(this)
+        com.example.data.direct.DirectFirebaseBootstrap.ensureInitialized(applicationContext)
         handleDirectDeepLink(intent)
 
         setContent {
@@ -139,6 +142,23 @@ fun MainScreen(
     val isDirectOpen by directViewModel.isOverlayOpen.collectAsStateWithLifecycle()
     val directUnreadCount by directViewModel.totalUnreadCount.collectAsStateWithLifecycle()
 
+    var toolsSearchActive by remember { mutableStateOf(false) }
+    var toolsSearchQuery by remember { mutableStateOf("") }
+    var profileSearchActive by remember { mutableStateOf(false) }
+    var profileSearchQuery by remember { mutableStateOf("") }
+
+    // Clear unrelated inline search contexts when switching tabs
+    LaunchedEffect(currentTab) {
+        if (currentTab != AppTab.TOOLS) {
+            toolsSearchActive = false
+            toolsSearchQuery = ""
+        }
+        if (currentTab != AppTab.PROFILE) {
+            profileSearchActive = false
+            profileSearchQuery = ""
+        }
+    }
+
     // SAF File picker launcher for custom JSON mapping
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -175,6 +195,12 @@ fun MainScreen(
             viewModel.closeDiagnostics()
         } else if (showSettingsSheet) {
             viewModel.closeSettings()
+        } else if (currentTab == AppTab.TOOLS && toolsSearchActive) {
+            toolsSearchActive = false
+            toolsSearchQuery = ""
+        } else if (currentTab == AppTab.PROFILE && profileSearchActive) {
+            profileSearchActive = false
+            profileSearchQuery = ""
         } else if (searchQuery.isNotEmpty()) {
             viewModel.clearSearch()
         } else if (currentTab != AppTab.FLAGS) {
@@ -226,12 +252,30 @@ fun MainScreen(
             .background(resolvedTheme.background),
         containerColor = resolvedTheme.background,
         topBar = {
+            val showTopSearch = showSettingsSheet || showDiagnosticsScreen || currentTab != AppTab.HOME
             StickyTopHeader(
+                showSearchButton = showTopSearch,
                 onSearchClick = {
-                    if (showSettingsSheet) {
+                    if (showDiagnosticsScreen) {
+                        viewModel.closeDiagnostics()
+                        viewModel.selectTab(AppTab.FLAGS)
+                    } else if (showSettingsSheet) {
                         viewModel.closeSettings()
+                        viewModel.selectTab(AppTab.FLAGS)
+                    } else {
+                        when (currentTab) {
+                            AppTab.HOME -> Unit
+                            AppTab.FLAGS -> viewModel.selectTab(AppTab.FLAGS)
+                            AppTab.TOOLS -> {
+                                toolsSearchActive = !toolsSearchActive
+                                if (!toolsSearchActive) toolsSearchQuery = ""
+                            }
+                            AppTab.PROFILE -> {
+                                profileSearchActive = !profileSearchActive
+                                if (!profileSearchActive) profileSearchQuery = ""
+                            }
+                        }
                     }
-                    viewModel.selectTab(AppTab.FLAGS)
                 },
                 onSettingsClick = {
                     if (showSettingsSheet) {
@@ -286,9 +330,26 @@ fun MainScreen(
                         },
                         onPickNewFile = {
                             newComparePickerLauncher.launch(arrayOf("application/json", "text/*", "*/*"))
+                        },
+                        searchActive = toolsSearchActive,
+                        searchQuery = toolsSearchQuery,
+                        onSearchQueryChange = { toolsSearchQuery = it },
+                        onCloseSearch = {
+                            toolsSearchActive = false
+                            toolsSearchQuery = ""
                         }
                     )
-                    AppTab.PROFILE -> ProfileScreen(viewModel = viewModel)
+                    AppTab.PROFILE -> ProfileScreen(
+                        viewModel = viewModel,
+                        searchActive = profileSearchActive,
+                        searchQuery = profileSearchQuery,
+                        onSearchQueryChange = { profileSearchQuery = it },
+                        onCloseSearch = {
+                            profileSearchActive = false
+                            profileSearchQuery = ""
+                        },
+                        onOpenSettings = { viewModel.openSettings() }
+                    )
                 }
             }
         }

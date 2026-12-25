@@ -3,6 +3,7 @@ package com.example.data.direct
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -14,12 +15,9 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
-import com.google.firebase.Firebase
-import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
-import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,24 +47,46 @@ fun Context?.findActivity(): Activity? {
 }
 
 class DirectAuthManager(private val appContext: Context) {
-    private val credentialManager: CredentialManager? by lazy {
-        runCatching { CredentialManager.create(appContext) }.getOrNull()
+    private companion object {
+        const val TAG = "DirectAuth"
     }
 
-    private fun getAuthOrNull(): FirebaseAuth? = runCatching {
-        if (FirebaseApp.getApps(appContext).isEmpty()) {
-            FirebaseApp.initializeApp(appContext)
-        }
-        if (FirebaseApp.getApps(appContext).isNotEmpty()) Firebase.auth else null
-    }.getOrNull()
+    private val credentialManager: CredentialManager? by lazy {
+        runCatching { CredentialManager.create(appContext) }
+            .onFailure { Log.w(TAG, "CredentialManager unavailable: ${it.message}") }
+            .getOrNull()
+    }
+
+    private val authListener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+        _authState.value = currentUserToState(firebaseAuth.currentUser)
+    }
+
+    private var listenerAttached = false
 
     private val _authState = MutableStateFlow<DirectAuthState>(
-        currentUserToState(getAuthOrNull()?.currentUser)
+        currentUserToState(DirectFirebaseBootstrap.getAuthOrNull(appContext)?.currentUser)
     )
     val authState: StateFlow<DirectAuthState> = _authState.asStateFlow()
 
     val currentUser: FirebaseUser?
-        get() = getAuthOrNull()?.currentUser
+        get() = DirectFirebaseBootstrap.getAuthOrNull(appContext)?.currentUser
+
+    init {
+        attachAuthListenerIfNeeded()
+    }
+
+    private fun attachAuthListenerIfNeeded() {
+        if (listenerAttached) return
+        val auth = DirectFirebaseBootstrap.getAuthOrNull(appContext) ?: return
+        auth.addAuthStateListener(authListener)
+        listenerAttached = true
+    }
+
+    fun release() {
+        if (!listenerAttached) return
+        DirectFirebaseBootstrap.getAuthOrNull(appContext)?.removeAuthStateListener(authListener)
+        listenerAttached = false
+    }
 
     private fun currentUserToState(user: FirebaseUser?): DirectAuthState {
         return if (user != null) {
@@ -81,41 +101,29 @@ class DirectAuthManager(private val appContext: Context) {
     }
 
     fun refreshState() {
-        _authState.value = currentUserToState(getAuthOrNull()?.currentUser)
-    }
-
-    @android.annotation.SuppressLint("DiscouragedApi")
-    private fun getWebClientId(): String {
-        return runCatching {
-            val resId = appContext.resources.getIdentifier(
-                "default_web_client_id",
-                "string",
-                appContext.packageName
-            )
-            if (resId == 0) "" else appContext.getString(resId).trim()
-        }.getOrDefault("")
+        attachAuthListenerIfNeeded()
+        _authState.value = currentUserToState(DirectFirebaseBootstrap.getAuthOrNull(appContext)?.currentUser)
     }
 
     /**
      * Silent auto sign-in when Direct is opened by a returning user.
-     * Never called at app startup before the user visits Direct/MetaTools Users.
+     * Uses GetGoogleIdOption in its own GetCredentialRequest.
      */
     suspend fun attemptAutoSignIn(activityContext: Context): Boolean {
-        val auth = getAuthOrNull() ?: run {
+        val auth = DirectFirebaseBootstrap.getAuthOrNull(appContext) ?: run {
             _authState.value = DirectAuthState.SignedOut
             return false
         }
-        val cm = credentialManager ?: run {
-            _authState.value = DirectAuthState.SignedOut
-            return false
-        }
+        attachAuthListenerIfNeeded()
         auth.currentUser?.let {
             _authState.value = currentUserToState(it)
             return true
         }
+        val cm = credentialManager ?: return false
         val activity = activityContext.findActivity() ?: return false
-        val serverClientId = getWebClientId()
+        val serverClientId = DirectFirebaseBootstrap.getWebClientId(appContext)
         if (serverClientId.isEmpty()) {
+            Log.w(TAG, "Auto sign-in skipped: default_web_client_id missing.")
             _authState.value = DirectAuthState.SignedOut
             return false
         }
@@ -144,27 +152,32 @@ class DirectAuthManager(private val appContext: Context) {
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (_: NoCredentialException) {
+        } catch (e: NoCredentialException) {
+            Log.w(TAG, "No authorized Google credential for silent sign-in: ${e.message}")
             _authState.value = DirectAuthState.SignedOut
             false
-        } catch (_: GetCredentialCancellationException) {
+        } catch (e: GetCredentialCancellationException) {
+            Log.w(TAG, "Silent Google sign-in canceled: ${e.message}")
             _authState.value = DirectAuthState.SignedOut
             false
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w(TAG, "Silent Google sign-in failed: ${e.message}")
             _authState.value = DirectAuthState.SignedOut
             false
         }
     }
 
     /**
-     * Interactive Google Sign-In using GetSignInWithGoogleOption.
+     * Interactive Google Sign-In using GetSignInWithGoogleOption (one option per request).
      */
     suspend fun signInWithGoogle(activityContext: Context): Result<FirebaseUser> {
-        val auth = getAuthOrNull() ?: run {
-            val msg = "Firebase is not configured in this build. Add google-services.json and rebuild to use Direct."
+        val auth = DirectFirebaseBootstrap.getAuthOrNull(appContext) ?: run {
+            val msg = "Firebase Authentication could not initialize. Rebuild with google-services.json included."
+            Log.e(TAG, msg)
             _authState.value = DirectAuthState.Error(msg)
             return Result.failure(IllegalStateException(msg))
         }
+        attachAuthListenerIfNeeded()
         val cm = credentialManager ?: run {
             val msg = "Google Sign-In is unavailable on this device."
             _authState.value = DirectAuthState.Error(msg)
@@ -172,9 +185,10 @@ class DirectAuthManager(private val appContext: Context) {
         }
         val activity = activityContext.findActivity()
             ?: return Result.failure(IllegalStateException("Unable to open sign-in screen from this context."))
-        val serverClientId = getWebClientId()
+        val serverClientId = DirectFirebaseBootstrap.getWebClientId(appContext)
         if (serverClientId.isEmpty()) {
-            val msg = "Google Sign-In client ID is not configured. Please rebuild or check Firebase setup."
+            val msg = "Google OAuth Web Client ID (default_web_client_id) is missing. Check google-services.json and rebuild."
+            Log.e(TAG, msg)
             _authState.value = DirectAuthState.Error(msg)
             return Result.failure(IllegalStateException(msg))
         }
@@ -205,23 +219,28 @@ class DirectAuthManager(private val appContext: Context) {
         } catch (e: CancellationException) {
             _authState.value = currentUserToState(auth.currentUser)
             throw e
-        } catch (_: GetCredentialCancellationException) {
+        } catch (e: GetCredentialCancellationException) {
+            Log.w(TAG, "Interactive Google Sign-In canceled (check SHA-1/SHA-256 registration if unexpected): ${e.message}")
             _authState.value = currentUserToState(auth.currentUser)
-            Result.failure(IllegalStateException("Sign-in canceled."))
+            Result.failure(IllegalStateException("Sign-in was canceled. Please select a Google account to continue."))
         } catch (e: NoCredentialException) {
+            Log.w(TAG, "No Google credentials on device: ${e.message}")
             val msg = "No Google account found on this device. Add a Google account in device settings and retry."
             _authState.value = DirectAuthState.Error(msg)
             Result.failure(e)
         } catch (e: GoogleIdTokenParsingException) {
+            Log.w(TAG, "Invalid Google ID token: ${e.message}")
             val msg = "Could not verify Google account token. Please try again."
             _authState.value = DirectAuthState.Error(msg)
             Result.failure(e)
         } catch (e: GetCredentialException) {
+            Log.w(TAG, "Credential Manager error (${e.type}): ${e.errorMessage}")
             val msg = e.errorMessage?.toString()?.takeIf { it.isNotBlank() }
                 ?: "Google Sign-In failed. Please try again."
             _authState.value = DirectAuthState.Error(msg)
             Result.failure(e)
         } catch (e: Exception) {
+            Log.e(TAG, "Unexpected Google Sign-In failure: ${e.message}", e)
             val msg = e.message?.takeIf { it.isNotBlank() } ?: "Sign-in failed. Please retry."
             _authState.value = DirectAuthState.Error(msg)
             Result.failure(e)
@@ -230,7 +249,7 @@ class DirectAuthManager(private val appContext: Context) {
 
     suspend fun signOut(): Result<Unit> = withContext(NonCancellable) {
         try {
-            getAuthOrNull()?.signOut()
+            DirectFirebaseBootstrap.getAuthOrNull(appContext)?.signOut()
             runCatching {
                 credentialManager?.clearCredentialState(ClearCredentialStateRequest())
             }

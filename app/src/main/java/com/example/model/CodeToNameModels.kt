@@ -7,7 +7,8 @@ import java.util.UUID
  */
 enum class CodeToNameMappingSource {
     BUILT_IN,
-    CUSTOM
+    CUSTOM,
+    IMPORTED_LOCAL
 }
 
 /**

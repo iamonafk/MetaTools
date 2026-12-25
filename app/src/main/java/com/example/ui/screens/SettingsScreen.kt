@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,10 +12,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,12 +31,12 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.ViewCarousel
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,16 +49,27 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.theme.AppUiPresetController
 import com.example.data.theme.LocalAppUiPresetSpec
 import com.example.ui.components.preset.AppUiPresetSelectorScreen
+import com.example.ui.components.preset.NothingDottedDivider
+import com.example.ui.components.preset.PresetBrandHeroAccentBar
 import com.example.ui.theme.LocalMetaTheme
 import com.example.viewmodel.MetaToolsViewModel
 import com.example.viewmodel.ThemeViewModel
 
+/**
+ * Redesigned Settings screen with finalized order:
+ * 1. Read-only Active Mapping informational card
+ * 2. Appearance & Personalization (grouped card)
+ * 3. Mapping File Options (grouped card)
+ * 4. Search & Developer Tools (grouped card)
+ * Plus preserved MetaTools Users entry for Direct messaging.
+ */
 @Composable
 fun SettingsScreen(
     viewModel: MetaToolsViewModel,
@@ -67,6 +79,7 @@ fun SettingsScreen(
     onOpenMetaToolsUsers: () -> Unit = {}
 ) {
     val mappingSource by viewModel.mappingSource.collectAsStateWithLifecycle()
+    val categories by viewModel.categories.collectAsStateWithLifecycle()
     val isMergedActive by viewModel.isMergedMappingActive.collectAsStateWithLifecycle()
     val activeTheme by themeViewModel.activeConfig.collectAsStateWithLifecycle()
     val activePreset by AppUiPresetController.activePreset.collectAsStateWithLifecycle()
@@ -94,19 +107,19 @@ fun SettingsScreen(
     val spec = LocalAppUiPresetSpec.current
     val scrollState = rememberScrollState()
     val cardColor = theme.cardContainerColor()
-    val cardShadow = if (spec.isFloating && !theme.config.accessibility.disableDecorativeShadows) spec.cardElevation else 0.dp
+    val cardShadow = if ((spec.isFloating || spec.usesInstagramGradient) && !theme.config.accessibility.disableDecorativeShadows) spec.cardElevation else 0.dp
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
             .padding(
-                horizontal = theme.screenHorizontalPadding,
-                vertical = theme.screenVerticalPadding
+                horizontal = theme.screenHorizontalPadding.coerceAtLeast(14.dp),
+                vertical = 12.dp
             ),
-        verticalArrangement = Arrangement.spacedBy(theme.sectionSpacing)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Top row with title and close button
+        // Header row
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -134,129 +147,110 @@ fun SettingsScreen(
             }
         }
 
-        // MetaTools Users (Direct Account, Profile, Privacy & 1,000+ Controls)
-        Text(
-            text = "METATOOLS USERS",
-            color = if (spec.usesPurpleIndigoBrand) theme.accent else theme.textTertiary,
-            fontFamily = theme.fontCategoryHeader,
-            fontSize = theme.scaledSp(11f),
-            fontWeight = FontWeight.Bold,
-            letterSpacing = theme.letterSpacing
-        )
-
+        // 1. Read-Only Active Mapping Informational Showcase Card (NO buttons, NO click navigation)
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(spec.cardCornerRadius))
-                .clickable { onOpenMetaToolsUsers() }
-                .testTag("settings_metatools_users"),
+                .testTag("settings_active_mapping_readonly"),
             shape = RoundedCornerShape(spec.cardCornerRadius),
             color = cardColor,
             shadowElevation = cardShadow,
-            border = androidx.compose.foundation.BorderStroke(
-                width = spec.borderWidth,
-                color = if (spec.usesPurpleIndigoBrand) theme.accent.copy(alpha = 0.4f) else theme.border
-            )
+            border = BorderStroke(spec.borderWidth, theme.border)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(theme.accent.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center
+            Column(modifier = Modifier.padding(14.dp)) {
+                PresetBrandHeroAccentBar()
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.ManageAccounts,
-                        contentDescription = "MetaTools Users",
-                        tint = theme.accent,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "MetaTools Users",
-                        color = theme.textPrimary,
-                        fontSize = theme.scaledSp(15f),
-                        fontWeight = FontWeight.SemiBold
+                        text = "ACTIVE MAPPING",
+                        color = if (spec.usesNothingDotMatrix) theme.textSecondary else theme.accent,
+                        fontFamily = theme.fontCategoryHeader,
+                        fontSize = theme.scaledSp(10.5f),
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = theme.letterSpacing
                     )
-                    Text(
-                        text = "Direct profile, discovery, privacy & 1,088 controls",
-                        color = theme.textSecondary,
-                        fontSize = theme.scaledSp(12f)
-                    )
+                    if (isMergedActive) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(theme.infoColor.copy(alpha = 0.16f))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .testTag("settings_active_merged_badge")
+                        ) {
+                            Text(
+                                text = "MERGED",
+                                color = theme.infoColor,
+                                fontSize = theme.scaledSp(9.5f),
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
                 }
-                Icon(
-                    imageVector = Icons.Default.ChevronRight,
-                    contentDescription = null,
-                    tint = theme.textSecondary
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "Read-only information · Automatically updated",
+                    color = theme.textTertiary,
+                    fontSize = theme.scaledSp(10.5f)
                 )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = mappingSource?.name ?: "No mapping loaded",
+                    color = theme.textPrimary,
+                    fontFamily = theme.fontHeading,
+                    fontSize = theme.scaledSp(15.5f),
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                val sourceType = when {
+                    mappingSource == null -> "Unavailable"
+                    mappingSource?.isCustom == true -> "Custom User Mapping"
+                    else -> "Built-in Default Mapping"
+                }
+                Text(
+                    text = sourceType,
+                    color = theme.textSecondary,
+                    fontSize = theme.scaledSp(11.5f)
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ReadOnlyMetricPill(
+                        label = "Universal",
+                        value = "${mappingSource?.totalFlags ?: 0}",
+                        modifier = Modifier.weight(1f)
+                    )
+                    ReadOnlyMetricPill(
+                        label = "Sub-Flags",
+                        value = "${mappingSource?.totalSubFlags ?: 0}",
+                        modifier = Modifier.weight(1f)
+                    )
+                    ReadOnlyMetricPill(
+                        label = "Categories",
+                        value = "${categories.size}",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
 
-        // Appearance & Personalization
-        Text(
-            text = "APPEARANCE & PERSONALIZATION",
-            color = if (spec.usesPurpleIndigoBrand) theme.accent else theme.textTertiary,
-            fontFamily = theme.fontCategoryHeader,
-            fontSize = theme.scaledSp(11f),
-            fontWeight = FontWeight.Bold,
-            letterSpacing = theme.letterSpacing
-        )
-
-        // App UI Preset (Preset 1 / Preset 2 Floating / Preset 3 Non-Floating)
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(spec.cardCornerRadius))
-                .clickable { showAppUiPresetScreen = true }
-                .testTag("settings_app_ui_preset"),
-            shape = RoundedCornerShape(spec.cardCornerRadius),
-            color = cardColor,
-            shadowElevation = cardShadow,
-            border = androidx.compose.foundation.BorderStroke(
-                width = spec.borderWidth,
-                color = if (spec.usesPurpleIndigoBrand) theme.accent.copy(alpha = 0.4f) else theme.border
-            )
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Icon(
-                        imageVector = Icons.Default.ViewCarousel,
-                        contentDescription = null,
-                        tint = theme.accent,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = "App UI Preset",
-                            color = theme.textPrimary,
-                            fontFamily = theme.fontHeading,
-                            fontSize = theme.scaledSp(14.5f),
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "${activePreset.displayName} • Instant live switching",
-                            color = theme.textSecondary,
-                            fontFamily = theme.fontBody,
-                            fontSize = theme.scaledSp(11.5f)
-                        )
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // 2. Appearance & Personalization (grouped card)
+        SettingsGroupHeader("APPEARANCE & PERSONALIZATION")
+        SettingsGroupedCard(cardColor = cardColor, cardShadow = cardShadow) {
+            SettingsGroupRow(
+                title = "App UI Preset",
+                subtitle = "${activePreset.displayName} • ${if (activePreset.number >= 2) "System ${if (theme.isLightSurface) "Light" else "Dark"}" else "Manual theme"}",
+                icon = Icons.Default.ViewCarousel,
+                onClick = { showAppUiPresetScreen = true },
+                testTag = "settings_app_ui_preset",
+                trailing = {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
@@ -266,290 +260,239 @@ fun SettingsScreen(
                         Text(
                             text = activePreset.shortName,
                             color = theme.accent,
-                            fontSize = theme.scaledSp(10.5f),
+                            fontSize = theme.scaledSp(10f),
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    Icon(
-                        imageVector = Icons.Default.ChevronRight,
-                        contentDescription = null,
-                        tint = theme.textTertiary,
-                        modifier = Modifier.size(18.dp)
-                    )
                 }
-            }
-        }
-
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(theme.cardRadius))
-                .clickable { showThemesAndAppearance = true }
-                .testTag("settings_themes_appearance"),
-            shape = RoundedCornerShape(theme.cardRadius),
-            color = cardColor,
-            shadowElevation = cardShadow,
-            border = if (theme.config.cards.showBorder) {
-                androidx.compose.foundation.BorderStroke(theme.cardBorderWidth, theme.border)
-            } else null
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Icon(
-                        imageVector = Icons.Default.Palette,
-                        contentDescription = null,
-                        tint = theme.accent,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = "Themes & Appearance",
-                            color = theme.textPrimary,
-                            fontFamily = theme.fontHeading,
-                            fontSize = theme.scaledSp(14.5f),
-                            fontWeight = FontWeight.Medium
+            )
+            SettingsGroupDivider()
+            SettingsGroupRow(
+                title = "Themes & Appearance",
+                subtitle = "${activeTheme.themeName} • Colors, fonts & backgrounds",
+                icon = Icons.Default.Palette,
+                onClick = { showThemesAndAppearance = true },
+                testTag = "settings_themes_appearance",
+                trailing = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(13.dp)
+                                .clip(CircleShape)
+                                .background(Color(activeTheme.colors.backgroundColor))
+                                .border(1.dp, theme.borderHighlight, CircleShape)
                         )
-                        Text(
-                            text = "${activeTheme.themeName} • Custom photos, fonts & 500 UI controls",
-                            color = theme.textSecondary,
-                            fontFamily = theme.fontBody,
-                            fontSize = theme.scaledSp(11.5f)
+                        Box(
+                            modifier = Modifier
+                                .size(13.dp)
+                                .clip(CircleShape)
+                                .background(Color(activeTheme.colors.accentColor))
                         )
                     }
                 }
-
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(14.dp)
-                            .clip(CircleShape)
-                            .background(Color(activeTheme.colors.backgroundColor))
-                            .border(1.dp, theme.borderHighlight, CircleShape)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(14.dp)
-                            .clip(CircleShape)
-                            .background(Color(activeTheme.colors.accentColor))
-                    )
-                    Icon(
-                        imageVector = Icons.Default.ChevronRight,
-                        contentDescription = null,
-                        tint = theme.textTertiary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
+            )
         }
 
-        // Active Mapping Info
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(theme.cardRadius))
-                .then(
-                    if (theme.config.cards.showBorder) {
-                        Modifier.border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
-                    } else Modifier
-                ),
-            colors = CardDefaults.cardColors(containerColor = cardColor),
-            elevation = CardDefaults.cardElevation(defaultElevation = if (spec.isFloating) spec.cardElevation else 0.dp)
-        ) {
-            Column(modifier = Modifier.padding(theme.cardPadding)) {
-                Text(
-                    text = "ACTIVE MAPPING",
-                    color = theme.textTertiary,
-                    fontFamily = theme.fontCategoryHeader,
-                    fontSize = theme.scaledSp(11f),
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = theme.letterSpacing
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = mappingSource?.name ?: "Askxtylishh.json",
-                        color = theme.textPrimary,
-                        fontFamily = theme.fontHeading,
-                        fontSize = theme.scaledSp(15f),
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (isMergedActive) {
-                        com.example.ui.components.flags.StatusPill(
-                            text = "MERGED",
-                            color = theme.infoColor,
-                            modifier = Modifier.testTag("settings_active_merged_badge")
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Row {
-                    Text(
-                        text = "${mappingSource?.totalFlags ?: 0} universal flags",
-                        color = theme.accent,
-                        fontFamily = theme.fontBody,
-                        fontSize = theme.scaledSp(12f),
-                        fontWeight = FontWeight.Medium
-                    )
-                    Text(
-                        text = " • ${mappingSource?.totalSubFlags ?: 0} sub-flags",
-                        color = theme.textSecondary,
-                        fontFamily = theme.fontBody,
-                        fontSize = theme.scaledSp(12f)
-                    )
-                }
-            }
+        // 3. Mapping File Options (grouped card)
+        SettingsGroupHeader("MAPPING FILE OPTIONS")
+        SettingsGroupedCard(cardColor = cardColor, cardShadow = cardShadow) {
+            SettingsGroupRow(
+                title = "Manage Mapping Source",
+                subtitle = "Switch or import custom mapping file",
+                icon = Icons.Default.Layers,
+                onClick = { viewModel.openSourceDialog() },
+                testTag = "settings_manage_source"
+            )
+            SettingsGroupDivider()
+            SettingsGroupRow(
+                title = "Restore Built-in Mapping",
+                subtitle = "Revert to default Askxtylishh.json",
+                icon = Icons.Default.Restore,
+                onClick = { viewModel.restoreBuiltInMapping() },
+                testTag = "settings_restore_builtin"
+            )
+            SettingsGroupDivider()
+            SettingsGroupRow(
+                title = "Merge Mapping",
+                subtitle = "Safely merge an incoming mapping into active mapping",
+                icon = Icons.Default.MergeType,
+                onClick = { viewModel.openMergeMappingDialog() },
+                testTag = "settings_merge_mapping"
+            )
         }
 
-        // Mapping options
+        // 4. Search & Developer Tools (grouped card)
+        SettingsGroupHeader("SEARCH & DEVELOPER TOOLS")
+        SettingsGroupedCard(cardColor = cardColor, cardShadow = cardShadow) {
+            SettingsGroupRow(
+                title = "Clear Search History",
+                subtitle = "Remove saved recent search queries",
+                icon = Icons.Default.DeleteSweep,
+                onClick = { viewModel.clearRecentSearches() },
+                testTag = "settings_clear_search_history"
+            )
+            SettingsGroupDivider()
+            SettingsGroupRow(
+                title = "Performance Diagnostics",
+                subtitle = "Heap usage, cache metrics & stage timings",
+                icon = Icons.Default.Speed,
+                onClick = { viewModel.openDiagnostics() },
+                testTag = "settings_performance_diagnostics"
+            )
+        }
+
+        // Preserved MetaTools Users entry for Direct messaging & privacy controls
+        SettingsGroupHeader("METATOOLS USERS")
+        SettingsGroupedCard(cardColor = cardColor, cardShadow = cardShadow) {
+            SettingsGroupRow(
+                title = "MetaTools Users",
+                subtitle = "Direct profile, discovery, privacy & controls",
+                icon = Icons.Default.ManageAccounts,
+                onClick = onOpenMetaToolsUsers,
+                testTag = "settings_metatools_users"
+            )
+        }
+
+        Spacer(modifier = Modifier.height(spec.bottomContentExtraPadding + 10.dp))
+    }
+}
+
+@Composable
+private fun ReadOnlyMetricPill(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    val theme = LocalMetaTheme.current
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(theme.cardHover)
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         Text(
-            text = "MAPPING FILE OPTIONS",
-            color = theme.textTertiary,
-            fontFamily = theme.fontCategoryHeader,
-            fontSize = theme.scaledSp(11f),
+            text = value,
+            color = theme.textPrimary,
+            fontFamily = theme.fontHeading,
+            fontSize = theme.scaledSp(14f),
             fontWeight = FontWeight.Bold,
-            letterSpacing = theme.letterSpacing
+            maxLines = 1
         )
-
-        SettingsActionRow(
-            title = "Manage Mapping Source",
-            subtitle = "Switch or import custom mapping file",
-            icon = Icons.Default.Layers,
-            onClick = { viewModel.openSourceDialog() },
-            testTag = "settings_manage_source"
-        )
-
-        SettingsActionRow(
-            title = "Restore Built-in Mapping",
-            subtitle = "Revert to default Askxtylishh.json",
-            icon = Icons.Default.Restore,
-            onClick = { viewModel.restoreBuiltInMapping() },
-            testTag = "settings_restore_builtin"
-        )
-
-        SettingsActionRow(
-            title = "Merge Mapping",
-            subtitle = "Compare & safely merge an incoming mapping into active mapping",
-            icon = Icons.Default.MergeType,
-            onClick = { viewModel.openMergeMappingDialog() },
-            testTag = "settings_merge_mapping"
-        )
-
         Text(
-            text = "SEARCH PREFERENCES",
+            text = label,
             color = theme.textTertiary,
-            fontFamily = theme.fontCategoryHeader,
-            fontSize = theme.scaledSp(11f),
-            fontWeight = FontWeight.Bold,
-            letterSpacing = theme.letterSpacing
-        )
-
-        SettingsActionRow(
-            title = "Clear Search History",
-            subtitle = "Remove saved recent search queries",
-            icon = Icons.Default.DeleteSweep,
-            onClick = { viewModel.clearRecentSearches() },
-            testTag = "settings_clear_search_history"
-        )
-
-        Text(
-            text = "DEVELOPER TOOLS",
-            color = theme.textTertiary,
-            fontFamily = theme.fontCategoryHeader,
-            fontSize = theme.scaledSp(11f),
-            fontWeight = FontWeight.Bold,
-            letterSpacing = theme.letterSpacing
-        )
-
-        SettingsActionRow(
-            title = "Performance Diagnostics",
-            subtitle = "Heap usage, cache metrics, stage timings & background jobs",
-            icon = Icons.Default.Speed,
-            onClick = { viewModel.openDiagnostics() },
-            testTag = "settings_performance_diagnostics"
+            fontSize = theme.scaledSp(10f),
+            maxLines = 1
         )
     }
 }
 
 @Composable
-private fun SettingsActionRow(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    onClick: () -> Unit,
-    testTag: String
+private fun SettingsGroupHeader(title: String) {
+    val theme = LocalMetaTheme.current
+    val spec = LocalAppUiPresetSpec.current
+    Text(
+        text = title,
+        color = if (spec.usesPurpleIndigoBrand || spec.usesInstagramGradient) theme.accent else theme.textTertiary,
+        fontFamily = theme.fontCategoryHeader,
+        fontSize = theme.scaledSp(10.5f),
+        fontWeight = FontWeight.Bold,
+        letterSpacing = theme.letterSpacing,
+        modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+    )
+}
+
+@Composable
+private fun SettingsGroupedCard(
+    cardColor: Color,
+    cardShadow: androidx.compose.ui.unit.Dp,
+    content: @Composable () -> Unit
 ) {
     val theme = LocalMetaTheme.current
     val spec = LocalAppUiPresetSpec.current
     Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(spec.cardCornerRadius),
+        color = cardColor,
+        shadowElevation = cardShadow,
+        border = BorderStroke(spec.borderWidth, theme.border)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SettingsGroupDivider() {
+    val theme = LocalMetaTheme.current
+    val spec = LocalAppUiPresetSpec.current
+    if (spec.usesNothingDotMatrix) {
+        NothingDottedDivider(
+            color = theme.divider,
+            modifier = Modifier.padding(horizontal = 14.dp)
+        )
+    } else {
+        HorizontalDivider(
+            color = theme.divider,
+            thickness = 0.8.dp,
+            modifier = Modifier.padding(horizontal = 14.dp)
+        )
+    }
+}
+
+@Composable
+private fun SettingsGroupRow(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    testTag: String,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    val theme = LocalMetaTheme.current
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(theme.cardRadius))
+            .heightIn(min = 56.dp)
             .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 11.dp)
             .testTag(testTag),
-        shape = RoundedCornerShape(theme.cardRadius),
-        color = theme.cardContainerColor(),
-        shadowElevation = if (spec.isFloating && !theme.config.accessibility.disableDecorativeShadows) spec.cardElevation else 0.dp,
-        border = if (theme.config.cards.showBorder) {
-            androidx.compose.foundation.BorderStroke(theme.cardBorderWidth, theme.border)
-        } else null
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = theme.accent,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text(
-                        text = title,
-                        color = theme.textPrimary,
-                        fontFamily = theme.fontHeading,
-                        fontSize = theme.scaledSp(14.5f),
-                        fontWeight = FontWeight.Medium
-                    )
-                    Text(
-                        text = subtitle,
-                        color = theme.textSecondary,
-                        fontFamily = theme.fontBody,
-                        fontSize = theme.scaledSp(11.5f)
-                    )
-                }
-            }
-
-            Icon(
-                imageVector = Icons.Default.ChevronRight,
-                contentDescription = null,
-                tint = theme.textTertiary,
-                modifier = Modifier.size(18.dp)
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (LocalAppUiPresetSpec.current.usesNothingDotMatrix) theme.textPrimary else theme.accent,
+            modifier = Modifier.size(20.dp)
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = theme.textPrimary,
+                fontFamily = theme.fontHeading,
+                fontSize = theme.scaledSp(14f),
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                color = theme.textSecondary,
+                fontFamily = theme.fontBody,
+                fontSize = theme.scaledSp(11.5f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
+        trailing?.invoke()
+        Icon(
+            imageVector = Icons.Default.ChevronRight,
+            contentDescription = null,
+            tint = theme.textTertiary,
+            modifier = Modifier.size(18.dp)
+        )
     }
 }

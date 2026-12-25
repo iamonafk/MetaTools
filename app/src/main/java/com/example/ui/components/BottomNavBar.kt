@@ -46,6 +46,8 @@ import com.example.data.theme.LocalAppUiPreset
 import com.example.data.theme.LocalAppUiPresetSpec
 import com.example.model.AppUiPreset
 import com.example.model.NavIndicatorShape
+import com.example.ui.components.preset.PresetThemeDecorations
+import com.example.ui.components.preset.nothingDottedTopBorder
 import com.example.ui.theme.LocalMetaTheme
 import com.example.viewmodel.AppTab
 
@@ -59,6 +61,160 @@ fun StickyBottomNavBar(
     val preset = LocalAppUiPreset.current
     val spec = LocalAppUiPresetSpec.current
     val navBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    if (preset == AppUiPreset.INSTAGRAM) {
+        Surface(
+            modifier = modifier.fillMaxWidth(),
+            color = theme.navigationBg,
+            shadowElevation = 0.dp
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .drawBehind {
+                        drawLine(
+                            color = theme.border,
+                            start = Offset(0f, 0f),
+                            end = Offset(size.width, 0f),
+                            strokeWidth = 1.dp.toPx()
+                        )
+                    }
+                    .padding(bottom = navBarPadding)
+                    .height(60.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val items = listOf(
+                        Triple("Home", R.drawable.ic_home, AppTab.HOME to "nav_tab_home"),
+                        Triple("Flags", R.drawable.ic_flags, AppTab.FLAGS to "nav_tab_flags"),
+                        Triple("Tools", R.drawable.ic_tools, AppTab.TOOLS to "nav_tab_tools"),
+                        Triple("Profile", R.drawable.ic_profile, AppTab.PROFILE to "nav_tab_profile")
+                    )
+                    items.forEach { (label, iconRes, pair) ->
+                        val (tab, tag) = pair
+                        val isSelected = selectedTab == tab
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag(tag)
+                                .heightIn(min = 48.dp)
+                                .clickable { onTabSelected(tab) }
+                                .padding(vertical = 5.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 40.dp, height = 28.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .then(
+                                        if (isSelected) {
+                                            Modifier.background(PresetThemeDecorations.instagramHorizontalBrush())
+                                        } else {
+                                            Modifier
+                                        }
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = iconRes),
+                                    contentDescription = label,
+                                    tint = if (isSelected) Color.White else theme.unselectedItem,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                            Text(
+                                text = label,
+                                color = if (isSelected) theme.textPrimary else theme.unselectedItem,
+                                fontFamily = theme.fontNav,
+                                fontSize = (10.5f * theme.effectiveFontScale).coerceIn(9f, 13f).sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    if (preset == AppUiPreset.NOTHING_UI) {
+        Surface(
+            modifier = modifier.fillMaxWidth(),
+            color = theme.navigationBg,
+            shadowElevation = 0.dp
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .nothingDottedTopBorder(color = theme.border, strokeDp = 1.4f, gapDp = 6f)
+                    .padding(bottom = navBarPadding)
+                    .height(58.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val items = listOf(
+                        Triple("HOME", R.drawable.ic_home, AppTab.HOME to "nav_tab_home"),
+                        Triple("FLAGS", R.drawable.ic_flags, AppTab.FLAGS to "nav_tab_flags"),
+                        Triple("TOOLS", R.drawable.ic_tools, AppTab.TOOLS to "nav_tab_tools"),
+                        Triple("PROFILE", R.drawable.ic_profile, AppTab.PROFILE to "nav_tab_profile")
+                    )
+                    items.forEach { (label, iconRes, pair) ->
+                        val (tab, tag) = pair
+                        val isSelected = selectedTab == tab
+                        val tint = if (isSelected) theme.textPrimary else theme.unselectedItem
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag(tag)
+                                .heightIn(min = 48.dp)
+                                .clickable { onTabSelected(tab) }
+                                .padding(vertical = 5.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(id = iconRes),
+                                contentDescription = label,
+                                tint = tint,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = label,
+                                color = tint,
+                                fontFamily = theme.fontNav,
+                                fontSize = (9.5f * theme.effectiveFontScale).coerceIn(8.5f, 12f).sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                letterSpacing = 0.8.sp,
+                                maxLines = 1,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .padding(top = 2.dp)
+                                    .size(4.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isSelected) theme.textPrimary else Color.Transparent)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
 
     if (preset == AppUiPreset.FLOATING && spec.floatingBottomNav) {
         Box(

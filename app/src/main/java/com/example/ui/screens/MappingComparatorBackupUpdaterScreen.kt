@@ -156,6 +156,9 @@ fun MappingComparatorBackupUpdaterScreen(
         val pickMappingLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             uri?.let { viewModel.importNewMappingFromUri(it) }
         }
+        val pickCustomBaselineLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            uri?.let { viewModel.importCustomBaselineFromUri(it) }
+        }
         val pickMultipleMappingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
             if (uris.isNotEmpty()) viewModel.importMultipleMappingsFromUris(uris)
         }
@@ -450,6 +453,7 @@ fun MappingComparatorBackupUpdaterScreen(
                                 onDismissDraft = { viewModel.dismissRecoveryBanner() },
                                 onLoadBaselineBuiltIn = { viewModel.loadActiveBaselineMapping(forceCustom = false) },
                                 onLoadBaselineCustom = { viewModel.loadActiveBaselineMapping(forceCustom = true) },
+                                onPickBaselineCustom = { pickCustomBaselineLauncher.launch(arrayOf("application/json", "text/*", "*/*")) },
                                 onRestorePreviousBaseline = { viewModel.restorePreviousActiveBaseline() },
                                 onSwapBaselineTarget = { viewModel.swapBaselineAndTarget() },
                                 onPickMappingFile = { pickMappingLauncher.launch(arrayOf("*/*")) },

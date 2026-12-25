@@ -1012,6 +1012,7 @@ class DirectViewModel(application: Application) : AndroidViewModel(application) 
     override fun onCleared() {
         super.onCleared()
         stopAllListeners()
+        authManager.release()
         voiceRecorder.releaseAll()
     }
 }

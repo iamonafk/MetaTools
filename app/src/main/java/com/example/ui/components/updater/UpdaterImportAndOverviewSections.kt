@@ -484,6 +484,7 @@ fun LazyListScope.updaterOverviewItems(
     onDismissDraft: () -> Unit,
     onLoadBaselineBuiltIn: () -> Unit,
     onLoadBaselineCustom: () -> Unit,
+    onPickBaselineCustom: () -> Unit,
     onRestorePreviousBaseline: () -> Unit,
     onSwapBaselineTarget: () -> Unit,
     onPickMappingFile: () -> Unit,
@@ -555,6 +556,7 @@ fun LazyListScope.updaterOverviewItems(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     StudioSecondaryButton("Built-In", onLoadBaselineBuiltIn, modifier = Modifier.testTag("studio_base_builtin_btn"))
                     StudioSecondaryButton("Active Custom", onLoadBaselineCustom, modifier = Modifier.testTag("studio_base_custom_btn"))
+                    StudioSecondaryButton("Add Custom Mapping", onPickBaselineCustom, icon = Icons.Outlined.UploadFile, modifier = Modifier.testTag("studio_base_add_custom_btn"))
                     if (state.previousActiveName != null) {
                         StudioSecondaryButton("Previous", onRestorePreviousBaseline, icon = Icons.Outlined.History, modifier = Modifier.testTag("studio_base_prev_btn"))
                     }

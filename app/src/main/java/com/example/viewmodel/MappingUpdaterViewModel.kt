@@ -376,6 +376,71 @@ class MappingUpdaterViewModel(application: Application) : AndroidViewModel(appli
         }
     }
 
+    /**
+     * Imports a user-selected JSON mapping strictly as the local Active Baseline Mapping
+     * inside Comparator & Backup Updater without modifying the global MetaTools mapping.
+     */
+    fun importCustomBaselineFromUri(uri: Uri) {
+        runExclusiveTask("Importing custom baseline mapping…") {
+            val desc = withContext(Dispatchers.IO) {
+                StreamingJsonIo.querySafFileDescriptor(appContext, uri, "custom_baseline.json")
+            }
+            val parsed = withContext(Dispatchers.IO) {
+                val isZip = desc.displayName.endsWith(".zip", ignoreCase = true) || peekIsZip(uri)
+                appContext.contentResolver.openInputStream(uri)?.use { rawStream ->
+                    if (isZip) {
+                        MappingUpdaterCompareEngine.parseMappingZipStream(
+                            inputStream = rawStream,
+                            archiveName = desc.displayName,
+                            checkCancelled = { coroutineContext.ensureActive() },
+                            onProgress = ::reportProgress
+                        )
+                    } else {
+                        MappingUpdaterCompareEngine.parseMappingStream(
+                            inputStream = rawStream,
+                            displayName = desc.displayName,
+                            originKind = MappingOriginKind.SAF_DOCUMENT,
+                            expectedBytes = desc.byteSize,
+                            checkCancelled = { coroutineContext.ensureActive() },
+                            onProgress = ::reportProgress
+                        )
+                    }
+                } ?: throw IllegalStateException("Cannot open the selected document stream.")
+            }
+            if (!parsed.validation.isValid || parsed.flags.isEmpty()) {
+                _uiState.update {
+                    it.copy(
+                        errorState = StudioErrorState(
+                            title = "Custom Baseline Invalid",
+                            detail = parsed.validation.errorSummary ?: "Selected file did not contain valid mapping entries.",
+                            recoveryHint = "Choose a valid MetaConfig JSON mapping file. Your previous baseline was preserved."
+                        )
+                    )
+                }
+                return@runExclusiveTask
+            }
+            _uiState.value.baselineMapping?.let { prev ->
+                withContext(Dispatchers.IO) {
+                    MappingUpdaterStorage.savePreviousActiveSnapshot(appContext, prev)
+                }
+            }
+            _uiState.update {
+                it.copy(
+                    baselineMapping = parsed,
+                    baselineIsCustom = true,
+                    previousActiveName = _uiState.value.baselineMapping?.displayName ?: it.previousActiveName,
+                    statusMessage = "Custom baseline loaded: ${parsed.displayName} (${parsed.totalUniversalFlags} flags)"
+                ).withChecklist()
+            }
+            val currentTarget = _uiState.value.targetMapping
+            if (currentTarget != null) {
+                executeComparisonInternal(parsed, currentTarget)
+            } else if (_uiState.value.backup != null) {
+                reanalyzeBackupInternal()
+            }
+        }
+    }
+
     fun restorePreviousActiveBaseline() {
         runExclusiveTask("Restoring previous active snapshot…") {
             val snap = MappingUpdaterStorage.getPreviousActiveSnapshot(appContext)

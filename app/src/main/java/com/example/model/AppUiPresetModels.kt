@@ -9,6 +9,8 @@ import androidx.compose.ui.unit.dp
  * - [DEFAULT]: Existing inbuilt MetaTools interface (Preset 1).
  * - [FLOATING]: Complete Material 3 Floating UI redesign with Purple + Indigo accents (Preset 2).
  * - [NON_FLOATING]: Complete Material 3 Non-Floating UI redesign with zero floating components (Preset 3).
+ * - [INSTAGRAM]: Instagram-inspired gradient accents with clean rounded surfaces (Preset 4).
+ * - [NOTHING_UI]: Monochromatic Nothing-inspired dot-matrix minimalist UI (Preset 5).
  */
 enum class AppUiPreset(
     val id: String,
@@ -38,10 +40,10 @@ enum class AppUiPreset(
         displayName = "Preset 2 – Floating UI",
         shortName = "Floating",
         tagline = "Modern Material 3 Floating Surfaces",
-        description = "Elevated Purple + Indigo floating navigation capsule, floating header pill, floating search bars, floating quick-action panels, and smooth Material 3 depth.",
+        description = "Elevated Purple + Indigo floating navigation capsule, floating header pill, floating search bars, and smooth Material 3 depth synced with system Light/Dark mode.",
         highlights = listOf(
             "Floating capsule nav & pill header",
-            "Floating search, toolbars & quick-action FAB menu",
+            "Auto-syncs with system Light & Dark theme",
             "Purple + Indigo Light & AMOLED Dark palettes"
         )
     ),
@@ -51,11 +53,37 @@ enum class AppUiPreset(
         displayName = "Preset 3 – Non-Floating UI",
         shortName = "Non-Floating",
         tagline = "Clean In-Layout Material 3 Precision",
-        description = "Minimalist, structured layout with zero floating elements, zero FABs, and zero drop shadows — every control stays anchored neatly inside the page grid.",
+        description = "Minimalist, structured layout with zero floating elements, zero FABs, and zero drop shadows — auto-synced with system Light/Dark mode.",
         highlights = listOf(
             "Strictly zero floating UI elements or FABs",
-            "Flat bordered cards & anchored navigation",
+            "Auto-syncs with system Light & Dark theme",
             "Purple + Indigo Light & AMOLED Dark palettes"
+        )
+    ),
+    INSTAGRAM(
+        id = "preset_4_instagram",
+        number = 4,
+        displayName = "Instagram Theme",
+        shortName = "Instagram",
+        tagline = "Signature Gradient Accents & Clean Surfaces",
+        description = "Vibrant purple, violet, magenta, pink, orange, and yellow gradient accents paired with ultra-clean rounded surfaces that automatically sync with system Light and Dark mode.",
+        highlights = listOf(
+            "Signature purple-pink-orange gradient accents",
+            "Clean rounded cards & minimalist hierarchy",
+            "Auto-syncs with system Light & Dark theme"
+        )
+    ),
+    NOTHING_UI(
+        id = "preset_5_nothing",
+        number = 5,
+        displayName = "Nothing UI",
+        shortName = "Nothing",
+        tagline = "Monochrome Dot-Matrix Technical Design",
+        description = "Crisp black, white, and grey monochrome surfaces with subtle dot-matrix patterns, dotted separators, and technical typography synced automatically with system Light and Dark mode.",
+        highlights = listOf(
+            "Pure monochrome black/white/grey palette",
+            "Subtle dot-matrix patterns & dotted dividers",
+            "Auto-syncs with system Light & Dark theme"
         )
     );
 
@@ -67,13 +95,15 @@ enum class AppUiPreset(
 
 /**
  * Design-system behavioral and dimensional specification derived from [AppUiPreset].
- * Keeps Preset 1 untouched, Preset 2 genuinely floating, and Preset 3 strictly non-floating.
  */
 @Immutable
 data class AppUiPresetSpec(
     val preset: AppUiPreset,
     val isFloating: Boolean,
     val usesPurpleIndigoBrand: Boolean,
+    val usesInstagramGradient: Boolean = false,
+    val usesNothingDotMatrix: Boolean = false,
+    val followsSystemTheme: Boolean = false,
     val floatingBottomNav: Boolean,
     val floatingTopHeader: Boolean,
     val floatingSearchBar: Boolean,
@@ -107,6 +137,7 @@ data class AppUiPresetSpec(
             preset = AppUiPreset.DEFAULT,
             isFloating = false,
             usesPurpleIndigoBrand = false,
+            followsSystemTheme = false,
             floatingBottomNav = false,
             floatingTopHeader = false,
             floatingSearchBar = false,
@@ -129,6 +160,7 @@ data class AppUiPresetSpec(
             preset = AppUiPreset.FLOATING,
             isFloating = true,
             usesPurpleIndigoBrand = true,
+            followsSystemTheme = true,
             floatingBottomNav = true,
             floatingTopHeader = true,
             floatingSearchBar = true,
@@ -151,6 +183,7 @@ data class AppUiPresetSpec(
             preset = AppUiPreset.NON_FLOATING,
             isFloating = false,
             usesPurpleIndigoBrand = true,
+            followsSystemTheme = true,
             floatingBottomNav = false,
             floatingTopHeader = false,
             floatingSearchBar = false,
@@ -169,10 +202,60 @@ data class AppUiPresetSpec(
             usesSpringMotion = false
         )
 
+        val INSTAGRAM_SPEC = AppUiPresetSpec(
+            preset = AppUiPreset.INSTAGRAM,
+            isFloating = false,
+            usesPurpleIndigoBrand = false,
+            usesInstagramGradient = true,
+            followsSystemTheme = true,
+            floatingBottomNav = false,
+            floatingTopHeader = false,
+            floatingSearchBar = false,
+            floatingToolbars = false,
+            showFabMenus = false,
+            cardElevationDp = 1f,
+            barElevationDp = 0f,
+            fabElevationDp = 2f,
+            cardCornerRadiusDp = 16f,
+            searchCornerRadiusDp = 14f,
+            buttonCornerRadiusDp = 12f,
+            navCornerRadiusDp = 0f,
+            dialogCornerRadiusDp = 22f,
+            bottomContentExtraPaddingDp = 4f,
+            borderWidthDp = 1f,
+            usesSpringMotion = true
+        )
+
+        val NOTHING_SPEC = AppUiPresetSpec(
+            preset = AppUiPreset.NOTHING_UI,
+            isFloating = false,
+            usesPurpleIndigoBrand = false,
+            usesNothingDotMatrix = true,
+            followsSystemTheme = true,
+            floatingBottomNav = false,
+            floatingTopHeader = false,
+            floatingSearchBar = false,
+            floatingToolbars = false,
+            showFabMenus = false,
+            cardElevationDp = 0f,
+            barElevationDp = 0f,
+            fabElevationDp = 0f,
+            cardCornerRadiusDp = 14f,
+            searchCornerRadiusDp = 24f,
+            buttonCornerRadiusDp = 24f,
+            navCornerRadiusDp = 0f,
+            dialogCornerRadiusDp = 20f,
+            bottomContentExtraPaddingDp = 0f,
+            borderWidthDp = 1f,
+            usesSpringMotion = false
+        )
+
         fun forPreset(preset: AppUiPreset): AppUiPresetSpec = when (preset) {
             AppUiPreset.DEFAULT -> DEFAULT_SPEC
             AppUiPreset.FLOATING -> FLOATING_SPEC
             AppUiPreset.NON_FLOATING -> NON_FLOATING_SPEC
+            AppUiPreset.INSTAGRAM -> INSTAGRAM_SPEC
+            AppUiPreset.NOTHING_UI -> NOTHING_SPEC
         }
     }
 }
@@ -223,3 +306,90 @@ object MetaBrandPalettes {
     const val ERROR_DARK = 0xFFFB7185L
     const val ERROR_LIGHT = 0xFFE11D48L
 }
+
+/**
+ * Instagram-inspired gradient accent & clean rounded surface palette tokens (Preset 4).
+ */
+object InstagramPalettes {
+    // Signature gradient stops (Purple -> Violet -> Magenta -> Pink -> Orange -> Amber)
+    const val GRAD_PURPLE = 0xFF515BD4L
+    const val GRAD_VIOLET = 0xFF8134AFL
+    const val GRAD_MAGENTA = 0xFFC13584L
+    const val GRAD_PINK = 0xFFE1306CL
+    const val GRAD_ORANGE = 0xFFF56040L
+    const val GRAD_AMBER = 0xFFFCAF45L
+
+    // Light Mode — crisp white & soft neutral surfaces with high-contrast dark text
+    const val LIGHT_BG = 0xFFFAFAFAL
+    const val LIGHT_SURFACE = 0xFFFFFFFFL
+    const val LIGHT_CARD = 0xFFFFFFFFL
+    const val LIGHT_DIALOG = 0xFFFFFFFFL
+    const val LIGHT_NAV = 0xFFFFFFFFL
+    const val LIGHT_PRIMARY = 0xFFE1306CL
+    const val LIGHT_SECONDARY = 0xFFF56040L
+    const val LIGHT_ACCENT = 0xFFC13584L
+    const val LIGHT_TEXT_PRIMARY = 0xFF111111L
+    const val LIGHT_TEXT_SECONDARY = 0xFF5C5C66L
+    const val LIGHT_TEXT_TERTIARY = 0xFF8E8E98L
+    const val LIGHT_BORDER = 0xFFE6E6EBL
+    const val LIGHT_DIVIDER = 0xFFEFEFF4L
+    const val LIGHT_SUCCESS = 0xFF16A34AL
+    const val LIGHT_ERROR = 0xFFDC2626L
+
+    // Dark Mode — true black & rich charcoal surfaces with luminous gradient accents
+    const val DARK_BG = 0xFF000000L
+    const val DARK_SURFACE = 0xFF0F0F12L
+    const val DARK_CARD = 0xFF16161AL
+    const val DARK_DIALOG = 0xFF1D1D22L
+    const val DARK_NAV = 0xFF0B0B0EL
+    const val DARK_PRIMARY = 0xFFFD4F86L
+    const val DARK_SECONDARY = 0xFFFC9E4FL
+    const val DARK_ACCENT = 0xFFD9469AL
+    const val DARK_TEXT_PRIMARY = 0xFFFAFAFAL
+    const val DARK_TEXT_SECONDARY = 0xFFB8B8C2L
+    const val DARK_TEXT_TERTIARY = 0xFF7D7D88L
+    const val DARK_BORDER = 0xFF28282FL
+    const val DARK_DIVIDER = 0xFF1F1F26L
+    const val DARK_SUCCESS = 0xFF4ADE80L
+    const val DARK_ERROR = 0xFFFB7185L
+}
+
+/**
+ * Nothing UI monochromatic dot-matrix palette tokens (Preset 5).
+ */
+object NothingPalettes {
+    // Light Mode — crisp stark white/off-white with deep black & neutral greys
+    const val LIGHT_BG = 0xFFF2F2F2L
+    const val LIGHT_SURFACE = 0xFFFFFFFFL
+    const val LIGHT_CARD = 0xFFFFFFFFL
+    const val LIGHT_DIALOG = 0xFFF9F9F9L
+    const val LIGHT_NAV = 0xFFF7F7F7L
+    const val LIGHT_PRIMARY = 0xFF111111L
+    const val LIGHT_SECONDARY = 0xFF5A5A5AL
+    const val LIGHT_ACCENT = 0xFF111111L
+    const val LIGHT_TEXT_PRIMARY = 0xFF0D0D0DL
+    const val LIGHT_TEXT_SECONDARY = 0xFF4F4F4FL
+    const val LIGHT_TEXT_TERTIARY = 0xFF808080L
+    const val LIGHT_BORDER = 0xFFD1D1D1L
+    const val LIGHT_DIVIDER = 0xFFBEBEBEL
+    const val LIGHT_SUCCESS = 0xFF2B2B2BL
+    const val LIGHT_ERROR = 0xFFD71921L
+
+    // Dark Mode — true AMOLED black with clean charcoal/matte surfaces & crisp white ink
+    const val DARK_BG = 0xFF000000L
+    const val DARK_SURFACE = 0xFF0D0D0DL
+    const val DARK_CARD = 0xFF141414L
+    const val DARK_DIALOG = 0xFF1B1B1BL
+    const val DARK_NAV = 0xFF0A0A0AL
+    const val DARK_PRIMARY = 0xFFF2F2F2L
+    const val DARK_SECONDARY = 0xFFA3A3A3L
+    const val DARK_ACCENT = 0xFFFFFFFFL
+    const val DARK_TEXT_PRIMARY = 0xFFFFFFFFL
+    const val DARK_TEXT_SECONDARY = 0xFFB5B5B5L
+    const val DARK_TEXT_TERTIARY = 0xFF7A7A7AL
+    const val DARK_BORDER = 0xFF2E2E2EL
+    const val DARK_DIVIDER = 0xFF3A3A3AL
+    const val DARK_SUCCESS = 0xFFD4D4D4L
+    const val DARK_ERROR = 0xFFFF3B30L
+}
+

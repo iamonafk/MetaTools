@@ -18,13 +18,17 @@ data class IBackupInfo(
  * Conversion direction mode.
  */
 enum class ConversionMode(val displayName: String, val description: String) {
+    JSON_TO_IBACKUP(
+        displayName = "JSON to iBackup",
+        description = "Convert a normal JSON backup file into a complete iBackup file with metadata"
+    ),
     IBACKUP_TO_JSON(
         displayName = "iBackup to JSON",
         description = "Convert a complete Instagram iBackup file into a normal JSON backup file"
     ),
-    JSON_TO_IBACKUP(
-        displayName = "JSON to iBackup",
-        description = "Convert a normal JSON backup file into a complete iBackup file with metadata"
+    JSON_TO_INSTAAIR_JSON(
+        displayName = "JSON to InstaAir (JSON)",
+        description = "Convert a standard or iBackup JSON backup into InstaAir-overrides JSON format"
     )
 }
 

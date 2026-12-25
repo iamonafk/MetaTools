@@ -235,6 +235,7 @@ class FlagsStudioController(
                 val hist = FlagsStudioStorage.loadHistory(application)
                 val snaps = FlagsStudioStorage.loadSnapshots(application)
                 val draft = FlagsStudioStorage.loadWorkingDraft(application)
+                val env = FlagsStudioStorage.loadPreservedEnvelope(application)
                 val prov = FlagsStudioStorage.loadBackupProvenance(application)
 
                 _preferences.value = meta.preferences
@@ -260,6 +261,9 @@ class FlagsStudioController(
                 _universalProvenance.value = prov.universalProvenance
                 _subProvenance.value = prov.subProvenance
                 _backupSessions.value = prov.sessions
+                if (env != null && _preservedEnvelope.value == null) {
+                    _preservedEnvelope.value = env
+                }
                 if (draft != null && (draft.edits.isNotEmpty() || draft.baseline.isNotEmpty())) {
                     if (_baselineMap.value.isEmpty() && _workingEdits.value.isEmpty()) {
                         _baselineMap.value = draft.baseline
@@ -404,67 +408,85 @@ class FlagsStudioController(
                         backupSessionsById = sessById,
                         activeBackupSessionIdFilter = sessFilter
                     )
-                    // Build Favorites & Recently Modified views efficiently
-                    val favViews = FlagsStudioSearchAndFilterEngine.queryAndFilter(
-                        allFlags = flags,
-                        query = "",
-                        searchMode = FlagsSearchMode.GLOBAL,
-                        searchScope = FlagsSearchScope.FAVORITES,
-                        filterMode = FlagsFilterMode.ALL,
-                        sortMode = FlagsSortMode.ALPHABETICAL_ASC,
-                        categoryFilter = null,
-                        baselineMap = base,
-                        workingEdits = edits,
-                        favoriteUniversalCodes = favU,
-                        favoriteSubKeys = favS,
-                        pinnedCodes = pin,
-                        favoriteLabels = _favoriteLabels.value,
-                        favoriteNotes = _favoriteNotes.value,
-                        categoryOverrides = _categoryOverrides.value,
-                        customCategoryOrder = prefs.customCategoryOrder,
-                        selectedUniversalCodes = emptySet(),
-                        selectedSubKeys = emptySet(),
-                        newFlagCodes = _newFlagCodes.value,
-                        removedFlagCodes = _removedFlagCodes.value,
-                        updatedFlagCodes = _updatedFlagCodes.value,
-                        newSubKeys = _newSubKeys.value,
-                        removedSubKeys = _removedSubKeys.value,
-                        updatedSubKeys = _updatedSubKeys.value,
-                        maxMaterialize = 400,
-                        universalProvenanceMap = uProv,
-                        subProvenanceMap = sProv,
-                        backupSessionsById = sessById
-                    ).displayViews
-                    val modViews = FlagsStudioSearchAndFilterEngine.queryAndFilter(
-                        allFlags = flags,
-                        query = "",
-                        searchMode = FlagsSearchMode.GLOBAL,
-                        searchScope = FlagsSearchScope.RECENTLY_MODIFIED,
-                        filterMode = FlagsFilterMode.ALL,
-                        sortMode = FlagsSortMode.RECENTLY_MODIFIED_DESC,
-                        categoryFilter = null,
-                        baselineMap = base,
-                        workingEdits = edits,
-                        favoriteUniversalCodes = favU,
-                        favoriteSubKeys = favS,
-                        pinnedCodes = pin,
-                        favoriteLabels = _favoriteLabels.value,
-                        favoriteNotes = _favoriteNotes.value,
-                        categoryOverrides = _categoryOverrides.value,
-                        customCategoryOrder = prefs.customCategoryOrder,
-                        selectedUniversalCodes = emptySet(),
-                        selectedSubKeys = emptySet(),
-                        newFlagCodes = _newFlagCodes.value,
-                        removedFlagCodes = _removedFlagCodes.value,
-                        updatedFlagCodes = _updatedFlagCodes.value,
-                        newSubKeys = _newSubKeys.value,
-                        removedSubKeys = _removedSubKeys.value,
-                        updatedSubKeys = _updatedSubKeys.value,
-                        maxMaterialize = 400,
-                        universalProvenanceMap = uProv,
-                        subProvenanceMap = sProv,
-                        backupSessionsById = sessById
-                    ).displayViews
+                    // Only recompute Favorites/Modified lists when their underlying section is active or inputs actually changed
+                    val activeSec = _activeSectionTab.value
+                    val prevView = _computedView.value
+                    val favViews = if (activeSec == FlagsStudioSectionTab.FAVORITES || prevView.favoriteViews.isEmpty()) {
+                        if (favU.isEmpty() && favS.isEmpty()) {
+                            emptyList()
+                        } else {
+                            FlagsStudioSearchAndFilterEngine.queryAndFilter(
+                                allFlags = flags,
+                                query = "",
+                                searchMode = FlagsSearchMode.GLOBAL,
+                                searchScope = FlagsSearchScope.FAVORITES,
+                                filterMode = FlagsFilterMode.ALL,
+                                sortMode = FlagsSortMode.ALPHABETICAL_ASC,
+                                categoryFilter = null,
+                                baselineMap = base,
+                                workingEdits = edits,
+                                favoriteUniversalCodes = favU,
+                                favoriteSubKeys = favS,
+                                pinnedCodes = pin,
+                                favoriteLabels = _favoriteLabels.value,
+                                favoriteNotes = _favoriteNotes.value,
+                                categoryOverrides = _categoryOverrides.value,
+                                customCategoryOrder = prefs.customCategoryOrder,
+                                selectedUniversalCodes = emptySet(),
+                                selectedSubKeys = emptySet(),
+                                newFlagCodes = _newFlagCodes.value,
+                                removedFlagCodes = _removedFlagCodes.value,
+                                updatedFlagCodes = _updatedFlagCodes.value,
+                                newSubKeys = _newSubKeys.value,
+                                removedSubKeys = _removedSubKeys.value,
+                                updatedSubKeys = _updatedSubKeys.value,
+                                maxMaterialize = 400,
+                                universalProvenanceMap = uProv,
+                                subProvenanceMap = sProv,
+                                backupSessionsById = sessById
+                            ).displayViews
+                        }
+                    } else {
+                        prevView.favoriteViews
+                    }
+                    val modViews = if (activeSec == FlagsStudioSectionTab.RECENTLY_MODIFIED || prevView.recentlyModifiedViews.isEmpty()) {
+                        if (edits.isEmpty()) {
+                            emptyList()
+                        } else {
+                            FlagsStudioSearchAndFilterEngine.queryAndFilter(
+                                allFlags = flags,
+                                query = "",
+                                searchMode = FlagsSearchMode.GLOBAL,
+                                searchScope = FlagsSearchScope.RECENTLY_MODIFIED,
+                                filterMode = FlagsFilterMode.ALL,
+                                sortMode = FlagsSortMode.RECENTLY_MODIFIED_DESC,
+                                categoryFilter = null,
+                                baselineMap = base,
+                                workingEdits = edits,
+                                favoriteUniversalCodes = favU,
+                                favoriteSubKeys = favS,
+                                pinnedCodes = pin,
+                                favoriteLabels = _favoriteLabels.value,
+                                favoriteNotes = _favoriteNotes.value,
+                                categoryOverrides = _categoryOverrides.value,
+                                customCategoryOrder = prefs.customCategoryOrder,
+                                selectedUniversalCodes = emptySet(),
+                                selectedSubKeys = emptySet(),
+                                newFlagCodes = _newFlagCodes.value,
+                                removedFlagCodes = _removedFlagCodes.value,
+                                updatedFlagCodes = _updatedFlagCodes.value,
+                                newSubKeys = _newSubKeys.value,
+                                removedSubKeys = _removedSubKeys.value,
+                                updatedSubKeys = _updatedSubKeys.value,
+                                maxMaterialize = 400,
+                                universalProvenanceMap = uProv,
+                                subProvenanceMap = sProv,
+                                backupSessionsById = sessById
+                            ).displayViews
+                        }
+                    } else {
+                        prevView.recentlyModifiedViews
+                    }
 
                     mainRes.copy(
                         favoriteViews = favViews,
@@ -670,7 +692,6 @@ class FlagsStudioController(
             operation = FlagsHistoryOperation.EDIT_VALUE,
             sourceLabel = "Value Editor (${targetType.shortTag})"
         )
-        revalidateAsync(silent = true)
         return null
     }
 
@@ -1638,6 +1659,7 @@ class FlagsStudioController(
         if (!_preferences.value.autosaveEnabled) return
         autosaveJob?.cancel()
         autosaveJob = scope.launch(Dispatchers.IO) {
+            kotlinx.coroutines.delay(650L)
             FlagsStudioStorage.saveWorkingDraft(
                 context = application,
                 baseline = _baselineMap.value,
@@ -1656,6 +1678,7 @@ class FlagsStudioController(
                 edits = _workingEdits.value,
                 sourceLabel = _preservedEnvelope.value?.fileName
             )
+            _preservedEnvelope.value?.let { FlagsStudioStorage.savePreservedEnvelope(application, it) }
             _hasUnsavedDraftChanges.value = false
             _hasRecoverableDraft.value = false
             emitUiEvent(UiEvent.ShowToast("Working configuration saved to draft storage"))
@@ -1665,9 +1688,11 @@ class FlagsStudioController(
     fun recoverInterruptedDraft() {
         scope.launch(Dispatchers.IO) {
             val draft = FlagsStudioStorage.loadWorkingDraft(application)
+            val env = FlagsStudioStorage.loadPreservedEnvelope(application)
             if (draft != null) {
                 _baselineMap.value = draft.baseline
                 _workingEdits.value = draft.edits
+                if (env != null) _preservedEnvelope.value = env
                 _hasRecoverableDraft.value = false
                 refreshAnalyticsAsync()
                 emitUiEvent(UiEvent.ShowToast("Recovered ${draft.edits.size} working edit(s)"))
@@ -1981,6 +2006,7 @@ class FlagsStudioController(
                     edits = nextEdits,
                     sourceLabel = preview.envelope?.fileName ?: preview.fileName
                 )
+                preview.envelope?.let { FlagsStudioStorage.savePreservedEnvelope(application, it) }
             }
             _canRollbackImport.value = true
             _importPreview.value = null
@@ -2132,13 +2158,14 @@ class FlagsStudioController(
     }
 
     private fun persistProvenanceAsync() {
-        val state = FlagsStudioStorage.PersistedBackupProvenanceState(
-            subProvenance = _subProvenance.value,
-            universalProvenance = _universalProvenance.value,
-            sessions = _backupSessions.value
-        )
         provenanceSaveJob?.cancel()
         provenanceSaveJob = scope.launch(Dispatchers.IO) {
+            kotlinx.coroutines.delay(750L)
+            val state = FlagsStudioStorage.PersistedBackupProvenanceState(
+                subProvenance = _subProvenance.value,
+                universalProvenance = _universalProvenance.value,
+                sessions = _backupSessions.value
+            )
             FlagsStudioStorage.saveBackupProvenance(application, state)
         }
     }
@@ -2236,12 +2263,37 @@ class FlagsStudioController(
 
     fun exportPayloadToUri(uri: Uri, content: String, label: String) {
         scope.launch(Dispatchers.IO) {
+            if (content.isBlank()) {
+                emitUiEvent(UiEvent.ShowToast("Export aborted: generated payload is empty"))
+                return@launch
+            }
             try {
-                application.contentResolver.openOutputStream(uri)?.use { out ->
-                    out.write(content.toByteArray(Charsets.UTF_8))
+                val out = application.contentResolver.openOutputStream(uri)
+                    ?: throw IllegalStateException("Could not open destination file stream")
+                out.use { stream ->
+                    stream.write(content.toByteArray(Charsets.UTF_8))
+                    stream.flush()
                 }
+                com.example.data.MetaToolsSharedUtils.recordOperation(
+                    application,
+                    com.example.data.RecentOperationEntry(
+                        toolId = "flags_studio",
+                        title = "Exported backup",
+                        detail = label,
+                        success = true
+                    )
+                )
                 emitUiEvent(UiEvent.ShowToast("Exported $label"))
             } catch (e: Exception) {
+                com.example.data.MetaToolsSharedUtils.recordOperation(
+                    application,
+                    com.example.data.RecentOperationEntry(
+                        toolId = "flags_studio",
+                        title = "Export failed",
+                        detail = e.message ?: label,
+                        success = false
+                    )
+                )
                 emitUiEvent(UiEvent.ShowToast("Export failed: ${e.message}"))
             }
         }

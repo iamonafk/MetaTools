@@ -41,6 +41,8 @@ import com.example.data.theme.LocalAppUiPresetSpec
 import com.example.model.AppBarIconOrder
 import com.example.model.AppBarTitleAlign
 import com.example.model.AppUiPreset
+import com.example.ui.components.preset.PresetThemeDecorations
+import com.example.ui.components.preset.nothingDottedBottomBorder
 import com.example.ui.theme.LocalMetaTheme
 
 @Composable
@@ -48,6 +50,7 @@ fun StickyTopHeader(
     onSearchClick: () -> Unit,
     onSettingsClick: () -> Unit,
     modifier: Modifier = Modifier,
+    showSearchButton: Boolean = true,
     directUnreadCount: Int = 0,
     onDirectClick: () -> Unit = {}
 ) {
@@ -55,6 +58,196 @@ fun StickyTopHeader(
     val preset = LocalAppUiPreset.current
     val spec = LocalAppUiPresetSpec.current
     val statusBarPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+
+    if (preset == AppUiPreset.INSTAGRAM) {
+        Surface(
+            modifier = modifier.fillMaxWidth(),
+            color = theme.toolbarBg,
+            shadowElevation = 0.dp
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .drawBehind {
+                        drawLine(
+                            color = theme.border,
+                            start = Offset(0f, size.height - 0.5.dp.toPx()),
+                            end = Offset(size.width, size.height - 0.5.dp.toPx()),
+                            strokeWidth = 1.dp.toPx()
+                        )
+                    }
+                    .padding(top = statusBarPadding)
+                    .height(56.dp)
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.testTag("header_title_text")
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(PresetThemeDecorations.instagramBrandBrush())
+                            .padding(2.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(theme.toolbarBg),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_metatools_logo),
+                                contentDescription = "MetaTools Logo",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = "MetaTools",
+                        color = theme.textPrimary,
+                        fontFamily = theme.fontHeading,
+                        fontSize = (19f * theme.effectiveFontScale).coerceIn(16f, 24f).sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.4).sp
+                    )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    DirectHeaderIconButton(
+                        unreadCount = directUnreadCount,
+                        onClick = onDirectClick,
+                        floatingPill = false,
+                        tint = theme.textPrimary
+                    )
+                    if (showSearchButton) {
+                        IconButton(
+                            onClick = onSearchClick,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("header_search_button")
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_search),
+                                contentDescription = "Search",
+                                tint = theme.textPrimary,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = onSettingsClick,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("header_settings_button")
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_settings),
+                            contentDescription = "Settings",
+                            tint = theme.textPrimary,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    if (preset == AppUiPreset.NOTHING_UI) {
+        Surface(
+            modifier = modifier.fillMaxWidth(),
+            color = theme.toolbarBg,
+            shadowElevation = 0.dp
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .nothingDottedBottomBorder(color = theme.border, strokeDp = 1.4f, gapDp = 6f)
+                    .padding(top = statusBarPadding)
+                    .height(54.dp)
+                    .padding(horizontal = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (showSearchButton) {
+                    IconButton(
+                        onClick = onSearchClick,
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .size(48.dp)
+                            .testTag("header_search_button")
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_search),
+                            contentDescription = "Search",
+                            tint = theme.textPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .testTag("header_title_text")
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_metatools_logo),
+                        contentDescription = "MetaTools Logo",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clip(CircleShape)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "METATOOLS",
+                        color = theme.textPrimary,
+                        fontFamily = theme.fontHeading,
+                        fontSize = (15f * theme.effectiveFontScale).coerceIn(13f, 20f).sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.8.sp
+                    )
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.align(Alignment.CenterEnd)
+                ) {
+                    DirectHeaderIconButton(
+                        unreadCount = directUnreadCount,
+                        onClick = onDirectClick,
+                        floatingPill = false,
+                        tint = theme.textPrimary
+                    )
+                    IconButton(
+                        onClick = onSettingsClick,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("header_settings_button")
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_settings),
+                            contentDescription = "Settings",
+                            tint = theme.textPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
 
     if (preset == AppUiPreset.FLOATING && spec.floatingTopHeader) {
         Box(
@@ -122,24 +315,26 @@ fun StickyTopHeader(
                             floatingPill = true,
                             tint = theme.accent
                         )
-                        IconButton(
-                            onClick = onSearchClick,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("header_search_button")
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = theme.accent.copy(alpha = 0.14f),
-                                modifier = Modifier.size(34.dp)
+                        if (showSearchButton) {
+                            IconButton(
+                                onClick = onSearchClick,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("header_search_button")
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        painter = painterResource(id = R.drawable.ic_search),
-                                        contentDescription = "Search MetaConfig",
-                                        tint = theme.accent,
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = theme.accent.copy(alpha = 0.14f),
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.ic_search),
+                                            contentDescription = "Search",
+                                            tint = theme.accent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -195,19 +390,21 @@ fun StickyTopHeader(
                     .padding(horizontal = 6.dp),
                 contentAlignment = Alignment.Center
             ) {
-                IconButton(
-                    onClick = onSearchClick,
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .size(48.dp)
-                        .testTag("header_search_button")
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_search),
-                        contentDescription = "Search MetaConfig",
-                        tint = theme.accent,
-                        modifier = Modifier.size(21.dp)
-                    )
+                if (showSearchButton) {
+                    IconButton(
+                        onClick = onSearchClick,
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .size(48.dp)
+                            .testTag("header_search_button")
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_search),
+                            contentDescription = "Search",
+                            tint = theme.accent,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
                 }
 
                 Row(
@@ -299,7 +496,7 @@ fun StickyTopHeader(
                 .padding(horizontal = appBar.horizontalPaddingDp.coerceIn(4, 24).dp),
             contentAlignment = if (appBar.titleAlign == AppBarTitleAlign.CENTER) Alignment.Center else Alignment.CenterStart
         ) {
-            if (appBar.iconOrder == AppBarIconOrder.SEARCH_LEFT_SETTINGS_RIGHT && appBar.showSearchIcon) {
+            if (showSearchButton && appBar.iconOrder == AppBarIconOrder.SEARCH_LEFT_SETTINGS_RIGHT && appBar.showSearchIcon) {
                 IconButton(
                     onClick = onSearchClick,
                     modifier = Modifier
@@ -309,7 +506,7 @@ fun StickyTopHeader(
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_search),
-                        contentDescription = "Search MetaConfig",
+                        contentDescription = "Search",
                         tint = iconColor,
                         modifier = Modifier.size(barIconSize)
                     )
@@ -317,7 +514,7 @@ fun StickyTopHeader(
             }
 
             // Title + official logo
-            val titleStartPadding = if (appBar.titleAlign == AppBarTitleAlign.START &&
+            val titleStartPadding = if (showSearchButton && appBar.titleAlign == AppBarTitleAlign.START &&
                 appBar.iconOrder == AppBarIconOrder.SEARCH_LEFT_SETTINGS_RIGHT &&
                 appBar.showSearchIcon
             ) 52.dp else 8.dp
@@ -362,7 +559,7 @@ fun StickyTopHeader(
                     floatingPill = false,
                     tint = iconColor
                 )
-                if (appBar.iconOrder == AppBarIconOrder.BOTH_RIGHT_SEARCH_FIRST && appBar.showSearchIcon) {
+                if (showSearchButton && appBar.iconOrder == AppBarIconOrder.BOTH_RIGHT_SEARCH_FIRST && appBar.showSearchIcon) {
                     IconButton(
                         onClick = onSearchClick,
                         modifier = Modifier
@@ -371,7 +568,7 @@ fun StickyTopHeader(
                     ) {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_search),
-                            contentDescription = "Search MetaConfig",
+                            contentDescription = "Search",
                             tint = iconColor,
                             modifier = Modifier.size(barIconSize)
                         )
@@ -392,7 +589,7 @@ fun StickyTopHeader(
                         )
                     }
                 }
-                if (appBar.iconOrder == AppBarIconOrder.BOTH_RIGHT_SETTINGS_FIRST && appBar.showSearchIcon) {
+                if (showSearchButton && appBar.iconOrder == AppBarIconOrder.BOTH_RIGHT_SETTINGS_FIRST && appBar.showSearchIcon) {
                     IconButton(
                         onClick = onSearchClick,
                         modifier = Modifier
@@ -401,7 +598,7 @@ fun StickyTopHeader(
                     ) {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_search),
-                            contentDescription = "Search MetaConfig",
+                            contentDescription = "Search",
                             tint = iconColor,
                             modifier = Modifier.size(barIconSize)
                         )

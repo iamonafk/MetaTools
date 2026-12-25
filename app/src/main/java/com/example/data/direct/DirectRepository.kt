@@ -40,16 +40,11 @@ import java.util.UUID
 
 class DirectRepository(private val appContext: Context) {
     private val db: FirebaseFirestore by lazy {
-        val dbId = appContext.getString(R.string.firestore_database_id)
-        FirebaseFirestore.getInstance(dbId)
+        DirectFirebaseBootstrap.getFirestore(appContext)
     }
 
-    private val auth get() = run {
-        if (com.google.firebase.FirebaseApp.getApps(appContext).isEmpty()) {
-            error("Firebase is not configured in this build.")
-        }
-        Firebase.auth
-    }
+    private val auth get() = DirectFirebaseBootstrap.getAuthOrNull(appContext)
+        ?: error("Firebase Authentication could not initialize. Rebuild with google-services.json included.")
 
     private fun requireUserId(): String =
         auth.currentUser?.uid ?: error("Sign in with Google to use MetaTools Direct.")
