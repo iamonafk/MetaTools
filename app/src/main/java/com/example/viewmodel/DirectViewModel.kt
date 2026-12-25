@@ -40,6 +40,7 @@ import com.example.model.ProfileVisibility
 import com.example.model.RequestState
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -134,7 +135,7 @@ class DirectViewModel(application: Application) : AndroidViewModel(application) 
     private val _selectedQuality = MutableStateFlow(MediaQuality.HD)
     val selectedQuality: StateFlow<MediaQuality> = _selectedQuality.asStateFlow()
 
-    private val _preferences = MutableStateFlow<Map<String, String>>(DirectPreferencesRegistry.loadValues(appContext))
+    private val _preferences = MutableStateFlow<Map<String, String>>(emptyMap())
     val preferences: StateFlow<Map<String, String>> = _preferences.asStateFlow()
 
     private val _statusBanner = MutableStateFlow<String?>(null)
@@ -165,7 +166,12 @@ class DirectViewModel(application: Application) : AndroidViewModel(application) 
     private var activeListenersUid: String? = null
 
     init {
-        DirectNotificationManager.ensureChannels(appContext)
+        runCatching { DirectNotificationManager.ensureChannels(appContext) }
+        viewModelScope.launch(Dispatchers.IO) {
+            _preferences.value = runCatching {
+                DirectPreferencesRegistry.loadValues(appContext)
+            }.getOrDefault(emptyMap())
+        }
         // Guarded listener activation: ONLY listen to Firestore when signed in!
         viewModelScope.launch {
             authState.collect { state ->

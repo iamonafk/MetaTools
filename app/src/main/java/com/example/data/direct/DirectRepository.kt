@@ -44,7 +44,12 @@ class DirectRepository(private val appContext: Context) {
         FirebaseFirestore.getInstance(dbId)
     }
 
-    private val auth get() = Firebase.auth
+    private val auth get() = run {
+        if (com.google.firebase.FirebaseApp.getApps(appContext).isEmpty()) {
+            error("Firebase is not configured in this build.")
+        }
+        Firebase.auth
+    }
 
     private fun requireUserId(): String =
         auth.currentUser?.uid ?: error("Sign in with Google to use MetaTools Direct.")

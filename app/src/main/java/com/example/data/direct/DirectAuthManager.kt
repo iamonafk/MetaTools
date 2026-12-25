@@ -15,6 +15,8 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
@@ -47,14 +49,24 @@ fun Context?.findActivity(): Activity? {
 }
 
 class DirectAuthManager(private val appContext: Context) {
-    private val auth = Firebase.auth
-    private val credentialManager = CredentialManager.create(appContext)
+    private val credentialManager: CredentialManager? by lazy {
+        runCatching { CredentialManager.create(appContext) }.getOrNull()
+    }
 
-    private val _authState = MutableStateFlow<DirectAuthState>(currentUserToState(auth.currentUser))
+    private fun getAuthOrNull(): FirebaseAuth? = runCatching {
+        if (FirebaseApp.getApps(appContext).isEmpty()) {
+            FirebaseApp.initializeApp(appContext)
+        }
+        if (FirebaseApp.getApps(appContext).isNotEmpty()) Firebase.auth else null
+    }.getOrNull()
+
+    private val _authState = MutableStateFlow<DirectAuthState>(
+        currentUserToState(getAuthOrNull()?.currentUser)
+    )
     val authState: StateFlow<DirectAuthState> = _authState.asStateFlow()
 
     val currentUser: FirebaseUser?
-        get() = auth.currentUser
+        get() = getAuthOrNull()?.currentUser
 
     private fun currentUserToState(user: FirebaseUser?): DirectAuthState {
         return if (user != null) {
@@ -69,7 +81,7 @@ class DirectAuthManager(private val appContext: Context) {
     }
 
     fun refreshState() {
-        _authState.value = currentUserToState(auth.currentUser)
+        _authState.value = currentUserToState(getAuthOrNull()?.currentUser)
     }
 
     @android.annotation.SuppressLint("DiscouragedApi")
@@ -89,6 +101,14 @@ class DirectAuthManager(private val appContext: Context) {
      * Never called at app startup before the user visits Direct/MetaTools Users.
      */
     suspend fun attemptAutoSignIn(activityContext: Context): Boolean {
+        val auth = getAuthOrNull() ?: run {
+            _authState.value = DirectAuthState.SignedOut
+            return false
+        }
+        val cm = credentialManager ?: run {
+            _authState.value = DirectAuthState.SignedOut
+            return false
+        }
         auth.currentUser?.let {
             _authState.value = currentUserToState(it)
             return true
@@ -108,7 +128,7 @@ class DirectAuthManager(private val appContext: Context) {
             val request = GetCredentialRequest.Builder()
                 .addCredentialOption(googleIdOption)
                 .build()
-            val result = credentialManager.getCredential(request = request, context = activity)
+            val result = cm.getCredential(request = request, context = activity)
             val credential = result.credential
             if (credential is CustomCredential &&
                 credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
@@ -140,6 +160,16 @@ class DirectAuthManager(private val appContext: Context) {
      * Interactive Google Sign-In using GetSignInWithGoogleOption.
      */
     suspend fun signInWithGoogle(activityContext: Context): Result<FirebaseUser> {
+        val auth = getAuthOrNull() ?: run {
+            val msg = "Firebase is not configured in this build. Add google-services.json and rebuild to use Direct."
+            _authState.value = DirectAuthState.Error(msg)
+            return Result.failure(IllegalStateException(msg))
+        }
+        val cm = credentialManager ?: run {
+            val msg = "Google Sign-In is unavailable on this device."
+            _authState.value = DirectAuthState.Error(msg)
+            return Result.failure(IllegalStateException(msg))
+        }
         val activity = activityContext.findActivity()
             ?: return Result.failure(IllegalStateException("Unable to open sign-in screen from this context."))
         val serverClientId = getWebClientId()
@@ -155,7 +185,7 @@ class DirectAuthManager(private val appContext: Context) {
             val request = GetCredentialRequest.Builder()
                 .addCredentialOption(signInOption)
                 .build()
-            val result = credentialManager.getCredential(request = request, context = activity)
+            val result = cm.getCredential(request = request, context = activity)
             val credential = result.credential
             if (credential is CustomCredential &&
                 credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
@@ -200,9 +230,9 @@ class DirectAuthManager(private val appContext: Context) {
 
     suspend fun signOut(): Result<Unit> = withContext(NonCancellable) {
         try {
-            auth.signOut()
+            getAuthOrNull()?.signOut()
             runCatching {
-                credentialManager.clearCredentialState(ClearCredentialStateRequest())
+                credentialManager?.clearCredentialState(ClearCredentialStateRequest())
             }
             _authState.value = DirectAuthState.SignedOut
             Result.success(Unit)

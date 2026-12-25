@@ -97,4 +97,20 @@ class DirectSystemTest {
         assertTrue(stdEst > saverEst)
         assertNotEquals("", DirectMediaManager.formatBytes(hdEst))
     }
+
+    @Test
+    fun directAuthManagerInitializesSafelyWithoutFirebase() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = com.example.data.direct.DirectAuthManager(context)
+        assertEquals(com.example.data.direct.DirectAuthState.SignedOut, manager.authState.value)
+        assertNull(manager.currentUser)
+    }
+
+    @Test
+    fun mainActivityLaunchesWithoutCrashing() {
+        val controller = org.robolectric.Robolectric.buildActivity(MainActivity::class.java)
+        controller.create().start().resume()
+        assertNotNull(controller.get())
+        controller.pause().stop().destroy()
+    }
 }
