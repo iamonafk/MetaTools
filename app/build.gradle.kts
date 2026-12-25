@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.metatools.flagx"
     minSdk = 24
     targetSdk = 36
-    versionCode = 31217
-    versionName = "3.12.17"
+    versionCode = 34276
+    versionName = "3.42.76"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

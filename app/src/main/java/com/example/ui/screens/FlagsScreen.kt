@@ -44,11 +44,14 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.FlagsStudioEngine
+import com.example.data.theme.LocalAppUiPresetSpec
 import com.example.model.*
 import com.example.ui.components.CategoryHeaderCard
 import com.example.ui.components.ToolSubTabItem
 import com.example.ui.components.ToolSubTabStrip
 import com.example.ui.components.flags.*
+import com.example.ui.components.preset.FloatingActionMenuFab
+import com.example.ui.components.preset.FloatingMenuItem
 import com.example.ui.theme.LocalMetaTheme
 import com.example.viewmodel.MetaToolsViewModel
 import kotlinx.coroutines.launch
@@ -147,6 +150,8 @@ fun FlagsScreen(
     var showPrefsDialog by remember { mutableStateOf(false) }
     var showBackupsManagerDialog by remember { mutableStateOf(false) }
     var showSearchOptionsBar by remember { mutableStateOf(false) }
+    var fabMenuExpanded by remember { mutableStateOf(false) }
+    val presetSpec = LocalAppUiPresetSpec.current
 
     // SAF Pending Export buffer
     var pendingExportContent by remember { mutableStateOf("") }
@@ -241,8 +246,9 @@ fun FlagsScreen(
         )
     }
 
+    Box(modifier = modifier.fillMaxSize()) {
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .padding(top = 2.dp)
     ) {
@@ -426,24 +432,26 @@ fun FlagsScreen(
                     .padding(horizontal = 14.dp, vertical = 4.dp)
             ) {
                 // Rounded Search Field (Preserves flags_search_input testTag)
-                Box(
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(theme.searchHeight)
-                        .clip(RoundedCornerShape(searchRadius))
-                        .background(searchBg)
-                        .then(
-                            if (searchCfg.showBorder) {
-                                Modifier.border(
-                                    searchCfg.borderWidthDp.coerceIn(0.5f, 3f).dp,
-                                    searchBorder,
-                                    RoundedCornerShape(searchRadius)
-                                )
-                            } else Modifier
+                        .height(theme.searchHeight),
+                    shape = RoundedCornerShape(searchRadius),
+                    color = searchBg,
+                    shadowElevation = if (presetSpec.floatingSearchBar && !theme.config.accessibility.disableDecorativeShadows) 6.dp else 0.dp,
+                    border = if (searchCfg.showBorder) {
+                        androidx.compose.foundation.BorderStroke(
+                            searchCfg.borderWidthDp.coerceIn(0.5f, 3f).dp,
+                            if (searchQuery.isNotEmpty() && presetSpec.usesPurpleIndigoBrand) theme.accent else searchBorder
                         )
-                        .padding(horizontal = searchCfg.horizontalPaddingDp.coerceIn(8, 24).dp),
-                    contentAlignment = Alignment.CenterStart
+                    } else null
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = searchCfg.horizontalPaddingDp.coerceIn(8, 24).dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -526,6 +534,7 @@ fun FlagsScreen(
                                 modifier = Modifier.size(19.dp)
                             )
                         }
+                    }
                     }
                 }
 
@@ -955,6 +964,61 @@ fun FlagsScreen(
         }
     }
 
+    // Preset 2 (Floating UI) Quick Actions FAB Menu — strictly no-op in Preset 1 & Preset 3
+    if (presetSpec.showFabMenus) {
+        FloatingActionMenuFab(
+            expanded = fabMenuExpanded,
+            onToggleExpanded = { fabMenuExpanded = !fabMenuExpanded },
+            mainLabel = "Actions",
+            items = listOf(
+                FloatingMenuItem(
+                    label = "Enable All Flags",
+                    icon = Icons.Default.CheckCircle,
+                    tint = theme.successColor,
+                    testTag = "fab_enable_all_flags"
+                ) {
+                    studio.prepareBulkOperation("Enable All Flags", FlagsBulkActionKind.ENABLE, studio.targetsAllFlags())
+                },
+                FloatingMenuItem(
+                    label = "Disable All Flags",
+                    icon = Icons.Default.DoNotDisturbOn,
+                    tint = theme.textSecondary,
+                    testTag = "fab_disable_all_flags"
+                ) {
+                    studio.prepareBulkOperation("Disable All Flags", FlagsBulkActionKind.DISABLE, studio.targetsAllFlags())
+                },
+                FloatingMenuItem(
+                    label = "Reset Modified (${workingEdits.size})",
+                    icon = Icons.Default.RestartAlt,
+                    tint = theme.warningColor,
+                    testTag = "fab_reset_modified_flags"
+                ) {
+                    studio.prepareBulkOperation("Reset All Modified Flags", FlagsBulkActionKind.RESET, studio.targetsModifiedFlags())
+                },
+                FloatingMenuItem(
+                    label = "Restore Original",
+                    icon = Icons.Default.History,
+                    tint = theme.errorColor,
+                    testTag = "fab_restore_original_flags"
+                ) {
+                    studio.restoreOriginalConfiguration()
+                },
+                FloatingMenuItem(
+                    label = "Collapse All",
+                    icon = Icons.Default.UnfoldLess,
+                    tint = theme.secondary,
+                    testTag = "fab_collapse_all_flags"
+                ) {
+                    viewModel.collapseAllFlags()
+                }
+            ),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = 14.dp)
+        )
+    }
+    }
+
     // ==================== DIALOGS & SHEETS ====================
 
     inspectedFlag?.let { uFlag ->
@@ -1232,12 +1296,18 @@ private fun StudioCategoriesBrowserView(
     val showToTop by remember { derivedStateOf { listState.firstVisibleItemIndex > 4 } }
 
     Box(modifier = modifier.fillMaxSize()) {
+        val browserSpec = LocalAppUiPresetSpec.current
         LazyColumn(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("categories_list"),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+            contentPadding = PaddingValues(
+                start = 14.dp,
+                end = 14.dp,
+                top = 6.dp,
+                bottom = if (browserSpec.showFabMenus) 84.dp else 12.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // Global Quick Control Bar

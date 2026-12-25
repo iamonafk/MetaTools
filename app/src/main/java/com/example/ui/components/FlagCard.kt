@@ -28,6 +28,7 @@ import androidx.compose.material3.Divider
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.theme.LocalAppUiPresetSpec
 import com.example.model.SubFlag
 import com.example.model.UniversalFlag
 import com.example.ui.theme.LocalMetaTheme
@@ -60,27 +62,31 @@ fun FlagCard(
     highlightedSubFlag: SubFlag? = null
 ) {
     val theme = LocalMetaTheme.current
+    val spec = LocalAppUiPresetSpec.current
     val cardsCfg = theme.config.cards
     val applyFlagCard = cardsCfg.applyToFlagCards
     val cardRadius = if (applyFlagCard) theme.cardRadius else 10.dp
     val actionIconSize = theme.config.icons.flagActionIconSizeDp.coerceIn(14, 24).dp
+    val shadowElev = if (spec.isFloating && !theme.config.accessibility.disableDecorativeShadows) {
+        (spec.cardElevation - 2.dp).coerceAtLeast(1.dp)
+    } else 0.dp
     val rotationState by animateFloatAsState(
         targetValue = if (isExpanded) 180f else 0f,
         label = "flag_chevron_rotation"
     )
 
-    Column(
+    Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(cardRadius))
-            .background(theme.background.copy(alpha = 0.88f))
-            .then(
-                if (!applyFlagCard || cardsCfg.showBorder) {
-                    Modifier.border(theme.cardBorderWidth, theme.border, RoundedCornerShape(cardRadius))
-                } else Modifier
-            )
-            .testTag("flag_card_${flag.code}")
+            .testTag("flag_card_${flag.code}"),
+        shape = RoundedCornerShape(cardRadius),
+        color = if (spec.usesPurpleIndigoBrand) theme.cardContainerColor() else theme.background.copy(alpha = 0.88f),
+        shadowElevation = shadowElev,
+        border = if (!applyFlagCard || cardsCfg.showBorder) {
+            androidx.compose.foundation.BorderStroke(theme.cardBorderWidth, theme.border)
+        } else null
     ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
         // Flag Header
         Column(
             modifier = Modifier
@@ -261,6 +267,7 @@ fun FlagCard(
                     )
                 }
             }
+        }
         }
     }
 }

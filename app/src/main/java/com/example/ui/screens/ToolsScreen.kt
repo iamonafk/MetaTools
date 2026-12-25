@@ -337,19 +337,25 @@ fun ToolsScreen(
             }
         }
 
+        val spec = com.example.data.theme.LocalAppUiPresetSpec.current
         // Tool Mode Switcher Bar (Single-line horizontally scrollable tabs, no wrapping/truncation)
-        Row(
+        androidx.compose.material3.Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(theme.cardRadius))
-                .background(if (hasPhoto) theme.cardContainerColor().copy(alpha = 0.88f) else theme.cardContainerColor())
-                .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
-                .horizontalScroll(shortcutScrollState)
-                .padding(4.dp)
                 .testTag("tools_shortcut_bar"),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
+            shape = RoundedCornerShape(theme.cardRadius),
+            color = if (hasPhoto) theme.cardContainerColor().copy(alpha = 0.88f) else theme.cardContainerColor(),
+            shadowElevation = if (spec.floatingToolbars && !theme.config.accessibility.disableDecorativeShadows) 5.dp else 0.dp,
+            border = androidx.compose.foundation.BorderStroke(theme.cardBorderWidth, theme.border)
         ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(shortcutScrollState)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
             ToolSwitcherTab(
                 title = "Compare",
                 icon = Icons.Default.CompareArrows,
@@ -416,6 +422,7 @@ fun ToolsScreen(
                 onClick = { viewModel.selectToolTab(ActiveToolTab.BACKUP_MERGE_TOOL) },
                 testTag = "tab_backup_merge_tool"
             )
+            }
         }
 
         operationProgress?.let { prog ->
@@ -1058,6 +1065,7 @@ private fun QuickLaunchToolCard(
     onClick: () -> Unit
 ) {
     val theme = LocalMetaTheme.current
+    val spec = com.example.data.theme.LocalAppUiPresetSpec.current
     Card(
         onClick = onClick,
         modifier = Modifier
@@ -1069,7 +1077,10 @@ private fun QuickLaunchToolCard(
             )
             .testTag(testTag),
         shape = RoundedCornerShape(theme.cardRadius),
-        colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor())
+        colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = if (spec.isFloating && !theme.config.accessibility.disableDecorativeShadows) spec.cardElevation else 0.dp
+        )
     ) {
         Row(
             modifier = Modifier

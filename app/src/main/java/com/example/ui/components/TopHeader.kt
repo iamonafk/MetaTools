@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -25,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -33,8 +36,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.theme.LocalAppUiPreset
+import com.example.data.theme.LocalAppUiPresetSpec
 import com.example.model.AppBarIconOrder
 import com.example.model.AppBarTitleAlign
+import com.example.model.AppUiPreset
 import com.example.ui.theme.LocalMetaTheme
 
 @Composable
@@ -44,9 +50,205 @@ fun StickyTopHeader(
     modifier: Modifier = Modifier
 ) {
     val theme = LocalMetaTheme.current
+    val preset = LocalAppUiPreset.current
+    val spec = LocalAppUiPresetSpec.current
+    val statusBarPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+
+    if (preset == AppUiPreset.FLOATING && spec.floatingTopHeader) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .background(theme.background)
+                .padding(top = statusBarPadding + 6.dp, start = 12.dp, end = 12.dp, bottom = 6.dp)
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = theme.toolbarBg,
+                shadowElevation = 6.dp,
+                border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.24f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .padding(start = 6.dp)
+                            .testTag("header_title_text")
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(theme.accent, theme.secondary)
+                                    )
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_metatools_logo),
+                                contentDescription = "MetaTools Logo",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = "MetaTools",
+                            color = theme.textPrimary,
+                            fontFamily = theme.fontHeading,
+                            fontSize = (18f * theme.effectiveFontScale).coerceIn(15f, 24f).sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.25).sp
+                        )
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onSearchClick,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("header_search_button")
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = theme.accent.copy(alpha = 0.14f),
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_search),
+                                        contentDescription = "Search MetaConfig",
+                                        tint = theme.accent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                        IconButton(
+                            onClick = onSettingsClick,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("header_settings_button")
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = theme.secondary.copy(alpha = 0.14f),
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_settings),
+                                        contentDescription = "Settings",
+                                        tint = theme.secondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    if (preset == AppUiPreset.NON_FLOATING) {
+        Surface(
+            modifier = modifier.fillMaxWidth(),
+            color = theme.toolbarBg,
+            shadowElevation = 0.dp
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .drawBehind {
+                        val strokeWidth = 1.dp.toPx()
+                        val y = size.height - strokeWidth / 2
+                        drawLine(
+                            color = theme.border,
+                            start = Offset(0f, y),
+                            end = Offset(size.width, y),
+                            strokeWidth = strokeWidth
+                        )
+                    }
+                    .padding(top = statusBarPadding)
+                    .height(54.dp)
+                    .padding(horizontal = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                IconButton(
+                    onClick = onSearchClick,
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .size(48.dp)
+                        .testTag("header_search_button")
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_search),
+                        contentDescription = "Search MetaConfig",
+                        tint = theme.accent,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .testTag("header_title_text")
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_metatools_logo),
+                        contentDescription = "MetaTools Logo",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "MetaTools",
+                        color = theme.textPrimary,
+                        fontFamily = theme.fontHeading,
+                        fontSize = (18f * theme.effectiveFontScale).coerceIn(15f, 24f).sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.2).sp
+                    )
+                }
+
+                IconButton(
+                    onClick = onSettingsClick,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .size(48.dp)
+                        .testTag("header_settings_button")
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_settings),
+                        contentDescription = "Settings",
+                        tint = theme.secondary,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+            }
+        }
+        return
+    }
+
+    // Preset 1 – Original inbuilt MetaTools header (100% preserved)
     val appBar = theme.config.appBar
     val iconCfg = theme.config.icons
-    val statusBarPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
     val bg = theme.toolbarBg
     val borderColor = appBar.borderColorOverride?.let { Color(it) } ?: theme.border

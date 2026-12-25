@@ -28,10 +28,12 @@ import androidx.compose.material.icons.filled.MergeType
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.ViewCarousel
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,6 +50,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.theme.AppUiPresetController
+import com.example.data.theme.LocalAppUiPresetSpec
+import com.example.ui.components.preset.AppUiPresetSelectorScreen
 import com.example.ui.theme.LocalMetaTheme
 import com.example.viewmodel.MetaToolsViewModel
 import com.example.viewmodel.ThemeViewModel
@@ -62,7 +67,17 @@ fun SettingsScreen(
     val mappingSource by viewModel.mappingSource.collectAsStateWithLifecycle()
     val isMergedActive by viewModel.isMergedMappingActive.collectAsStateWithLifecycle()
     val activeTheme by themeViewModel.activeConfig.collectAsStateWithLifecycle()
+    val activePreset by AppUiPresetController.activePreset.collectAsStateWithLifecycle()
     var showThemesAndAppearance by remember { mutableStateOf(false) }
+    var showAppUiPresetScreen by remember { mutableStateOf(false) }
+
+    if (showAppUiPresetScreen) {
+        AppUiPresetSelectorScreen(
+            onBack = { showAppUiPresetScreen = false },
+            modifier = modifier
+        )
+        return
+    }
 
     if (showThemesAndAppearance) {
         ThemeAppearanceScreen(
@@ -74,8 +89,10 @@ fun SettingsScreen(
     }
 
     val theme = LocalMetaTheme.current
+    val spec = LocalAppUiPresetSpec.current
     val scrollState = rememberScrollState()
     val cardColor = theme.cardContainerColor()
+    val cardShadow = if (spec.isFloating && !theme.config.accessibility.disableDecorativeShadows) spec.cardElevation else 0.dp
 
     Column(
         modifier = modifier
@@ -105,7 +122,6 @@ fun SettingsScreen(
                 onClick = onClose,
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
-                    .size(36.dp)
                     .testTag("settings_close_button")
             ) {
                 Icon(
@@ -119,74 +135,149 @@ fun SettingsScreen(
         // Appearance & Personalization
         Text(
             text = "APPEARANCE & PERSONALIZATION",
-            color = theme.textTertiary,
+            color = if (spec.usesPurpleIndigoBrand) theme.accent else theme.textTertiary,
             fontFamily = theme.fontCategoryHeader,
             fontSize = theme.scaledSp(11f),
             fontWeight = FontWeight.Bold,
             letterSpacing = theme.letterSpacing
         )
 
-        Row(
+        // App UI Preset (Preset 1 / Preset 2 Floating / Preset 3 Non-Floating)
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(theme.cardRadius))
-                .background(cardColor)
-                .then(
-                    if (theme.config.cards.showBorder) {
-                        Modifier.border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
-                    } else Modifier
-                )
-                .clickable { showThemesAndAppearance = true }
-                .padding(14.dp)
-                .testTag("settings_themes_appearance"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .clip(RoundedCornerShape(spec.cardCornerRadius))
+                .clickable { showAppUiPresetScreen = true }
+                .testTag("settings_app_ui_preset"),
+            shape = RoundedCornerShape(spec.cardCornerRadius),
+            color = cardColor,
+            shadowElevation = cardShadow,
+            border = androidx.compose.foundation.BorderStroke(
+                width = spec.borderWidth,
+                color = if (spec.usesPurpleIndigoBrand) theme.accent.copy(alpha = 0.4f) else theme.border
+            )
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                Icon(
-                    imageVector = Icons.Default.Palette,
-                    contentDescription = null,
-                    tint = theme.accent,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text(
-                        text = "Themes & Appearance",
-                        color = theme.textPrimary,
-                        fontFamily = theme.fontHeading,
-                        fontSize = theme.scaledSp(14.5f),
-                        fontWeight = FontWeight.Medium
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Icon(
+                        imageVector = Icons.Default.ViewCarousel,
+                        contentDescription = null,
+                        tint = theme.accent,
+                        modifier = Modifier.size(20.dp)
                     )
-                    Text(
-                        text = "${activeTheme.themeName} • Custom photos, fonts & 500 UI controls",
-                        color = theme.textSecondary,
-                        fontFamily = theme.fontBody,
-                        fontSize = theme.scaledSp(11.5f)
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = "App UI Preset",
+                            color = theme.textPrimary,
+                            fontFamily = theme.fontHeading,
+                            fontSize = theme.scaledSp(14.5f),
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "${activePreset.displayName} • Instant live switching",
+                            color = theme.textSecondary,
+                            fontFamily = theme.fontBody,
+                            fontSize = theme.scaledSp(11.5f)
+                        )
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(theme.accentContainer)
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = activePreset.shortName,
+                            color = theme.accent,
+                            fontSize = theme.scaledSp(10.5f),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = null,
+                        tint = theme.textTertiary,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
+        }
 
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(14.dp)
-                        .clip(CircleShape)
-                        .background(Color(activeTheme.colors.backgroundColor))
-                        .border(1.dp, theme.borderHighlight, CircleShape)
-                )
-                Box(
-                    modifier = Modifier
-                        .size(14.dp)
-                        .clip(CircleShape)
-                        .background(Color(activeTheme.colors.accentColor))
-                )
-                Icon(
-                    imageVector = Icons.Default.ChevronRight,
-                    contentDescription = null,
-                    tint = theme.textTertiary,
-                    modifier = Modifier.size(18.dp)
-                )
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(theme.cardRadius))
+                .clickable { showThemesAndAppearance = true }
+                .testTag("settings_themes_appearance"),
+            shape = RoundedCornerShape(theme.cardRadius),
+            color = cardColor,
+            shadowElevation = cardShadow,
+            border = if (theme.config.cards.showBorder) {
+                androidx.compose.foundation.BorderStroke(theme.cardBorderWidth, theme.border)
+            } else null
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Icon(
+                        imageVector = Icons.Default.Palette,
+                        contentDescription = null,
+                        tint = theme.accent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = "Themes & Appearance",
+                            color = theme.textPrimary,
+                            fontFamily = theme.fontHeading,
+                            fontSize = theme.scaledSp(14.5f),
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "${activeTheme.themeName} • Custom photos, fonts & 500 UI controls",
+                            color = theme.textSecondary,
+                            fontFamily = theme.fontBody,
+                            fontSize = theme.scaledSp(11.5f)
+                        )
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(14.dp)
+                            .clip(CircleShape)
+                            .background(Color(activeTheme.colors.backgroundColor))
+                            .border(1.dp, theme.borderHighlight, CircleShape)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(14.dp)
+                            .clip(CircleShape)
+                            .background(Color(activeTheme.colors.accentColor))
+                    )
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = null,
+                        tint = theme.textTertiary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
 
@@ -201,7 +292,7 @@ fun SettingsScreen(
                     } else Modifier
                 ),
             colors = CardDefaults.cardColors(containerColor = cardColor),
-            elevation = CardDefaults.cardElevation(defaultElevation = theme.cardElevation)
+            elevation = CardDefaults.cardElevation(defaultElevation = if (spec.isFloating) spec.cardElevation else 0.dp)
         ) {
             Column(modifier = Modifier.padding(theme.cardPadding)) {
                 Text(
@@ -336,55 +427,61 @@ private fun SettingsActionRow(
     testTag: String
 ) {
     val theme = LocalMetaTheme.current
-    Row(
+    val spec = LocalAppUiPresetSpec.current
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(theme.cardRadius))
-            .background(theme.cardContainerColor())
-            .then(
-                if (theme.config.cards.showBorder) {
-                    Modifier.border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
-                } else Modifier
-            )
             .clickable(onClick = onClick)
-            .padding(14.dp)
             .testTag(testTag),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        shape = RoundedCornerShape(theme.cardRadius),
+        color = theme.cardContainerColor(),
+        shadowElevation = if (spec.isFloating && !theme.config.accessibility.disableDecorativeShadows) spec.cardElevation else 0.dp,
+        border = if (theme.config.cards.showBorder) {
+            androidx.compose.foundation.BorderStroke(theme.cardBorderWidth, theme.border)
+        } else null
     ) {
         Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f)
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = theme.accent,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column {
-                Text(
-                    text = title,
-                    color = theme.textPrimary,
-                    fontFamily = theme.fontHeading,
-                    fontSize = theme.scaledSp(14.5f),
-                    fontWeight = FontWeight.Medium
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = theme.accent,
+                    modifier = Modifier.size(20.dp)
                 )
-                Text(
-                    text = subtitle,
-                    color = theme.textSecondary,
-                    fontFamily = theme.fontBody,
-                    fontSize = theme.scaledSp(11.5f)
-                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    Text(
+                        text = title,
+                        color = theme.textPrimary,
+                        fontFamily = theme.fontHeading,
+                        fontSize = theme.scaledSp(14.5f),
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = subtitle,
+                        color = theme.textSecondary,
+                        fontFamily = theme.fontBody,
+                        fontSize = theme.scaledSp(11.5f)
+                    )
+                }
             }
-        }
 
-        Icon(
-            imageVector = Icons.Default.ChevronRight,
-            contentDescription = null,
-            tint = theme.textTertiary,
-            modifier = Modifier.size(18.dp)
-        )
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = theme.textTertiary,
+                modifier = Modifier.size(18.dp)
+            )
+        }
     }
 }

@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -40,9 +41,11 @@ import com.example.ui.screens.PerformanceDiagnosticsScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.ToolsScreen
+import com.example.ui.screens.devoptions.DevOptionsScreen
 import com.example.ui.theme.LocalMetaTheme
 import com.example.ui.theme.MetaToolsTheme
 import com.example.viewmodel.AppTab
+import com.example.viewmodel.DevOptionsViewModel
 import com.example.viewmodel.MetaToolsViewModel
 import com.example.viewmodel.ThemeViewModel
 import com.example.viewmodel.UiEvent
@@ -52,11 +55,13 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: MetaToolsViewModel by viewModels()
     private val themeViewModel: ThemeViewModel by viewModels()
+    private val devOptionsViewModel: DevOptionsViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         com.example.data.perf.DisplayRefreshController.applyOptimalRefreshRate(this)
+        com.example.data.theme.AppUiPresetController.ensureInitialized(this)
 
         setContent {
             val activeTheme by themeViewModel.activeConfig.collectAsStateWithLifecycle()
@@ -68,17 +73,35 @@ class MainActivity : ComponentActivity() {
             ) {
                 MainScreen(
                     viewModel = viewModel,
-                    themeViewModel = themeViewModel
+                    themeViewModel = themeViewModel,
+                    devOptionsViewModel = devOptionsViewModel
                 )
             }
         }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_UP &&
+            event.keyCode == KeyEvent.KEYCODE_D &&
+            event.isCtrlPressed &&
+            event.isShiftPressed
+        ) {
+            if (devOptionsViewModel.isOpen.value) {
+                devOptionsViewModel.closeDeveloperOptions()
+            } else {
+                devOptionsViewModel.openDeveloperOptions()
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 }
 
 @Composable
 fun MainScreen(
     viewModel: MetaToolsViewModel,
-    themeViewModel: ThemeViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+    themeViewModel: ThemeViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
+    devOptionsViewModel: DevOptionsViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -93,6 +116,7 @@ fun MainScreen(
     val mappingSource by viewModel.mappingSource.collectAsStateWithLifecycle()
     val hasCustomMapping by viewModel.hasCustomMapping.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val isDevOptionsOpen by devOptionsViewModel.isOpen.collectAsStateWithLifecycle()
 
     // SAF File picker launcher for custom JSON mapping
     val filePickerLauncher = rememberLauncherForActivityResult(
@@ -174,6 +198,7 @@ fun MainScreen(
         else -> AppScreenTarget.GLOBAL
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -228,7 +253,7 @@ fun MainScreen(
                 )
             } else {
                 when (currentTab) {
-                    AppTab.HOME -> HomeScreen(viewModel = viewModel)
+                    AppTab.HOME -> HomeScreen(viewModel = viewModel, devOptionsViewModel = devOptionsViewModel)
                     AppTab.FLAGS -> FlagsScreen(viewModel = viewModel)
                     AppTab.TOOLS -> ToolsScreen(
                         viewModel = viewModel,
@@ -268,6 +293,14 @@ fun MainScreen(
             viewModel = viewModel,
             onDismiss = { viewModel.closeMergeMappingDialog() }
         )
+    }
+
+    if (isDevOptionsOpen) {
+        DevOptionsScreen(
+            viewModel = devOptionsViewModel,
+            onClose = { devOptionsViewModel.closeDeveloperOptions() }
+        )
+    }
     }
 }
 

@@ -239,6 +239,7 @@ fun BatchProgressBanner(
     testTag: String = "batch_progress_banner"
 ) {
     val theme = LocalMetaTheme.current
+    val spec = com.example.data.theme.LocalAppUiPresetSpec.current
     val progress = if (totalCount <= 0) 0f else (processedCount.toFloat() / totalCount.toFloat()).coerceIn(0f, 1f)
     Card(
         modifier = Modifier
@@ -246,7 +247,10 @@ fun BatchProgressBanner(
             .border(1.dp, theme.accentBorder, RoundedCornerShape(theme.cardRadius))
             .testTag(testTag),
         colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
-        shape = RoundedCornerShape(theme.cardRadius)
+        shape = RoundedCornerShape(theme.cardRadius),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = if (spec.isFloating && !theme.config.accessibility.disableDecorativeShadows) spec.cardElevation else 0.dp
+        )
     ) {
         Column(
             modifier = Modifier.padding(12.dp),

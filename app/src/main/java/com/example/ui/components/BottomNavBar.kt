@@ -1,5 +1,9 @@
 package com.example.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -11,6 +15,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +42,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.theme.LocalAppUiPreset
+import com.example.data.theme.LocalAppUiPresetSpec
+import com.example.model.AppUiPreset
 import com.example.model.NavIndicatorShape
 import com.example.ui.theme.LocalMetaTheme
 import com.example.viewmodel.AppTab
@@ -47,8 +56,144 @@ fun StickyBottomNavBar(
     modifier: Modifier = Modifier
 ) {
     val theme = LocalMetaTheme.current
-    val navCfg = theme.config.bottomNav
+    val preset = LocalAppUiPreset.current
+    val spec = LocalAppUiPresetSpec.current
     val navBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    if (preset == AppUiPreset.FLOATING && spec.floatingBottomNav) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .background(theme.background)
+                .padding(
+                    start = 14.dp,
+                    end = 14.dp,
+                    top = 6.dp,
+                    bottom = navBarPadding + 10.dp
+                )
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(spec.navCornerRadius),
+                color = theme.navigationBg,
+                shadowElevation = spec.barElevation,
+                border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.24f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(62.dp)
+                        .padding(horizontal = 8.dp)
+                        .selectableGroup(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FloatingNavCapsuleItem(
+                        label = "Home",
+                        iconRes = R.drawable.ic_home,
+                        isSelected = selectedTab == AppTab.HOME,
+                        onClick = { onTabSelected(AppTab.HOME) },
+                        testTag = "nav_tab_home",
+                        modifier = Modifier.weight(1f)
+                    )
+                    FloatingNavCapsuleItem(
+                        label = "Flags",
+                        iconRes = R.drawable.ic_flags,
+                        isSelected = selectedTab == AppTab.FLAGS,
+                        onClick = { onTabSelected(AppTab.FLAGS) },
+                        testTag = "nav_tab_flags",
+                        modifier = Modifier.weight(1f)
+                    )
+                    FloatingNavCapsuleItem(
+                        label = "Tools",
+                        iconRes = R.drawable.ic_tools,
+                        isSelected = selectedTab == AppTab.TOOLS,
+                        onClick = { onTabSelected(AppTab.TOOLS) },
+                        testTag = "nav_tab_tools",
+                        modifier = Modifier.weight(1f)
+                    )
+                    FloatingNavCapsuleItem(
+                        label = "Profile",
+                        iconRes = R.drawable.ic_profile,
+                        isSelected = selectedTab == AppTab.PROFILE,
+                        onClick = { onTabSelected(AppTab.PROFILE) },
+                        testTag = "nav_tab_profile",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+        return
+    }
+
+    if (preset == AppUiPreset.NON_FLOATING) {
+        Surface(
+            modifier = modifier.fillMaxWidth(),
+            color = theme.navigationBg,
+            shadowElevation = 0.dp
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .drawBehind {
+                        val strokeWidth = 1.dp.toPx()
+                        drawLine(
+                            color = theme.border,
+                            start = Offset(0f, 0f),
+                            end = Offset(size.width, 0f),
+                            strokeWidth = strokeWidth
+                        )
+                    }
+                    .padding(bottom = navBarPadding)
+                    .height(58.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FlatAnchoredNavItem(
+                        label = "Home",
+                        iconRes = R.drawable.ic_home,
+                        isSelected = selectedTab == AppTab.HOME,
+                        onClick = { onTabSelected(AppTab.HOME) },
+                        testTag = "nav_tab_home",
+                        modifier = Modifier.weight(1f)
+                    )
+                    FlatAnchoredNavItem(
+                        label = "Flags",
+                        iconRes = R.drawable.ic_flags,
+                        isSelected = selectedTab == AppTab.FLAGS,
+                        onClick = { onTabSelected(AppTab.FLAGS) },
+                        testTag = "nav_tab_flags",
+                        modifier = Modifier.weight(1f)
+                    )
+                    FlatAnchoredNavItem(
+                        label = "Tools",
+                        iconRes = R.drawable.ic_tools,
+                        isSelected = selectedTab == AppTab.TOOLS,
+                        onClick = { onTabSelected(AppTab.TOOLS) },
+                        testTag = "nav_tab_tools",
+                        modifier = Modifier.weight(1f)
+                    )
+                    FlatAnchoredNavItem(
+                        label = "Profile",
+                        iconRes = R.drawable.ic_profile,
+                        isSelected = selectedTab == AppTab.PROFILE,
+                        onClick = { onTabSelected(AppTab.PROFILE) },
+                        testTag = "nav_tab_profile",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+        return
+    }
+
+    // Preset 1 – Original inbuilt MetaTools bottom nav bar (100% preserved)
+    val navCfg = theme.config.bottomNav
     val borderColor = navCfg.borderColorOverride?.let { Color(it) } ?: theme.border
 
     Surface(
@@ -112,6 +257,109 @@ fun StickyBottomNavBar(
                     testTag = "nav_tab_profile"
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun FloatingNavCapsuleItem(
+    label: String,
+    iconRes: Int,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier
+) {
+    val theme = LocalMetaTheme.current
+    val pillBg by animateColorAsState(
+        targetValue = if (isSelected) theme.accent.copy(alpha = 0.18f) else Color.Transparent,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "floating_nav_bg"
+    )
+    val contentTint by animateColorAsState(
+        targetValue = if (isSelected) theme.accent else theme.unselectedItem,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "floating_nav_tint"
+    )
+
+    Column(
+        modifier = modifier
+            .testTag(testTag)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 3.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(pillBg)
+            .clickable(onClick = onClick)
+            .padding(vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            painter = painterResource(id = iconRes),
+            contentDescription = label,
+            tint = contentTint,
+            modifier = Modifier.size(21.dp)
+        )
+        Text(
+            text = label,
+            color = contentTint,
+            fontFamily = theme.fontNav,
+            fontSize = (10.5f * theme.effectiveFontScale).coerceIn(9f, 13f).sp,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            modifier = Modifier.padding(top = 2.dp)
+        )
+    }
+}
+
+@Composable
+private fun FlatAnchoredNavItem(
+    label: String,
+    iconRes: Int,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier
+) {
+    val theme = LocalMetaTheme.current
+    val tint = if (isSelected) theme.accent else theme.unselectedItem
+
+    Box(
+        modifier = modifier
+            .testTag(testTag)
+            .heightIn(min = 48.dp)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        if (isSelected) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .width(28.dp)
+                    .height(2.5.dp)
+                    .background(theme.accent)
+            )
+        }
+        Column(
+            modifier = Modifier.padding(vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                painter = painterResource(id = iconRes),
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(21.dp)
+            )
+            Text(
+                text = label,
+                color = tint,
+                fontFamily = theme.fontNav,
+                fontSize = (10.5f * theme.effectiveFontScale).coerceIn(9f, 13f).sp,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                maxLines = 1,
+                modifier = Modifier.padding(top = 2.dp)
+            )
         }
     }
 }

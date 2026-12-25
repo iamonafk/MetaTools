@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.theme.LocalAppUiPresetSpec
 import com.example.model.FlagCategory
 import com.example.model.SubFlag
 import com.example.model.UniversalFlag
@@ -58,27 +60,31 @@ fun CategoryCard(
     modifier: Modifier = Modifier
 ) {
     val theme = LocalMetaTheme.current
+    val spec = LocalAppUiPresetSpec.current
     val cardsCfg = theme.config.cards
     val applyCardStyle = cardsCfg.applyToCategoryCards
     val cardColor = if (applyCardStyle) theme.cardContainerColor() else theme.card
     val cardRadius = if (applyCardStyle) theme.cardRadius else 12.dp
+    val shadowElev = if (spec.isFloating && !theme.config.accessibility.disableDecorativeShadows) {
+        (spec.cardElevation - 1.dp).coerceAtLeast(2.dp)
+    } else 0.dp
     val rotationState by animateFloatAsState(
         targetValue = if (isExpanded) 180f else 0f,
         label = "chevron_rotation"
     )
 
-    Column(
+    Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(cardRadius))
-            .background(cardColor)
-            .then(
-                if (!applyCardStyle || cardsCfg.showBorder) {
-                    Modifier.border(theme.cardBorderWidth, theme.border, RoundedCornerShape(cardRadius))
-                } else Modifier
-            )
-            .testTag("category_card_${category.id}")
+            .testTag("category_card_${category.id}"),
+        shape = RoundedCornerShape(cardRadius),
+        color = cardColor,
+        shadowElevation = shadowElev,
+        border = if (!applyCardStyle || cardsCfg.showBorder) {
+            androidx.compose.foundation.BorderStroke(theme.cardBorderWidth, theme.border)
+        } else null
     ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
         // Main row header
         Row(
             modifier = Modifier
@@ -198,6 +204,7 @@ fun CategoryCard(
                 }
             }
         }
+        }
     }
 }
 
@@ -211,27 +218,31 @@ fun CategoryHeaderCard(
     modifier: Modifier = Modifier
 ) {
     val theme = LocalMetaTheme.current
+    val spec = LocalAppUiPresetSpec.current
     val cardsCfg = theme.config.cards
     val applyCardStyle = cardsCfg.applyToCategoryCards
     val cardColor = if (applyCardStyle) theme.cardContainerColor() else theme.card
     val cardRadius = if (applyCardStyle) theme.cardRadius else 12.dp
+    val shadowElev = if (spec.isFloating && !theme.config.accessibility.disableDecorativeShadows) {
+        (spec.cardElevation - 1.dp).coerceAtLeast(2.dp)
+    } else 0.dp
     val rotationState by animateFloatAsState(
         targetValue = if (isExpanded) 180f else 0f,
         label = "chevron_rotation_header"
     )
 
-    Column(
+    Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(cardRadius))
-            .background(cardColor)
-            .then(
-                if (!applyCardStyle || cardsCfg.showBorder) {
-                    Modifier.border(theme.cardBorderWidth, theme.border, RoundedCornerShape(cardRadius))
-                } else Modifier
-            )
-            .testTag("category_card_${category.id}")
+            .testTag("category_card_${category.id}"),
+        shape = RoundedCornerShape(cardRadius),
+        color = cardColor,
+        shadowElevation = shadowElev,
+        border = if (!applyCardStyle || cardsCfg.showBorder) {
+            androidx.compose.foundation.BorderStroke(theme.cardBorderWidth, theme.border)
+        } else null
     ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -313,6 +324,7 @@ fun CategoryHeaderCard(
                     )
                 }
             }
+        }
         }
     }
 }

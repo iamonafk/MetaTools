@@ -779,13 +779,15 @@ fun QuickStudioChip(
     testTag: String
 ) {
     val theme = LocalMetaTheme.current
+    val spec = com.example.data.theme.LocalAppUiPresetSpec.current
+    val chipRadius = if (spec.isFloating) 16.dp else 6.dp
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(chipRadius))
             .background(color.copy(alpha = 0.12f))
-            .border(1.dp, color.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
+            .border(1.dp, color.copy(alpha = 0.4f), RoundedCornerShape(chipRadius))
             .clickable(onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 5.dp)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
             .testTag(testTag)
     ) {
         Text(

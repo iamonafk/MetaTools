@@ -1264,7 +1264,7 @@ object FlagsStudioEngine {
             }
             FlagsExportFormat.TXT -> {
                 val sb = StringBuilder(2048)
-                sb.appendLine("MetaTools v3.12.17 — ${scope.label}")
+                sb.appendLine("MetaTools v3.42.76 — ${scope.label}")
                 sb.appendLine("Universal Flags: ${includedEntries.size}")
                 sb.appendLine("=".repeat(50))
                 for ((uFlag, subs) in includedEntries) {
@@ -1330,7 +1330,7 @@ object FlagsStudioEngine {
         val buf = Buffer()
         val w = JsonWriter.of(buf).apply { indent = "  " }
         w.beginObject()
-        w.name("app_version").value("3.12.17")
+        w.name("app_version").value("3.42.76")
         w.name("metatools_favorites").beginArray()
         favoriteUniversalCodes.forEach { w.value(it) }
         w.endArray()
@@ -1579,7 +1579,7 @@ object FlagsStudioEngine {
 
     fun exportAnalyticsReportText(report: FlagsAnalyticsReport): String {
         val sb = StringBuilder(2048)
-        sb.appendLine("MetaTools v3.12.17 — Flags Studio Analytics Report")
+        sb.appendLine("MetaTools v3.42.76 — Flags Studio Analytics Report")
         sb.appendLine("=".repeat(56))
         sb.appendLine("Total Universal Flags: ${report.totalUniversalFlags}")
         sb.appendLine("Total Sub-Flags: ${report.totalSubFlags} (Configured: ${report.configuredSubFlags})")

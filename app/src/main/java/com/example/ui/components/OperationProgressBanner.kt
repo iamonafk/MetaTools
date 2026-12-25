@@ -53,13 +53,17 @@ fun OperationProgressBanner(
         else -> theme.accentBorder
     }
 
+    val spec = com.example.data.theme.LocalAppUiPresetSpec.current
     Card(
         modifier = modifier
             .fillMaxWidth()
             .border(1.dp, borderColor, RoundedCornerShape(theme.cardRadius))
             .testTag(testTag),
         colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
-        shape = RoundedCornerShape(theme.cardRadius)
+        shape = RoundedCornerShape(theme.cardRadius),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = if (spec.isFloating && !theme.config.accessibility.disableDecorativeShadows) spec.cardElevation else 0.dp
+        )
     ) {
         Column(
             modifier = Modifier
