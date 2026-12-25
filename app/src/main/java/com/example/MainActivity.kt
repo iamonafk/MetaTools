@@ -41,11 +41,14 @@ import com.example.ui.screens.PerformanceDiagnosticsScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.ToolsScreen
+import com.example.data.direct.DirectNotificationManager
 import com.example.ui.screens.devoptions.DevOptionsScreen
+import com.example.ui.screens.direct.DirectRootOverlay
 import com.example.ui.theme.LocalMetaTheme
 import com.example.ui.theme.MetaToolsTheme
 import com.example.viewmodel.AppTab
 import com.example.viewmodel.DevOptionsViewModel
+import com.example.viewmodel.DirectViewModel
 import com.example.viewmodel.MetaToolsViewModel
 import com.example.viewmodel.ThemeViewModel
 import com.example.viewmodel.UiEvent
@@ -56,12 +59,14 @@ class MainActivity : ComponentActivity() {
     private val viewModel: MetaToolsViewModel by viewModels()
     private val themeViewModel: ThemeViewModel by viewModels()
     private val devOptionsViewModel: DevOptionsViewModel by viewModels()
+    private val directViewModel: DirectViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         com.example.data.perf.DisplayRefreshController.applyOptimalRefreshRate(this)
         com.example.data.theme.AppUiPresetController.ensureInitialized(this)
+        handleDirectDeepLink(intent)
 
         setContent {
             val activeTheme by themeViewModel.activeConfig.collectAsStateWithLifecycle()
@@ -74,9 +79,22 @@ class MainActivity : ComponentActivity() {
                 MainScreen(
                     viewModel = viewModel,
                     themeViewModel = themeViewModel,
-                    devOptionsViewModel = devOptionsViewModel
+                    devOptionsViewModel = devOptionsViewModel,
+                    directViewModel = directViewModel
                 )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleDirectDeepLink(intent)
+    }
+
+    private fun handleDirectDeepLink(intent: Intent?) {
+        val convId = intent?.getStringExtra(DirectNotificationManager.EXTRA_DIRECT_CONVERSATION_ID)
+        if (!convId.isNullOrBlank()) {
+            directViewModel.openDirect(convId)
         }
     }
 
@@ -101,7 +119,8 @@ class MainActivity : ComponentActivity() {
 fun MainScreen(
     viewModel: MetaToolsViewModel,
     themeViewModel: ThemeViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
-    devOptionsViewModel: DevOptionsViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+    devOptionsViewModel: DevOptionsViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
+    directViewModel: DirectViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -117,6 +136,8 @@ fun MainScreen(
     val hasCustomMapping by viewModel.hasCustomMapping.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val isDevOptionsOpen by devOptionsViewModel.isOpen.collectAsStateWithLifecycle()
+    val isDirectOpen by directViewModel.isOverlayOpen.collectAsStateWithLifecycle()
+    val directUnreadCount by directViewModel.totalUnreadCount.collectAsStateWithLifecycle()
 
     // SAF File picker launcher for custom JSON mapping
     val filePickerLauncher = rememberLauncherForActivityResult(
@@ -218,7 +239,9 @@ fun MainScreen(
                     } else {
                         viewModel.openSettings()
                     }
-                }
+                },
+                directUnreadCount = directUnreadCount,
+                onDirectClick = { directViewModel.openDirect() }
             )
         },
         bottomBar = {
@@ -249,7 +272,8 @@ fun MainScreen(
                 SettingsScreen(
                     viewModel = viewModel,
                     themeViewModel = themeViewModel,
-                    onClose = { viewModel.closeSettings() }
+                    onClose = { viewModel.closeSettings() },
+                    onOpenMetaToolsUsers = { directViewModel.openUsersHub() }
                 )
             } else {
                 when (currentTab) {
@@ -299,6 +323,13 @@ fun MainScreen(
         DevOptionsScreen(
             viewModel = devOptionsViewModel,
             onClose = { devOptionsViewModel.closeDeveloperOptions() }
+        )
+    }
+
+    if (isDirectOpen) {
+        DirectRootOverlay(
+            viewModel = directViewModel,
+            onClose = { directViewModel.closeOverlay() }
         )
     }
     }

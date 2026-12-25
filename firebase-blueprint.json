@@ -1,0 +1,291 @@
+{
+  "databaseId": "ai-studio-android-metatool-75ca9eb4-dcde-4a31-a0b9-818e7f6336c3",
+  "entities": {
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Public, non-PII MetaTools Direct user profile",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string", "minLength": 3, "maxLength": 30 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "bio": { "type": "string", "maxLength": 240 },
+        "avatarBase64": { "type": "string", "maxLength": 250000 },
+        "visibility": { "type": "string", "enum": ["PUBLIC", "PRIVATE"] },
+        "discoverable": { "type": "boolean" },
+        "deactivated": { "type": "boolean" },
+        "showOnlineStatus": { "type": "boolean" },
+        "showLastSeen": { "type": "boolean" },
+        "showTypingIndicator": { "type": "boolean" },
+        "showActivityStatus": { "type": "boolean" },
+        "allowMessageRequests": { "type": "string", "enum": ["EVERYONE", "CONNECTIONS_ONLY", "NOBODY"] },
+        "readReceiptsEnabled": { "type": "boolean" },
+        "minorSafeMode": { "type": "boolean" },
+        "appVersion": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["username", "displayName", "visibility", "discoverable", "deactivated", "createdAt", "updatedAt"]
+    },
+    "UsernameClaim": {
+      "title": "UsernameClaim",
+      "description": "Unique lowercase username reservation",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "updatedAt"]
+    },
+    "PrivateSettings": {
+      "title": "PrivateSettings",
+      "description": "Owner-only Direct preferences and privacy registry mirror",
+      "type": "object",
+      "properties": {
+        "preferencesJson": { "type": "string", "maxLength": 250000 },
+        "preferencesCount": { "type": "integer" },
+        "minorSafeMode": { "type": "boolean" },
+        "privacyAccepted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["preferencesCount", "updatedAt"]
+    },
+    "BlockEntry": {
+      "title": "BlockEntry",
+      "description": "Blocked user entry owned by current user",
+      "type": "object",
+      "properties": {
+        "blockedUid": { "type": "string" },
+        "username": { "type": "string", "maxLength": 30 },
+        "displayName": { "type": "string", "maxLength": 60 },
+        "reason": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["blockedUid", "createdAt"]
+    },
+    "RestrictedEntry": {
+      "title": "RestrictedEntry",
+      "description": "Restricted account entry owned by current user",
+      "type": "object",
+      "properties": {
+        "restrictedUid": { "type": "string" },
+        "username": { "type": "string", "maxLength": 30 },
+        "displayName": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["restrictedUid", "createdAt"]
+    },
+    "ConnectionEntry": {
+      "title": "ConnectionEntry",
+      "description": "User connection state entry",
+      "type": "object",
+      "properties": {
+        "targetUid": { "type": "string" },
+        "username": { "type": "string", "maxLength": 30 },
+        "displayName": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["CONNECTED", "PENDING_OUT", "PENDING_IN", "FAVORITE"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["targetUid", "status", "updatedAt"]
+    },
+    "BookmarkEntry": {
+      "title": "BookmarkEntry",
+      "description": "Bookmarked Direct message reference",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string" },
+        "messageId": { "type": "string" },
+        "senderName": { "type": "string", "maxLength": 60 },
+        "preview": { "type": "string", "maxLength": 300 },
+        "messageType": { "type": "string", "enum": ["TEXT", "PHOTO", "VIDEO", "VOICE", "SYSTEM"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["conversationId", "messageId", "preview", "createdAt"]
+    },
+    "DeviceSession": {
+      "title": "DeviceSession",
+      "description": "Active or revoked device session record",
+      "type": "object",
+      "properties": {
+        "deviceLabel": { "type": "string", "maxLength": 80 },
+        "appVersion": { "type": "string", "maxLength": 32 },
+        "revoked": { "type": "boolean" },
+        "lastActiveAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["deviceLabel", "revoked", "lastActiveAt", "createdAt"]
+    },
+    "SecurityEvent": {
+      "title": "SecurityEvent",
+      "description": "Security audit alert owned by current user",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 100 },
+        "detail": { "type": "string", "maxLength": 300 },
+        "severity": { "type": "string", "enum": ["INFO", "WARNING", "CRITICAL"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "severity", "createdAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "1-to-1 Direct conversation (scalable type field for future groups)",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["DIRECT", "GROUP"] },
+        "memberUids": { "type": "array", "items": { "type": "string" } },
+        "memberNames": { "type": "object" },
+        "memberUsernames": { "type": "object" },
+        "memberAvatars": { "type": "object" },
+        "requestState": { "type": "string", "enum": ["ACCEPTED", "PENDING", "DECLINED"] },
+        "initiatorUid": { "type": "string" },
+        "lastMessageId": { "type": "string" },
+        "lastMessagePreview": { "type": "string", "maxLength": 300 },
+        "lastMessageSenderUid": { "type": "string" },
+        "lastMessageType": { "type": "string", "enum": ["TEXT", "PHOTO", "VIDEO", "VOICE", "SYSTEM"] },
+        "lastMessageAt": { "type": "string", "format": "date-time" },
+        "unreadCounts": { "type": "object" },
+        "mutedByUids": { "type": "array", "items": { "type": "string" } },
+        "pinnedByUids": { "type": "array", "items": { "type": "string" } },
+        "archivedByUids": { "type": "array", "items": { "type": "string" } },
+        "clearedAtByUid": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "memberUids", "requestState", "initiatorUid", "createdAt", "updatedAt"]
+    },
+    "DirectMessage": {
+      "title": "DirectMessage",
+      "description": "Message inside a conversation with denormalized memberUids for rule-safe list queries",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string" },
+        "memberUids": { "type": "array", "items": { "type": "string" } },
+        "senderUid": { "type": "string" },
+        "clientTempId": { "type": "string", "maxLength": 80 },
+        "type": { "type": "string", "enum": ["TEXT", "PHOTO", "VIDEO", "VOICE", "SYSTEM"] },
+        "text": { "type": "string", "maxLength": 4000 },
+        "mediaQuality": { "type": "string", "enum": ["ORIGINAL", "HD", "STANDARD", "DATA_SAVER"] },
+        "mediaMimeType": { "type": "string", "maxLength": 80 },
+        "mediaFileName": { "type": "string", "maxLength": 160 },
+        "mediaSizeBytes": { "type": "integer" },
+        "mediaDurationMs": { "type": "integer" },
+        "mediaBase64": { "type": "string", "maxLength": 850000 },
+        "mediaThumbBase64": { "type": "string", "maxLength": 120000 },
+        "mediaStorageNote": { "type": "string", "maxLength": 240 },
+        "replyToMessageId": { "type": "string", "maxLength": 128 },
+        "replyToPreview": { "type": "string", "maxLength": 240 },
+        "forwardedFrom": { "type": "string", "maxLength": 80 },
+        "edited": { "type": "boolean" },
+        "deletedForEveryone": { "type": "boolean" },
+        "deletedForUids": { "type": "array", "items": { "type": "string" } },
+        "pinned": { "type": "boolean" },
+        "reactions": { "type": "object" },
+        "status": { "type": "string", "enum": ["SENT", "DELIVERED", "READ"] },
+        "deliveredToUids": { "type": "array", "items": { "type": "string" } },
+        "readByUids": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["conversationId", "memberUids", "senderUid", "type", "status", "createdAt", "updatedAt"]
+    },
+    "ConversationPresence": {
+      "title": "ConversationPresence",
+      "description": "Live typing and media activity status in a conversation",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array", "items": { "type": "string" } },
+        "uid": { "type": "string" },
+        "activity": { "type": "string", "enum": ["NONE", "TYPING", "RECORDING_VOICE", "CHOOSING_MEDIA", "UPLOADING_MEDIA", "SENDING_MESSAGE"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberUids", "uid", "activity", "updatedAt"]
+    },
+    "GlobalPresence": {
+      "title": "GlobalPresence",
+      "description": "Global online and last seen heartbeat respecting privacy visibility",
+      "type": "object",
+      "properties": {
+        "online": { "type": "boolean" },
+        "visible": { "type": "boolean" },
+        "activity": { "type": "string", "maxLength": 40 },
+        "lastSeenAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["online", "visible", "lastSeenAt", "updatedAt"]
+    },
+    "AbuseReport": {
+      "title": "AbuseReport",
+      "description": "Write-only user abuse/safety report",
+      "type": "object",
+      "properties": {
+        "reporterUid": { "type": "string" },
+        "reportedUid": { "type": "string" },
+        "conversationId": { "type": "string", "maxLength": 128 },
+        "messageId": { "type": "string", "maxLength": 128 },
+        "reason": { "type": "string", "enum": ["SPAM", "HARASSMENT", "IMPERSONATION", "INAPPROPRIATE_CONTENT", "SCAM", "SAFETY_CONCERN", "OTHER"] },
+        "details": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterUid", "reportedUid", "reason", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/publicProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Public discoverable profiles with zero PII"
+    },
+    "/usernames/{username}": {
+      "schema": { "$ref": "#/entities/UsernameClaim" },
+      "description": "Unique lowercase username claims"
+    },
+    "/users/{userId}/private/settings": {
+      "schema": { "$ref": "#/entities/PrivateSettings" },
+      "description": "Owner-only Direct preferences registry mirror"
+    },
+    "/users/{userId}/blocks/{blockedUid}": {
+      "schema": { "$ref": "#/entities/BlockEntry" },
+      "description": "Owner-only blocked users"
+    },
+    "/users/{userId}/restricted/{restrictedUid}": {
+      "schema": { "$ref": "#/entities/RestrictedEntry" },
+      "description": "Owner-only restricted users"
+    },
+    "/users/{userId}/connections/{targetUid}": {
+      "schema": { "$ref": "#/entities/ConnectionEntry" },
+      "description": "Owner-only connection states"
+    },
+    "/users/{userId}/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/BookmarkEntry" },
+      "description": "Owner-only saved message bookmarks"
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/DeviceSession" },
+      "description": "Owner-only device session log"
+    },
+    "/users/{userId}/securityEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/SecurityEvent" },
+      "description": "Owner-only security audit events"
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Direct conversations between participants"
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/DirectMessage" },
+      "description": "Messages inside a conversation"
+    },
+    "/conversations/{conversationId}/presence/{uid}": {
+      "schema": { "$ref": "#/entities/ConversationPresence" },
+      "description": "Live activity indicator inside a conversation"
+    },
+    "/presence/{userId}": {
+      "schema": { "$ref": "#/entities/GlobalPresence" },
+      "description": "Global online and last seen heartbeat"
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/AbuseReport" },
+      "description": "Safety and abuse reports"
+    }
+  }
+}

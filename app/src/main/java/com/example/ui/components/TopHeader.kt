@@ -47,7 +47,9 @@ import com.example.ui.theme.LocalMetaTheme
 fun StickyTopHeader(
     onSearchClick: () -> Unit,
     onSettingsClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    directUnreadCount: Int = 0,
+    onDirectClick: () -> Unit = {}
 ) {
     val theme = LocalMetaTheme.current
     val preset = LocalAppUiPreset.current
@@ -114,6 +116,12 @@ fun StickyTopHeader(
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        DirectHeaderIconButton(
+                            unreadCount = directUnreadCount,
+                            onClick = onDirectClick,
+                            floatingPill = true,
+                            tint = theme.accent
+                        )
                         IconButton(
                             onClick = onSearchClick,
                             modifier = Modifier
@@ -227,19 +235,29 @@ fun StickyTopHeader(
                     )
                 }
 
-                IconButton(
-                    onClick = onSettingsClick,
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .size(48.dp)
-                        .testTag("header_settings_button")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.align(Alignment.CenterEnd)
                 ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_settings),
-                        contentDescription = "Settings",
-                        tint = theme.secondary,
-                        modifier = Modifier.size(21.dp)
+                    DirectHeaderIconButton(
+                        unreadCount = directUnreadCount,
+                        onClick = onDirectClick,
+                        floatingPill = false,
+                        tint = theme.accent
                     )
+                    IconButton(
+                        onClick = onSettingsClick,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("header_settings_button")
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_settings),
+                            contentDescription = "Settings",
+                            tint = theme.secondary,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
                 }
             }
         }
@@ -338,6 +356,12 @@ fun StickyTopHeader(
                 modifier = Modifier.align(Alignment.CenterEnd),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                DirectHeaderIconButton(
+                    unreadCount = directUnreadCount,
+                    onClick = onDirectClick,
+                    floatingPill = false,
+                    tint = iconColor
+                )
                 if (appBar.iconOrder == AppBarIconOrder.BOTH_RIGHT_SEARCH_FIRST && appBar.showSearchIcon) {
                     IconButton(
                         onClick = onSearchClick,
@@ -387,3 +411,66 @@ fun StickyTopHeader(
         }
     }
 }
+
+@Composable
+private fun DirectHeaderIconButton(
+    unreadCount: Int,
+    onClick: () -> Unit,
+    floatingPill: Boolean,
+    tint: Color
+) {
+    val theme = LocalMetaTheme.current
+    val iconRes = if (unreadCount > 0) R.drawable.inbox_unread else R.drawable.inbox
+    val desc = if (unreadCount > 0) "Direct ($unreadCount unread)" else "Direct messages"
+
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier
+            .size(48.dp)
+            .testTag("header_direct_button")
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            if (floatingPill) {
+                Surface(
+                    shape = CircleShape,
+                    color = theme.accent.copy(alpha = 0.14f),
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(id = iconRes),
+                            contentDescription = desc,
+                            tint = tint,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+            } else {
+                Icon(
+                    painter = painterResource(id = iconRes),
+                    contentDescription = desc,
+                    tint = tint,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            if (unreadCount > 0) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .clip(CircleShape)
+                        .background(theme.accent)
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (unreadCount > 99) "99+" else unreadCount.toString(),
+                        color = Color.White,
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
+

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.MergeType
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Restore
@@ -62,7 +63,8 @@ fun SettingsScreen(
     viewModel: MetaToolsViewModel,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
-    themeViewModel: ThemeViewModel = viewModel()
+    themeViewModel: ThemeViewModel = viewModel(),
+    onOpenMetaToolsUsers: () -> Unit = {}
 ) {
     val mappingSource by viewModel.mappingSource.collectAsStateWithLifecycle()
     val isMergedActive by viewModel.isMergedMappingActive.collectAsStateWithLifecycle()
@@ -128,6 +130,72 @@ fun SettingsScreen(
                     imageVector = Icons.Default.Close,
                     contentDescription = "Close settings",
                     tint = theme.textPrimary
+                )
+            }
+        }
+
+        // MetaTools Users (Direct Account, Profile, Privacy & 1,000+ Controls)
+        Text(
+            text = "METATOOLS USERS",
+            color = if (spec.usesPurpleIndigoBrand) theme.accent else theme.textTertiary,
+            fontFamily = theme.fontCategoryHeader,
+            fontSize = theme.scaledSp(11f),
+            fontWeight = FontWeight.Bold,
+            letterSpacing = theme.letterSpacing
+        )
+
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(spec.cardCornerRadius))
+                .clickable { onOpenMetaToolsUsers() }
+                .testTag("settings_metatools_users"),
+            shape = RoundedCornerShape(spec.cardCornerRadius),
+            color = cardColor,
+            shadowElevation = cardShadow,
+            border = androidx.compose.foundation.BorderStroke(
+                width = spec.borderWidth,
+                color = if (spec.usesPurpleIndigoBrand) theme.accent.copy(alpha = 0.4f) else theme.border
+            )
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(theme.accent.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ManageAccounts,
+                        contentDescription = "MetaTools Users",
+                        tint = theme.accent,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "MetaTools Users",
+                        color = theme.textPrimary,
+                        fontSize = theme.scaledSp(15f),
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Direct profile, discovery, privacy & 1,088 controls",
+                        color = theme.textSecondary,
+                        fontSize = theme.scaledSp(12f)
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Default.ChevronRight,
+                    contentDescription = null,
+                    tint = theme.textSecondary
                 )
             }
         }
