@@ -1,11 +1,9 @@
 package com.example.data.direct
 
 import android.util.Log
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
-import com.google.firebase.firestore.FirebaseFirestoreException
-import org.json.JSONArray
+import com.example.model.DirectErrorLogEntry
 import org.json.JSONObject
+import java.util.UUID
 
 enum class OperationType {
     CREATE,
@@ -13,59 +11,48 @@ enum class OperationType {
     DELETE,
     LIST,
     GET,
-    WRITE
+    WRITE,
+    BACKUP,
+    RESTORE
 }
 
 object DirectErrorHandler {
-    private const val TAG = "FirestoreError"
+    private const val TAG = "DirectLocalError"
 
-    fun handleFirestoreError(
+    private val recentBuffer = ArrayDeque<DirectErrorLogEntry>(40)
+
+    @Synchronized
+    fun recordLocalError(
         exception: Throwable,
         operationType: OperationType,
-        path: String
+        target: String
     ): String {
-        val currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
-        val fsCode = generateSequence(exception) { it.cause }
-            .filterIsInstance<FirebaseFirestoreException>()
-            .firstOrNull()
-            ?.code
-            ?.name ?: "UNKNOWN"
-
-        val providerArray = JSONArray().apply {
-            currentUser?.providerData?.forEach { info ->
-                put(
-                    JSONObject().apply {
-                        put("providerId", info.providerId)
-                        put("email", info.email ?: "")
-                        put("displayName", info.displayName ?: "")
-                    }
-                )
-            }
-        }
+        val message = exception.message?.takeIf { it.isNotBlank() } ?: exception.javaClass.simpleName
+        val entry = DirectErrorLogEntry(
+            id = "err_${UUID.randomUUID()}",
+            operation = operationType.name,
+            target = target,
+            message = message,
+            createdAtMs = System.currentTimeMillis()
+        )
+        if (recentBuffer.size >= 40) recentBuffer.removeFirst()
+        recentBuffer.addLast(entry)
 
         val payload = JSONObject().apply {
-            put("error", exception.message ?: exception.javaClass.simpleName)
-            put("code", fsCode)
-            put("operationType", operationType.name.lowercase())
-            put("path", path)
-            put(
-                "authInfo",
-                JSONObject().apply {
-                    put("userId", currentUser?.uid ?: "signed_out")
-                    put("emailVerified", currentUser?.isEmailVerified ?: false)
-                    put("providerInfo", providerArray)
-                }
-            )
+            put("operation", operationType.name.lowercase())
+            put("target", target)
+            put("error", message)
+            put("timestampMs", entry.createdAtMs)
         }
         Log.e(TAG, payload.toString())
+        return message
+    }
 
-        return when (fsCode) {
-            "PERMISSION_DENIED" -> "Access denied for this action. Check your sign-in and privacy permissions."
-            "UNAVAILABLE" -> "Network unavailable. Your message will stay queued until you reconnect."
-            "RESOURCE_EXHAUSTED" -> "Limit reached. Try again shortly."
-            "DEADLINE_EXCEEDED" -> "Request timed out. Please retry."
-            "INVALID_ARGUMENT" -> "Invalid data format for this action."
-            else -> exception.message?.takeIf { it.isNotBlank() } ?: "Unable to complete request."
-        }
+    @Synchronized
+    fun getRecentErrors(): List<DirectErrorLogEntry> = recentBuffer.toList().reversed()
+
+    @Synchronized
+    fun clearRecentErrors() {
+        recentBuffer.clear()
     }
 }

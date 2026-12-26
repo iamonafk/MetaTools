@@ -4,7 +4,6 @@ import android.content.Context
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.os.Build
-import android.util.Base64
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,7 +41,7 @@ class DirectVoiceRecorder(private val appContext: Context) {
     val playbackState: StateFlow<VoicePlaybackState> = _playbackState.asStateFlow()
 
     private val voiceDir: File
-        get() = File(appContext.filesDir, "direct_voice").apply { mkdirs() }
+        get() = DirectMediaManager.voiceDir(appContext)
 
     @Suppress("DEPRECATION")
     fun startRecording(): Result<Unit> {
@@ -60,9 +59,9 @@ class DirectVoiceRecorder(private val appContext: Context) {
                 setAudioSource(MediaRecorder.AudioSource.MIC)
                 setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
                 setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                setAudioEncodingBitRate(48_000)
-                setAudioSamplingRate(22_050)
-                setMaxDuration(90_000)
+                setAudioEncodingBitRate(64_000)
+                setAudioSamplingRate(24_000)
+                setMaxDuration(300_000)
                 setOutputFile(file.absolutePath)
                 prepare()
                 start()
@@ -134,31 +133,18 @@ class DirectVoiceRecorder(private val appContext: Context) {
         _recordingState.value = VoiceRecordingState()
     }
 
-    fun clearPreview() {
-        activeFile?.delete()
+    /**
+     * Marks the recorded clip as committed to a local message so the file is KEPT on disk.
+     */
+    fun consumePreviewKeepingFile(): File? {
+        val file = activeFile?.takeIf { it.exists() && it.length() > 0L }
         activeFile = null
         _recordingState.value = VoiceRecordingState()
-    }
-
-    fun encodeVoiceBase64(file: File, maxBytes: Int = 550_000): String? {
-        if (!file.exists() || file.length() > maxBytes) return null
-        return runCatching {
-            Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
-        }.getOrNull()
-    }
-
-    fun materializeBase64ToCache(messageId: String, base64: String): File? {
-        if (base64.isBlank()) return null
-        return runCatching {
-            val file = File(voiceDir, "cache_${messageId.replace(Regex("[^a-zA-Z0-9_-]"), "_")}.m4a")
-            if (!file.exists()) {
-                file.writeBytes(Base64.decode(base64, Base64.DEFAULT))
-            }
-            file
-        }.getOrNull()
+        return file
     }
 
     fun playFile(messageId: String, file: File) {
+        if (!file.exists()) return
         val current = _playbackState.value
         if (current.playingMessageId == messageId && current.playing) {
             player?.pause()

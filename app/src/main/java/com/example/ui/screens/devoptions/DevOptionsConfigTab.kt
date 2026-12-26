@@ -170,7 +170,7 @@ fun DevOptionsConfigTab(
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DevPrimaryButton(text = "Export JSON", onClick = {
-                        exportLauncher.launch("metatools_dev_options_v3.42.76.json")
+                        exportLauncher.launch("metatools_dev_options_v3.55.81.json")
                     }, modifier = Modifier.weight(1f), icon = Icons.Default.Upload)
                     DevGhostButton(text = "Import JSON", onClick = {
                         importLauncher.launch(arrayOf("application/json", "text/*"))

@@ -34,7 +34,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -61,7 +61,6 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Videocam
@@ -106,10 +105,7 @@ import androidx.core.content.ContextCompat
 import com.example.data.direct.DirectMediaManager
 import com.example.data.direct.VoicePlaybackState
 import com.example.data.direct.VoiceRecordingState
-import com.example.model.DirectActivityType
 import com.example.model.DirectConversation
-import com.example.model.DirectConversationPresence
-import com.example.model.DirectGlobalPresence
 import com.example.model.DirectMessage
 import com.example.model.DirectPendingAttachment
 import com.example.model.DirectReportReason
@@ -118,6 +114,9 @@ import com.example.model.MessageStatus
 import com.example.model.MessageType
 import com.example.ui.theme.LocalMetaTheme
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -126,9 +125,6 @@ fun DirectChatScreen(
     conversation: DirectConversation,
     allConversations: List<DirectConversation>,
     messages: List<DirectMessage>,
-    pendingFailed: List<DirectMessage>,
-    chatPresence: List<DirectConversationPresence>,
-    peerGlobalPresence: DirectGlobalPresence?,
     pendingAttachment: DirectPendingAttachment?,
     voiceRecordingState: VoiceRecordingState,
     voicePlaybackState: VoicePlaybackState,
@@ -139,9 +135,8 @@ fun DirectChatScreen(
     onBackClick: () -> Unit,
     onOpenGallery: () -> Unit,
     onLoadOlder: () -> Unit,
-    onReportActivity: (DirectActivityType) -> Unit,
+    onDraftChange: (String) -> Unit,
     onSendText: (String, DirectMessage?) -> Unit,
-    onRetryFailed: (DirectMessage) -> Unit,
     onStageMediaUri: (android.net.Uri) -> Unit,
     onQualityChange: (MediaQuality) -> Unit,
     onClearAttachment: () -> Unit,
@@ -155,8 +150,8 @@ fun DirectChatScreen(
     onSeekVoice: (Int) -> Unit,
     onCycleVoiceSpeed: () -> Unit,
     onEditMessage: (String, String) -> Unit,
-    onDeleteForEveryone: (String) -> Unit,
     onDeleteForMe: (DirectMessage) -> Unit,
+    onDeleteContentLocally: (String) -> Unit,
     onReact: (DirectMessage, String) -> Unit,
     onPinMessage: (DirectMessage) -> Unit,
     onBookmark: (DirectMessage, String) -> Unit,
@@ -164,7 +159,9 @@ fun DirectChatScreen(
     onToggleMute: () -> Unit,
     onTogglePinChat: () -> Unit,
     onToggleArchive: () -> Unit,
+    onExportConversation: () -> Unit,
     onClearChat: () -> Unit,
+    onDeleteChat: () -> Unit,
     onBlockPeer: () -> Unit,
     onReportPeer: (DirectReportReason, String) -> Unit,
     onOpenMediaViewer: (DirectMessage) -> Unit
@@ -180,9 +177,9 @@ fun DirectChatScreen(
     val peerUid = conversation.peerUid(myUid)
     val peerName = conversation.peerDisplayName(myUid)
     val peerUsername = conversation.peerUsername(myUid)
-    val peerAvatar = conversation.peerAvatarBase64(myUid)
+    val peerAvatar = conversation.peerAvatarPath(myUid)
 
-    var draft by remember { mutableStateOf("") }
+    var draft by remember(conversation.id) { mutableStateOf(conversation.draftText) }
     var replyTarget by remember { mutableStateOf<DirectMessage?>(null) }
     var editingMessage by remember { mutableStateOf<DirectMessage?>(null) }
     var editBuffer by remember { mutableStateOf("") }
@@ -194,21 +191,19 @@ fun DirectChatScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var showReportDialog by remember { mutableStateOf(false) }
     var showMicRationale by remember { mutableStateOf(false) }
+    var confirmDeleteChat by remember { mutableStateOf(false) }
 
     val clearedAfter = conversation.clearedAtByUid[myUid] ?: 0L
-    val combinedMessages = remember(messages, pendingFailed, myUid, searchQuery, clearedAfter) {
-        val all = (messages + pendingFailed.filter { it.conversationId == conversation.id })
-            .distinctBy { it.clientTempId.ifBlank { it.id } }
+    val filteredMessages = remember(messages, myUid, searchQuery, clearedAfter) {
+        val visible = messages
             .filter { myUid !in it.deletedForUids }
-            .filter {
-                val t = it.createdAt?.toDate()?.time
-                t == null || t >= clearedAfter
-            }
+            .filter { it.createdAtMs >= clearedAfter }
         val q = searchQuery.trim().lowercase()
-        if (q.isEmpty()) all else all.filter { it.text.lowercase().contains(q) }
+        if (q.isEmpty()) visible
+        else visible.filter { it.text.lowercase().contains(q) || it.mediaFileName.lowercase().contains(q) }
     }
 
-    val pinnedMsg = remember(messages) { messages.lastOrNull { it.pinned && !it.deletedForEveryone } }
+    val pinnedMsg = remember(messages) { messages.lastOrNull { it.pinned && !it.deletedForMe } }
     val showJumpButton by remember {
         derivedStateOf {
             val total = listState.layoutInfo.totalItemsCount
@@ -217,9 +212,9 @@ fun DirectChatScreen(
         }
     }
 
-    LaunchedEffect(combinedMessages.size) {
-        if (combinedMessages.isNotEmpty() && !showJumpButton) {
-            listState.animateScrollToItem(combinedMessages.size - 1)
+    LaunchedEffect(filteredMessages.size) {
+        if (filteredMessages.isNotEmpty() && !showJumpButton) {
+            listState.animateScrollToItem(filteredMessages.size - 1)
         }
     }
 
@@ -227,7 +222,6 @@ fun DirectChatScreen(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) onStageMediaUri(uri)
-        else onReportActivity(DirectActivityType.NONE)
     }
 
     val micPermissionLauncher = rememberLauncherForActivityResult(
@@ -236,20 +230,7 @@ fun DirectChatScreen(
         if (granted) onStartVoice()
     }
 
-    val activePeerActivity = chatPresence
-        .firstOrNull {
-            val age = System.currentTimeMillis() - (it.updatedAt?.toDate()?.time ?: 0L)
-            it.activity != DirectActivityType.NONE.name && age < 12_000L
-        }?.let { DirectActivityType.fromRaw(it.activity) }
-
-    val subtitle = when {
-        activePeerActivity != null && activePeerActivity != DirectActivityType.NONE -> activePeerActivity.label
-        peerGlobalPresence?.recentlyOnline() == true -> "Active now"
-        peerGlobalPresence?.visible == true && peerGlobalPresence.lastSeenAt != null ->
-            "Last seen ${formatDirectTimestamp(peerGlobalPresence.lastSeenAt.toDate().time)}"
-        peerUsername.isNotBlank() -> "@$peerUsername"
-        else -> "Direct conversation"
-    }
+    val dayKeyFmt = remember { SimpleDateFormat("yyyyMMdd", Locale.US) }
 
     Box(
         modifier = Modifier
@@ -259,7 +240,7 @@ fun DirectChatScreen(
             .imePadding()
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Top Chat Header
+            // Header
             Surface(color = theme.toolbarBg, shadowElevation = 0.dp) {
                 Row(
                     modifier = Modifier
@@ -292,7 +273,7 @@ fun DirectChatScreen(
                         )
                         IconButton(
                             onClick = {
-                                combinedMessages.filter { it.id in selectedIds }.forEach { onDeleteForMe(it) }
+                                filteredMessages.filter { it.id in selectedIds }.forEach { onDeleteForMe(it) }
                                 selectedIds = emptySet()
                             },
                             modifier = Modifier.size(48.dp)
@@ -302,9 +283,8 @@ fun DirectChatScreen(
                     } else {
                         DirectAvatar(
                             displayName = peerName,
-                            avatarBase64 = peerAvatar,
-                            size = 40.dp,
-                            online = peerGlobalPresence?.recentlyOnline() == true
+                            avatarFilePath = peerAvatar,
+                            size = 40.dp
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(
@@ -321,10 +301,8 @@ fun DirectChatScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = subtitle,
-                                color = if (activePeerActivity != null && activePeerActivity != DirectActivityType.NONE) {
-                                    theme.accent
-                                } else theme.textSecondary,
+                                text = if (peerUsername.isNotBlank()) "@$peerUsername · Local profile" else "Local profile · Saved on device",
+                                color = theme.textSecondary,
                                 fontSize = 11.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -342,7 +320,7 @@ fun DirectChatScreen(
                                 .size(48.dp)
                                 .testTag("direct_chat_gallery_button")
                         ) {
-                            Icon(Icons.Default.PhotoLibrary, contentDescription = "Shared media", tint = theme.textPrimary)
+                            Icon(Icons.Default.PhotoLibrary, contentDescription = "Local media gallery", tint = theme.textPrimary)
                         }
                         Box {
                             IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(48.dp)) {
@@ -350,16 +328,22 @@ fun DirectChatScreen(
                             }
                             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                 DropdownMenuItem(text = { Text("Pin / Unpin chat") }, onClick = { menuOpen = false; onTogglePinChat() })
-                                DropdownMenuItem(text = { Text("Mute / Unmute") }, onClick = { menuOpen = false; onToggleMute() })
+                                DropdownMenuItem(text = { Text("Mute / Unmute alerts") }, onClick = { menuOpen = false; onToggleMute() })
                                 DropdownMenuItem(text = { Text("Archive / Unarchive") }, onClick = { menuOpen = false; onToggleArchive() })
+                                DropdownMenuItem(text = { Text("Export transcript (.txt)") }, onClick = { menuOpen = false; onExportConversation() })
                                 DropdownMenuItem(text = { Text("Clear history for me") }, onClick = { menuOpen = false; onClearChat() })
                                 DropdownMenuItem(
-                                    text = { Text("Block user") },
+                                    text = { Text("Delete conversation", color = Color(0xFFFCA5A5)) },
+                                    leadingIcon = { Icon(Icons.Default.DeleteForever, null, tint = Color(0xFFFCA5A5)) },
+                                    onClick = { menuOpen = false; confirmDeleteChat = true }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Block locally") },
                                     leadingIcon = { Icon(Icons.Default.Block, null) },
                                     onClick = { menuOpen = false; onBlockPeer() }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Report user") },
+                                    text = { Text("Record local report") },
                                     leadingIcon = { Icon(Icons.Default.Flag, null) },
                                     onClick = { menuOpen = false; showReportDialog = true }
                                 )
@@ -375,7 +359,7 @@ fun DirectChatScreen(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search messages…") },
+                    placeholder = { Text("Search messages in this chat…") },
                     singleLine = true,
                     trailingIcon = {
                         IconButton(onClick = { searchQuery = ""; searchOpen = false }) {
@@ -404,7 +388,7 @@ fun DirectChatScreen(
                         Icon(Icons.Default.PushPin, null, tint = theme.accent, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = pinnedMsg.text.ifBlank { pinnedMsg.type },
+                            text = pinnedMsg.text.ifBlank { pinnedMsg.mediaFileName.ifBlank { pinnedMsg.type } },
                             color = theme.textPrimary,
                             fontSize = 12.sp,
                             maxLines = 1,
@@ -415,7 +399,7 @@ fun DirectChatScreen(
                 }
             }
 
-            // Messages List
+            // Messages List with Date Separators
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -424,7 +408,19 @@ fun DirectChatScreen(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (messages.size >= 50) {
+                item(key = "local_chat_hint") {
+                    Text(
+                        text = "Messages are saved locally in Room on this device. No remote delivery.",
+                        color = theme.textSecondary,
+                        fontSize = 11.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 4.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
+
+                if (messages.size >= 80) {
                     item(key = "load_older") {
                         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                             TextButton(onClick = onLoadOlder) {
@@ -434,15 +430,38 @@ fun DirectChatScreen(
                     }
                 }
 
-                items(combinedMessages, key = { it.clientTempId.ifBlank { it.id } }) { msg ->
+                itemsIndexed(filteredMessages, key = { _, m -> m.clientTempId.ifBlank { m.id } }) { idx, msg ->
+                    val showDateHeader = idx == 0 ||
+                        dayKeyFmt.format(Date(filteredMessages[idx - 1].createdAtMs)) != dayKeyFmt.format(Date(msg.createdAtMs))
+
+                    if (showDateHeader) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Surface(
+                                color = theme.surface,
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(
+                                    text = formatDirectDateHeader(msg.createdAtMs),
+                                    color = theme.textSecondary,
+                                    fontSize = 11.sp,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+
                     val isMine = msg.senderUid == myUid
                     val isSelected = msg.id in selectedIds
                     val msgStatus = when {
                         msg.status == MessageStatus.FAILED.name -> MessageStatus.FAILED
-                        msg.status == MessageStatus.SENDING.name -> MessageStatus.SENDING
-                        peerUid in msg.readByUids -> MessageStatus.READ
-                        peerUid in msg.deliveredToUids -> MessageStatus.DELIVERED
-                        else -> MessageStatus.SENT
+                        msg.status == MessageStatus.DELETED.name || msg.deletedForMe -> MessageStatus.DELETED
+                        peerUid in msg.readByUids || msg.status == MessageStatus.READ.name -> MessageStatus.READ
+                        else -> MessageStatus.SAVED
                     }
 
                     MessageBubbleRow(
@@ -462,7 +481,6 @@ fun DirectChatScreen(
                         onPlayVoice = { onPlayVoice(msg) },
                         onSeekVoice = onSeekVoice,
                         onCycleSpeed = onCycleVoiceSpeed,
-                        onRetry = { onRetryFailed(msg) },
                         onQuickReact = { emoji -> onReact(msg, emoji) }
                     )
                 }
@@ -556,7 +574,6 @@ fun DirectChatScreen(
                             IconButton(onClick = onCancelVoice, modifier = Modifier.size(48.dp)) {
                                 Icon(Icons.Default.Delete, "Cancel voice note", tint = Color(0xFFEF4444))
                             }
-                            // Live waveform bars
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
@@ -591,7 +608,7 @@ fun DirectChatScreen(
                                     )
                                 }
                                 IconButton(onClick = onFinishVoicePreview, modifier = Modifier.size(48.dp)) {
-                                    Icon(Icons.Default.Stop, "Preview recording", tint = theme.accent)
+                                    Icon(Icons.Default.Stop, "Stop & preview", tint = theme.accent)
                                 }
                             } else {
                                 Button(
@@ -602,7 +619,7 @@ fun DirectChatScreen(
                                     enabled = !busy,
                                     colors = ButtonDefaults.buttonColors(containerColor = theme.accent)
                                 ) {
-                                    Text("Send", color = Color.White)
+                                    Text("Save", color = Color.White)
                                 }
                             }
                         }
@@ -620,7 +637,6 @@ fun DirectChatScreen(
                 ) {
                     IconButton(
                         onClick = {
-                            onReportActivity(DirectActivityType.CHOOSING_MEDIA)
                             photoPicker.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
                             )
@@ -638,12 +654,10 @@ fun DirectChatScreen(
                         border = BorderStroke(1.dp, theme.border),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                        ) {
+                        Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                             if (draft.isEmpty()) {
                                 Text(
-                                    text = if (pendingAttachment != null) "Add caption (optional)…" else "Message…",
+                                    text = if (pendingAttachment != null) "Add caption (optional)…" else "Write a local message…",
                                     color = theme.textSecondary,
                                     fontSize = 14.sp
                                 )
@@ -652,8 +666,7 @@ fun DirectChatScreen(
                                 value = draft,
                                 onValueChange = {
                                     draft = it
-                                    if (it.isNotBlank()) onReportActivity(DirectActivityType.TYPING)
-                                    else onReportActivity(DirectActivityType.NONE)
+                                    onDraftChange(it)
                                 },
                                 maxLines = 4,
                                 textStyle = TextStyle(color = theme.textPrimary, fontSize = 14.sp),
@@ -676,6 +689,7 @@ fun DirectChatScreen(
                                     onSendText(draft, replyTarget)
                                 }
                                 draft = ""
+                                onDraftChange("")
                                 replyTarget = null
                             },
                             modifier = Modifier
@@ -689,7 +703,7 @@ fun DirectChatScreen(
                                     .background(theme.accent),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = Color.White, modifier = Modifier.size(18.dp))
+                                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Save message locally", tint = Color.White, modifier = Modifier.size(18.dp))
                             }
                         }
                     } else {
@@ -716,7 +730,7 @@ fun DirectChatScreen(
             SmallFloatingActionButton(
                 onClick = {
                     scope.launch {
-                        if (combinedMessages.isNotEmpty()) listState.animateScrollToItem(combinedMessages.size - 1)
+                        if (filteredMessages.isNotEmpty()) listState.animateScrollToItem(filteredMessages.size - 1)
                     }
                 },
                 containerColor = theme.surface,
@@ -730,7 +744,6 @@ fun DirectChatScreen(
         }
     }
 
-    // Long-press Message Action Sheet Dialog
     actionTarget?.let { msg ->
         AlertDialog(
             onDismissRequest = { actionTarget = null },
@@ -754,7 +767,7 @@ fun DirectChatScreen(
                         }
                     }
                     ActionMenuRow(Icons.AutoMirrored.Filled.Reply, "Reply") { replyTarget = msg; actionTarget = null }
-                    ActionMenuRow(Icons.AutoMirrored.Filled.Forward, "Forward") { forwardTarget = msg; actionTarget = null }
+                    ActionMenuRow(Icons.AutoMirrored.Filled.Forward, "Forward locally") { forwardTarget = msg; actionTarget = null }
                     if (msg.text.isNotBlank()) {
                         ActionMenuRow(Icons.Default.ContentCopy, "Copy text") {
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -768,26 +781,22 @@ fun DirectChatScreen(
                     ActionMenuRow(Icons.Default.Bookmark, "Bookmark") {
                         onBookmark(msg, if (msg.senderUid == myUid) "You" else peerName); actionTarget = null
                     }
-                    if (msg.senderUid == myUid && msg.type == MessageType.TEXT.name && !msg.deletedForEveryone) {
+                    if (msg.senderUid == myUid && msg.type == MessageType.TEXT.name && !msg.deletedForMe) {
                         ActionMenuRow(Icons.Default.Edit, "Edit message") {
                             editingMessage = msg; editBuffer = msg.text; actionTarget = null
                         }
                     }
-                    ActionMenuRow(Icons.Default.Delete, "Select / Delete for me") {
-                        if (selectedIds.isEmpty()) onDeleteForMe(msg)
-                        else selectedIds = selectedIds + msg.id
-                        actionTarget = null
+                    ActionMenuRow(Icons.Default.Delete, "Delete for me") {
+                        onDeleteForMe(msg); actionTarget = null
                     }
-                    if (msg.senderUid == myUid && !msg.deletedForEveryone) {
-                        ActionMenuRow(Icons.Default.DeleteForever, "Delete for everyone") {
-                            onDeleteForEveryone(msg.id); actionTarget = null
+                    if (msg.senderUid == myUid && !msg.deletedForMe) {
+                        ActionMenuRow(Icons.Default.DeleteForever, "Remove local content & file") {
+                            onDeleteContentLocally(msg.id); actionTarget = null
                         }
                     }
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { actionTarget = null }) { Text("Close") }
-            }
+            confirmButton = { TextButton(onClick = { actionTarget = null }) { Text("Close") } }
         )
     }
 
@@ -818,7 +827,7 @@ fun DirectChatScreen(
         AlertDialog(
             onDismissRequest = { forwardTarget = null },
             containerColor = theme.surface,
-            title = { Text("Forward to…", color = theme.textPrimary) },
+            title = { Text("Forward locally to…", color = theme.textPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     allConversations.filter { it.id != conversation.id }.take(10).forEach { target ->
@@ -841,7 +850,7 @@ fun DirectChatScreen(
                         }
                     }
                     if (allConversations.size <= 1) {
-                        Text("Start another conversation first to forward messages.", color = theme.textSecondary, fontSize = 12.sp)
+                        Text("Start another local conversation first to forward messages.", color = theme.textSecondary, fontSize = 12.sp)
                     }
                 }
             },
@@ -856,7 +865,7 @@ fun DirectChatScreen(
             title = { Text("Microphone Permission", color = theme.textPrimary) },
             text = {
                 Text(
-                    "MetaTools Direct needs microphone access only while you record a voice message. No audio is recorded in the background.",
+                    "MetaTools Direct needs microphone access only while you record a voice note. Recordings are saved strictly in app-private storage on this device.",
                     color = theme.textSecondary,
                     fontSize = 13.sp
                 )
@@ -868,6 +877,22 @@ fun DirectChatScreen(
                 }) { Text("Allow Microphone") }
             },
             dismissButton = { TextButton(onClick = { showMicRationale = false }) { Text("Not now") } }
+        )
+    }
+
+    if (confirmDeleteChat) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteChat = false },
+            containerColor = theme.surface,
+            title = { Text("Delete Conversation?", color = theme.textPrimary) },
+            text = { Text("Permanently remove this conversation and its local media files from this device.", color = theme.textSecondary) },
+            confirmButton = {
+                Button(
+                    onClick = { confirmDeleteChat = false; onDeleteChat() },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB91C1C))
+                ) { Text("Delete", color = Color.White) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteChat = false }) { Text("Cancel") } }
         )
     }
 
@@ -916,7 +941,6 @@ private fun MessageBubbleRow(
     onPlayVoice: () -> Unit,
     onSeekVoice: (Int) -> Unit,
     onCycleSpeed: () -> Unit,
-    onRetry: () -> Unit,
     onQuickReact: (String) -> Unit
 ) {
     val theme = LocalMetaTheme.current
@@ -970,9 +994,9 @@ private fun MessageBubbleRow(
                     }
                 }
 
-                if (msg.deletedForEveryone) {
+                if (msg.deletedForMe) {
                     Text(
-                        text = "Message deleted",
+                        text = "Deleted locally",
                         color = theme.textSecondary,
                         fontStyle = FontStyle.Italic,
                         fontSize = 13.sp
@@ -980,14 +1004,14 @@ private fun MessageBubbleRow(
                 } else {
                     when (MessageType.fromRaw(msg.type)) {
                         MessageType.PHOTO -> {
-                            val bmp = remember(msg.mediaBase64, msg.mediaThumbBase64) {
-                                val raw = msg.mediaBase64.ifBlank { msg.mediaThumbBase64 }
-                                if (raw.isNotBlank()) DirectMediaManager.decodeBase64Bitmap(raw) else null
+                            val bmp = remember(msg.mediaThumbLocalPath, msg.mediaLocalPath) {
+                                val p = msg.mediaThumbLocalPath.ifBlank { msg.mediaLocalPath }
+                                if (p.isNotBlank()) DirectMediaManager.decodeFileBitmap(p, maxDim = 640) else null
                             }
                             if (bmp != null) {
                                 Image(
                                     bitmap = bmp.asImageBitmap(),
-                                    contentDescription = msg.mediaFileName.ifBlank { "Photo" },
+                                    contentDescription = msg.mediaFileName.ifBlank { "Local photo" },
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1003,6 +1027,9 @@ private fun MessageBubbleRow(
                             )
                         }
                         MessageType.VIDEO -> {
+                            val thumb = remember(msg.mediaThumbLocalPath) {
+                                if (msg.mediaThumbLocalPath.isNotBlank()) DirectMediaManager.decodeFileBitmap(msg.mediaThumbLocalPath, maxDim = 480) else null
+                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1011,7 +1038,16 @@ private fun MessageBubbleRow(
                                     .padding(10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.Videocam, null, tint = theme.accent, modifier = Modifier.size(28.dp))
+                                if (thumb != null) {
+                                    Image(
+                                        bitmap = thumb.asImageBitmap(),
+                                        contentDescription = "Video thumbnail",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.size(48.dp).clip(RoundedCornerShape(8.dp))
+                                    )
+                                } else {
+                                    Icon(Icons.Default.Videocam, null, tint = theme.accent, modifier = Modifier.size(28.dp))
+                                }
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Column {
                                     Text(msg.mediaFileName.ifBlank { "Video" }, color = theme.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
@@ -1088,23 +1124,11 @@ private fun MessageBubbleRow(
                         Text("edited", color = theme.textSecondary, fontSize = 9.sp, fontStyle = FontStyle.Italic)
                     }
                     Text(
-                        text = formatDirectTimestamp(msg.createdAt?.toDate()?.time),
+                        text = formatDirectTimestamp(msg.createdAtMs),
                         color = theme.textSecondary,
                         fontSize = 10.sp
                     )
                     if (isMine) DirectStatusTick(status)
-                }
-
-                if (status == MessageStatus.FAILED && isMine) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Row(
-                        modifier = Modifier.clickable(onClick = onRetry),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.Refresh, null, tint = Color(0xFFEF4444), modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Retry send", color = Color(0xFFEF4444), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    }
                 }
             }
         }

@@ -463,7 +463,7 @@ object PerformanceDiagnosticsManager {
      * Generates a sanitized performance diagnostic report safe to share/export.
      * Excludes any URIs, device paths, flag names, flag codes, or backup payload contents.
      */
-    fun exportSanitizedReport(appVersion: String = "3.42.76"): String {
+    fun exportSanitizedReport(appVersion: String = "3.55.81"): String {
         val snap = refreshSnapshot()
         val df = SimpleDateFormat("yyyy-MM-dd HH:mm:ss z", Locale.US)
         fun mb(bytes: Long): String = String.format(Locale.US, "%.2f MB", bytes / (1024.0 * 1024.0))

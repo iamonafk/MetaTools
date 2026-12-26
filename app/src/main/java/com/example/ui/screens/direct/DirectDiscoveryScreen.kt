@@ -23,19 +23,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,26 +50,32 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.model.DirectBlockEntry
 import com.example.model.DirectConnectionEntry
-import com.example.model.DirectGlobalPresence
+import com.example.model.DirectFavoriteProfileEntry
+import com.example.model.DirectPrivacyEvaluator
 import com.example.model.DirectReportReason
 import com.example.model.DirectUserProfile
+import com.example.model.MessagePermission
+import com.example.model.ProfileVisibility
 import com.example.ui.components.preset.PresetSurfaceCard
 import com.example.ui.theme.LocalMetaTheme
 
 @Composable
 fun DirectDiscoveryScreen(
-    results: List<DirectUserProfile>,
+    myUid: String,
+    allProfiles: List<DirectUserProfile>,
+    blocks: List<DirectBlockEntry>,
     connections: List<DirectConnectionEntry>,
-    globalPresence: Map<String, DirectGlobalPresence>,
-    busy: Boolean,
+    favorites: List<DirectFavoriteProfileEntry>,
     statusBanner: String?,
     errorMessage: String?,
     onDismissBanner: () -> Unit,
     onBackClick: () -> Unit,
-    onSearch: (String) -> Unit,
+    onOpenUsersHub: () -> Unit,
     onStartChat: (DirectUserProfile) -> Unit,
     onConnect: (DirectUserProfile) -> Unit,
+    onToggleFavorite: (String) -> Unit,
     onBlock: (DirectUserProfile) -> Unit,
     onReport: (DirectUserProfile, DirectReportReason, String) -> Unit
 ) {
@@ -77,7 +85,20 @@ fun DirectDiscoveryScreen(
     var query by remember { mutableStateOf("") }
     var reportTarget by remember { mutableStateOf<DirectUserProfile?>(null) }
 
-    LaunchedEffect(Unit) { onSearch("") }
+    val blockedIds = remember(blocks) { blocks.map { it.blockedUid }.toSet() }
+    val favIds = remember(favorites) { favorites.map { it.profileId }.toSet() }
+
+    val filtered = remember(allProfiles, query, myUid, blockedIds) {
+        val q = query.trim().lowercase().removePrefix("@")
+        allProfiles
+            .filter { it.id != myUid && it.id !in blockedIds && !it.deactivated }
+            .filter { p ->
+                q.isEmpty() ||
+                    p.displayName.lowercase().contains(q) ||
+                    p.username.lowercase().contains(q)
+            }
+            .sortedByDescending { it.id in favIds }
+    }
 
     Column(
         modifier = Modifier
@@ -100,55 +121,55 @@ fun DirectDiscoveryScreen(
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = theme.textPrimary)
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text("Find People", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Text("Only opted-in public profiles appear here", color = theme.textSecondary, fontSize = 11.sp)
+                Text("Local MetaTools Users", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text("Profiles stored on this installation only", color = theme.textSecondary, fontSize = 11.sp)
+            }
+            IconButton(onClick = onOpenUsersHub, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Default.ManageAccounts, "Manage Local Profiles", tint = theme.accent)
             }
         }
 
         DirectBannerBar(statusBanner, errorMessage, onDismissBanner)
 
-        Row(
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text("Search local profiles by @username or name…") },
+            leadingIcon = { Icon(Icons.Default.Search, null) },
+            singleLine = true,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = {
-                    query = it
-                    onSearch(it)
-                },
-                placeholder = { Text("Search by @username or name…") },
-                leadingIcon = { Icon(Icons.Default.Search, null) },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("direct_discovery_search_input")
-            )
-        }
+                .padding(horizontal = 14.dp, vertical = 6.dp)
+                .testTag("direct_discovery_search_input")
+        )
 
-        if (busy) {
-            Box(modifier = Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = theme.accent)
-            }
-        }
+        LocalOnlyModePill(
+            text = "Only local MetaTools Users on this device are listed. Remote online accounts are not available.",
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+        )
 
-        if (!busy && results.isEmpty()) {
+        if (filtered.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                 PresetSurfaceCard(padding = 20.dp) {
                     Text(
-                        text = "No discoverable profiles matched.",
+                        text = if (allProfiles.size <= 1) "Only your primary profile exists yet." else "No local profiles matched \"$query\".",
                         color = theme.textPrimary,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 14.sp
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Enable discovery under Settings → MetaTools Users to let other users find you without exposing your email or phone.",
+                        text = "Add another local MetaTools profile in Settings → MetaTools Users to message and test privacy controls on this device.",
                         color = theme.textSecondary,
                         fontSize = 12.sp
                     )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Button(
+                        onClick = onOpenUsersHub,
+                        colors = ButtonDefaults.buttonColors(containerColor = theme.accent)
+                    ) {
+                        Text("Open MetaTools Users", color = Color.White)
+                    }
                 }
             }
         } else {
@@ -157,9 +178,13 @@ fun DirectDiscoveryScreen(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(results, key = { it.id }) { profile ->
+                items(filtered, key = { it.id }) { profile ->
                     val connected = connections.any { it.targetUid == profile.id && it.status == "CONNECTED" }
-                    val online = globalPresence[profile.id]?.recentlyOnline() == true
+                    val isFav = profile.id in favIds
+                    val isPrivate = profile.visibility == ProfileVisibility.PRIVATE.name
+                    val (canMsg, _) = DirectPrivacyEvaluator.canStartConversation(profile, isBlocked = false, isConnected = connected)
+                    val visibleBio = DirectPrivacyEvaluator.visibleBioForViewer(profile, isSelf = false, isConnected = connected)
+
                     PresetSurfaceCard(padding = 12.dp) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -167,17 +192,37 @@ fun DirectDiscoveryScreen(
                         ) {
                             DirectAvatar(
                                 displayName = profile.displayName,
-                                avatarBase64 = profile.avatarBase64,
-                                size = 48.dp,
-                                online = online
+                                avatarFilePath = profile.avatarFilePath,
+                                size = 48.dp
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(profile.displayName, color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("@${profile.username}", color = theme.accent, fontSize = 12.sp)
-                                if (profile.bio.isNotBlank()) {
-                                    Text(profile.bio, color = theme.textSecondary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        profile.displayName,
+                                        color = theme.textPrimary,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (isPrivate) {
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Icon(Icons.Default.Lock, "Private profile", tint = theme.textSecondary, modifier = Modifier.size(14.dp))
+                                    }
                                 }
+                                Text("@${profile.username} · Local profile", color = theme.accent, fontSize = 11.sp)
+                                if (visibleBio.isNotBlank()) {
+                                    Text(visibleBio, color = theme.textSecondary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            IconButton(onClick = { onToggleFavorite(profile.id) }, modifier = Modifier.size(48.dp)) {
+                                Icon(
+                                    if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                    contentDescription = if (isFav) "Unfavorite" else "Favorite",
+                                    tint = if (isFav) theme.accent else theme.textSecondary
+                                )
                             }
                         }
                         Spacer(modifier = Modifier.height(10.dp))
@@ -186,13 +231,22 @@ fun DirectDiscoveryScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Button(
+                                enabled = canMsg,
                                 onClick = { onStartChat(profile) },
                                 colors = ButtonDefaults.buttonColors(containerColor = theme.accent),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Default.Chat, null, tint = Color.White, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Message", color = Color.White)
+                                Text(
+                                    when {
+                                        !canMsg -> "Messaging Off"
+                                        profile.allowMessageRequests == MessagePermission.CONNECTIONS_ONLY.name && !connected -> "Send Request"
+                                        else -> "Message"
+                                    },
+                                    color = Color.White,
+                                    fontSize = 12.sp
+                                )
                             }
                             if (!connected) {
                                 OutlinedButton(
@@ -201,14 +255,14 @@ fun DirectDiscoveryScreen(
                                 ) {
                                     Icon(Icons.Default.PersonAdd, null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Connect")
+                                    Text("Connect", fontSize = 12.sp)
                                 }
                             }
                             IconButton(onClick = { onBlock(profile) }, modifier = Modifier.size(48.dp)) {
-                                Icon(Icons.Default.Block, "Block user", tint = theme.textSecondary)
+                                Icon(Icons.Default.Block, "Block locally", tint = theme.textSecondary)
                             }
                             IconButton(onClick = { reportTarget = profile }, modifier = Modifier.size(48.dp)) {
-                                Icon(Icons.Default.Flag, "Report user", tint = theme.textSecondary)
+                                Icon(Icons.Default.Flag, "Record local report", tint = theme.textSecondary)
                             }
                         }
                     }

@@ -2,7 +2,6 @@ package com.example.ui.screens.direct
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,6 +57,7 @@ import com.example.model.DirectMessage
 import com.example.model.MessageType
 import com.example.ui.components.preset.PresetSurfaceCard
 import com.example.ui.theme.LocalMetaTheme
+import java.io.File
 
 @Composable
 fun DirectMediaGalleryScreen(
@@ -84,7 +84,7 @@ fun DirectMediaGalleryScreen(
         val targetType = tabTypes[selectedTab]
         val q = search.trim().lowercase()
         messages.filter {
-            !it.deletedForEveryone &&
+            !it.deletedForMe &&
                 MessageType.fromRaw(it.type) == targetType &&
                 (q.isEmpty() || it.mediaFileName.lowercase().contains(q) || it.text.lowercase().contains(q))
         }.reversed()
@@ -111,7 +111,7 @@ fun DirectMediaGalleryScreen(
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = theme.textPrimary)
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text("Shared Media", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text("Local Media Gallery", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 Text("$peerName · Cache ${DirectMediaManager.formatBytes(cacheSizeBytes)}", color = theme.textSecondary, fontSize = 12.sp)
             }
             IconButton(
@@ -120,7 +120,7 @@ fun DirectMediaGalleryScreen(
                     .size(48.dp)
                     .testTag("direct_gallery_clear_cache")
             ) {
-                Icon(Icons.Default.CleaningServices, "Clear local cache", tint = theme.accent)
+                Icon(Icons.Default.CleaningServices, "Clear thumbnail cache", tint = theme.accent)
             }
         }
 
@@ -150,7 +150,7 @@ fun DirectMediaGalleryScreen(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
-                Text("No ${tabLabels[selectedTab].lowercase()} shared in this chat yet.", color = theme.textSecondary, fontSize = 13.sp)
+                Text("No local ${tabLabels[selectedTab].lowercase()} saved in this chat yet.", color = theme.textSecondary, fontSize = 13.sp)
             }
         } else {
             LazyColumn(
@@ -159,10 +159,13 @@ fun DirectMediaGalleryScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(itemsForTab, key = { it.id }) { msg ->
-                    val thumb = remember(msg.mediaThumbBase64, msg.mediaBase64) {
-                        val b64 = msg.mediaThumbBase64.ifBlank { msg.mediaBase64 }
-                        if (msg.type == MessageType.PHOTO.name && b64.isNotBlank()) {
-                            DirectMediaManager.decodeBase64Bitmap(b64)
+                    val exists = remember(msg.mediaLocalPath) {
+                        msg.mediaLocalPath.isNotBlank() && File(msg.mediaLocalPath).exists()
+                    }
+                    val thumb = remember(msg.mediaThumbLocalPath, msg.mediaLocalPath) {
+                        val path = msg.mediaThumbLocalPath.ifBlank { msg.mediaLocalPath }
+                        if (msg.type != MessageType.VOICE.name && path.isNotBlank()) {
+                            DirectMediaManager.decodeFileBitmap(path, maxDim = 256)
                         } else null
                     }
 
@@ -207,7 +210,8 @@ fun DirectMediaGalleryScreen(
                                 )
                                 Text(
                                     text = "${msg.mediaQuality} · ${DirectMediaManager.formatBytes(msg.mediaSizeBytes)}" +
-                                        if (msg.mediaDurationMs > 0L) " · ${formatDirectDuration(msg.mediaDurationMs)}" else "",
+                                        (if (msg.mediaDurationMs > 0L) " · ${formatDirectDuration(msg.mediaDurationMs)}" else "") +
+                                        if (!exists) " · Missing file" else "",
                                     color = theme.textSecondary,
                                     fontSize = 11.sp
                                 )
@@ -216,19 +220,19 @@ fun DirectMediaGalleryScreen(
                                     Text(msg.text, color = theme.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
-                            if (msg.type == MessageType.VOICE.name) {
+                            if (msg.type == MessageType.VOICE.name && exists) {
                                 IconButton(onClick = { onPlayVoice(msg) }, modifier = Modifier.size(48.dp)) {
                                     Icon(Icons.Default.PlayArrow, "Play voice", tint = theme.accent)
                                 }
                             }
-                            if (msg.mediaBase64.isNotBlank()) {
+                            if (exists) {
                                 IconButton(
                                     onClick = {
-                                        DirectMediaManager.shareMediaBase64(context, msg.mediaFileName, msg.mediaMimeType, msg.mediaBase64)
+                                        DirectMediaManager.shareLocalFile(context, msg.mediaLocalPath, msg.mediaMimeType)
                                     },
                                     modifier = Modifier.size(48.dp)
                                 ) {
-                                    Icon(Icons.Default.Share, "Share", tint = theme.textSecondary)
+                                    Icon(Icons.Default.Share, "Share local file", tint = theme.textSecondary)
                                 }
                             }
                         }

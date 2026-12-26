@@ -1,6 +1,7 @@
 package com.example.ui.screens.direct
 
 import android.Manifest
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -23,18 +24,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -44,11 +48,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,21 +61,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.data.direct.DirectMediaManager
 import com.example.data.direct.DirectPreferencesRegistry
 import com.example.model.DirectBlockEntry
-import com.example.model.DirectDeviceSession
+import com.example.model.DirectFavoriteProfileEntry
 import com.example.model.DirectNotificationDiagnostics
+import com.example.model.DirectRecentProfileEntry
+import com.example.model.DirectReportRecord
 import com.example.model.DirectRestrictedEntry
 import com.example.model.DirectSecurityEvent
 import com.example.model.DirectUserProfile
 import com.example.model.DirectUsernameValidator
-import com.example.model.MediaQuality
 import com.example.model.MessagePermission
 import com.example.model.ProfileVisibility
 import com.example.ui.components.preset.PresetSurfaceCard
@@ -80,11 +83,13 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun MetaToolsUsersScreen(
-    uid: String,
-    profile: DirectUserProfile?,
+    activeProfile: DirectUserProfile?,
+    allProfiles: List<DirectUserProfile>,
     blocks: List<DirectBlockEntry>,
     restricted: List<DirectRestrictedEntry>,
-    sessions: List<DirectDeviceSession>,
+    favorites: List<DirectFavoriteProfileEntry>,
+    recents: List<DirectRecentProfileEntry>,
+    reports: List<DirectReportRecord>,
     securityEvents: List<DirectSecurityEvent>,
     diagnostics: DirectNotificationDiagnostics,
     busy: Boolean,
@@ -93,68 +98,60 @@ fun MetaToolsUsersScreen(
     onDismissBanner: () -> Unit,
     onBackClick: () -> Unit,
     onOpenSettingsBrowser: () -> Unit,
+    onOpenDiagnostics: () -> Unit,
+    onOpenBackupRestore: () -> Unit,
+    onSwitchProfile: (String) -> Unit,
+    onCreateProfile: (String, String, String, ProfileVisibility, MessagePermission) -> Unit,
+    onDeleteProfile: (String) -> Unit,
+    onPickAvatarUri: (Uri) -> Unit,
     onCheckUsername: suspend (String) -> Result<Boolean>,
     onSaveProfile: (
         displayName: String,
         username: String,
         bio: String,
-        avatarBase64: String,
+        avatarFilePath: String,
+        avatarPresetIndex: Int,
         visibility: ProfileVisibility,
         discoverable: Boolean,
-        showOnline: Boolean,
-        showLastSeen: Boolean,
-        showTyping: Boolean,
-        showActivity: Boolean,
-        allowRequests: MessagePermission,
-        readReceipts: Boolean,
+        allowMessageRequests: MessagePermission,
+        readReceiptsEnabled: Boolean,
         minorSafeMode: Boolean
     ) -> Unit,
     onUnblock: (String) -> Unit,
     onUnrestrict: (String) -> Unit,
-    onRevokeSession: (String) -> Unit,
-    onDeactivate: () -> Unit,
-    onSignOut: () -> Unit
+    onOpenSystemNotifications: () -> Unit
 ) {
     val theme = LocalMetaTheme.current
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    var displayName by remember(profile) { mutableStateOf(profile?.displayName.orEmpty().ifBlank { "MetaTools User" }) }
-    var username by remember(profile) { mutableStateOf(profile?.username.orEmpty().ifBlank { "user_${uid.take(6).lowercase()}" }) }
-    var bio by remember(profile) { mutableStateOf(profile?.bio.orEmpty()) }
-    var avatarBase64 by remember(profile) { mutableStateOf(profile?.avatarBase64.orEmpty()) }
-    var visibility by remember(profile) { mutableStateOf(ProfileVisibility.fromRaw(profile?.visibility)) }
-    var discoverable by remember(profile) { mutableStateOf(profile?.discoverable ?: false) }
-    var showOnline by remember(profile) { mutableStateOf(profile?.showOnlineStatus ?: true) }
-    var showLastSeen by remember(profile) { mutableStateOf(profile?.showLastSeen ?: false) }
-    var showTyping by remember(profile) { mutableStateOf(profile?.showTypingIndicator ?: true) }
-    var showActivity by remember(profile) { mutableStateOf(profile?.showActivityStatus ?: true) }
-    var allowRequests by remember(profile) { mutableStateOf(MessagePermission.fromRaw(profile?.allowMessageRequests)) }
-    var readReceipts by remember(profile) { mutableStateOf(profile?.readReceiptsEnabled ?: true) }
-    var minorSafeMode by remember(profile) { mutableStateOf(profile?.minorSafeMode ?: true) }
-
+    var displayName by remember(activeProfile?.id) { mutableStateOf(activeProfile?.displayName ?: "MetaTools User") }
+    var username by remember(activeProfile?.id) { mutableStateOf(activeProfile?.username ?: "metatools.local") }
+    var bio by remember(activeProfile?.id) { mutableStateOf(activeProfile?.bio.orEmpty()) }
+    var avatarPath by remember(activeProfile?.id) { mutableStateOf(activeProfile?.avatarFilePath.orEmpty()) }
+    var visibility by remember(activeProfile?.id) { mutableStateOf(ProfileVisibility.fromRaw(activeProfile?.visibility)) }
+    var discoverable by remember(activeProfile?.id) { mutableStateOf(activeProfile?.discoverable ?: true) }
+    var allowRequests by remember(activeProfile?.id) { mutableStateOf(MessagePermission.fromRaw(activeProfile?.allowMessageRequests)) }
+    var readReceipts by remember(activeProfile?.id) { mutableStateOf(activeProfile?.readReceiptsEnabled ?: true) }
+    var minorSafeMode by remember(activeProfile?.id) { mutableStateOf(activeProfile?.minorSafeMode ?: true) }
     var usernameStatus by remember { mutableStateOf<String?>(null) }
     var showPreview by remember { mutableStateOf(false) }
-    var confirmDeactivate by remember { mutableStateOf(false) }
+    var showCreateDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(activeProfile?.avatarFilePath) {
+        if (activeProfile != null) avatarPath = activeProfile.avatarFilePath
+    }
 
     val avatarPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickVisualMedia()
+        contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                val res = DirectMediaManager.encodeImageFromUri(
-                    context, uri, "avatar.jpg", MediaQuality.STANDARD, avatarMode = true
-                )
-                res.onSuccess { avatarBase64 = it.mediaBase64 }
-            }
-        }
+        if (uri != null) onPickAvatarUri(uri)
     }
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { /* diagnostics updates on next open */ }
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ -> }
 
     Column(
         modifier = Modifier
@@ -172,16 +169,13 @@ fun MetaToolsUsersScreen(
                 onClick = onBackClick,
                 modifier = Modifier
                     .size(48.dp)
-                    .testTag("metatools_users_back_button")
+                    .testTag("users_hub_back_button")
             ) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = theme.textPrimary)
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text("MetaTools Users", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 19.sp)
-                Text("Profile, Privacy & Direct Account", color = theme.textSecondary, fontSize = 12.sp)
-            }
-            IconButton(onClick = onSignOut, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.AutoMirrored.Filled.Logout, "Sign out", tint = Color(0xFFFCA5A5))
+                Text("MetaTools Users", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text("Local identity, privacy & Direct tools", color = theme.textSecondary, fontSize = 11.sp)
             }
         }
 
@@ -189,39 +183,114 @@ fun MetaToolsUsersScreen(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Direct Settings 1,000+ Controls Entry Card
             item {
-                PresetSurfaceCard(
-                    padding = 16.dp,
-                    accentBorder = true,
-                    onClick = onOpenSettingsBrowser,
-                    modifier = Modifier.testTag("direct_open_settings_browser")
-                ) {
+                LocalOnlyModePill("Single identity source: edits to your primary profile sync immediately with the MetaTools Profile tab. All profiles are stored locally on this device.")
+            }
+
+            // Navigation Shortcut Cards
+            item {
+                PresetSurfaceCard(padding = 14.dp, accentBorder = true, onClick = onOpenSettingsBrowser, modifier = Modifier.testTag("open_direct_settings_browser")) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Tune, null, tint = theme.accent, modifier = Modifier.size(28.dp))
+                        Icon(Icons.Default.Tune, null, tint = theme.accent, modifier = Modifier.size(22.dp))
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Direct Settings Registry", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                            Text(
-                                "${DirectPreferencesRegistry.totalCount} distinct privacy, media, voice & security controls",
-                                color = theme.textSecondary,
-                                fontSize = 12.sp
-                            )
+                            Text("Direct Settings (${DirectPreferencesRegistry.totalCount}+)", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text("Account, Privacy, Messages, Media, Storage, Voice, Notifications & Help", color = theme.textSecondary, fontSize = 11.sp)
                         }
                     }
                 }
             }
 
-            // Profile Editor
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    PresetSurfaceCard(
+                        padding = 14.dp,
+                        onClick = onOpenDiagnostics,
+                        modifier = Modifier.weight(1f).testTag("open_direct_diagnostics")
+                    ) {
+                        Icon(Icons.Default.BugReport, null, tint = theme.accent, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text("Diagnostics", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("Counts, DB check, storage & report", color = theme.textSecondary, fontSize = 11.sp)
+                    }
+                    PresetSurfaceCard(
+                        padding = 14.dp,
+                        onClick = onOpenBackupRestore,
+                        modifier = Modifier.weight(1f).testTag("open_direct_backup")
+                    ) {
+                        Icon(Icons.Default.Backup, null, tint = theme.accent, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text("Direct Backup", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("Separate ZIP export & restore", color = theme.textSecondary, fontSize = 11.sp)
+                    }
+                }
+            }
+
+            // Local Profiles Switcher & Manager
             item {
                 PresetSurfaceCard(padding = 16.dp) {
-                    Text("Edit Profile", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.People, null, tint = theme.accent, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Local Profiles (${allProfiles.size})", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                        OutlinedButton(onClick = { showCreateDialog = true }) {
+                            Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Add Local", fontSize = 11.sp)
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        "Create extra installation-local profiles to test 1-to-1 messaging, requests, and privacy rules without any online accounts.",
+                        color = theme.textSecondary,
+                        fontSize = 11.sp
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    allProfiles.forEach { p ->
+                        val isActive = p.id == activeProfile?.id
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSwitchProfile(p.id) }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            DirectAvatar(p.displayName, p.avatarFilePath, size = 38.dp)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = p.displayName + if (p.isPrimaryIdentity) " (Primary)" else "",
+                                    color = if (isActive) theme.accent else theme.textPrimary,
+                                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                                    fontSize = 13.sp
+                                )
+                                Text("@${p.username} · ${p.visibility}", color = theme.textSecondary, fontSize = 11.sp)
+                            }
+                            if (isActive) {
+                                Text("Active", color = theme.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            } else {
+                                TextButton(onClick = { onSwitchProfile(p.id) }) { Text("Use", fontSize = 12.sp) }
+                            }
+                            if (!p.isPrimaryIdentity) {
+                                IconButton(onClick = { onDeleteProfile(p.id) }, modifier = Modifier.size(40.dp)) {
+                                    Icon(Icons.Default.Delete, "Delete local profile", tint = Color(0xFFFCA5A5), modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Edit Active Profile Card
+            item {
+                PresetSurfaceCard(padding = 16.dp) {
+                    Text("Edit Active Local Profile", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     Spacer(modifier = Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        DirectAvatar(displayName = displayName, avatarBase64 = avatarBase64, size = 64.dp)
+                        DirectAvatar(displayName = displayName, avatarFilePath = avatarPath, size = 64.dp)
                         Spacer(modifier = Modifier.width(14.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             OutlinedButton(
@@ -233,8 +302,8 @@ fun MetaToolsUsersScreen(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Change Photo")
                             }
-                            if (avatarBase64.isNotBlank()) {
-                                TextButton(onClick = { avatarBase64 = "" }) {
+                            if (avatarPath.isNotBlank()) {
+                                TextButton(onClick = { avatarPath = "" }) {
                                     Icon(Icons.Default.Delete, null, modifier = Modifier.size(14.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text("Remove photo", fontSize = 12.sp)
@@ -267,14 +336,11 @@ fun MetaToolsUsersScreen(
                         OutlinedButton(
                             onClick = {
                                 val err = DirectUsernameValidator.validate(username)
-                                if (err != null) {
-                                    usernameStatus = err
-                                } else {
+                                if (err != null) usernameStatus = err
+                                else {
                                     scope.launch {
                                         onCheckUsername(username)
-                                            .onSuccess { avail ->
-                                                usernameStatus = if (avail) "Available!" else "Already taken."
-                                            }
+                                            .onSuccess { avail -> usernameStatus = if (avail) "Available locally!" else "Used by another local profile." }
                                             .onFailure { usernameStatus = it.message ?: "Check failed." }
                                     }
                                 }
@@ -284,7 +350,7 @@ fun MetaToolsUsersScreen(
                     usernameStatus?.let {
                         Text(
                             text = it,
-                            color = if (it == "Available!") Color(0xFF4ADE80) else Color(0xFFFCA5A5),
+                            color = if (it.startsWith("Available")) Color(0xFF4ADE80) else Color(0xFFFCA5A5),
                             fontSize = 11.sp,
                             modifier = Modifier.padding(top = 4.dp)
                         )
@@ -294,7 +360,7 @@ fun MetaToolsUsersScreen(
                     OutlinedTextField(
                         value = bio,
                         onValueChange = { bio = it.take(240) },
-                        label = { Text("Bio (public, no personal info)") },
+                        label = { Text("Bio (stored locally)") },
                         maxLines = 3,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -317,9 +383,9 @@ fun MetaToolsUsersScreen(
                             enabled = !busy,
                             onClick = {
                                 onSaveProfile(
-                                    displayName, username, bio, avatarBase64, visibility,
-                                    discoverable, showOnline, showLastSeen, showTyping,
-                                    showActivity, allowRequests, readReceipts, minorSafeMode
+                                    displayName, username, bio, avatarPath,
+                                    activeProfile?.avatarPresetIndex ?: 0,
+                                    visibility, discoverable, allowRequests, readReceipts, minorSafeMode
                                 )
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = theme.accent),
@@ -334,31 +400,20 @@ fun MetaToolsUsersScreen(
                 }
             }
 
-            // Privacy & Safety Center
+            // Privacy & Messaging Permissions
             item {
                 PresetSurfaceCard(padding = 16.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Security, null, tint = theme.accent, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Privacy & Safety Center", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text("Local Privacy & Messaging Rules", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     }
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        "Email, phone number, and precise location are never exposed to other users.",
-                        color = theme.textSecondary,
-                        fontSize = 11.sp
-                    )
+                    PrivacySwitchRow("Visible in Local Profile Search", "Let other local profiles search this handle", discoverable) { discoverable = it }
+                    PrivacySwitchRow("Read Receipts", "Mark messages as Read when opened locally", readReceipts) { readReceipts = it }
+                    PrivacySwitchRow("Minor-Safe Defaults", "Stricter request routing and lock-screen redaction", minorSafeMode) { minorSafeMode = it }
                     Spacer(modifier = Modifier.height(8.dp))
-                    PrivacySwitchRow("Discoverable in Find People", "Allow search results to show your handle", discoverable) { discoverable = it }
-                    PrivacySwitchRow("Show Online Status", "Let allowed users see active dot", showOnline) { showOnline = it }
-                    PrivacySwitchRow("Show Last Seen", "Share last active timestamp", showLastSeen) { showLastSeen = it }
-                    PrivacySwitchRow("Typing Indicator", "Show when you are typing", showTyping) { showTyping = it }
-                    PrivacySwitchRow("Media Activity Status", "Show recording/uploading indicator", showActivity) { showActivity = it }
-                    PrivacySwitchRow("Read Receipts", "Share blue read checkmarks", readReceipts) { readReceipts = it }
-                    PrivacySwitchRow("Minor-Safe Defaults", "Stricter request filters & preview blur", minorSafeMode) { minorSafeMode = it }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text("Who can send Message Requests", color = theme.textSecondary, fontSize = 12.sp)
+                    Text("Who can start conversations with this profile", color = theme.textSecondary, fontSize = 12.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         MessagePermission.entries.forEach { perm ->
                             FilterChip(
@@ -380,112 +435,94 @@ fun MetaToolsUsersScreen(
                 }
             }
 
-            // Notification Delivery Diagnostics
+            // Recently Viewed & Favorites
+            if (favorites.isNotEmpty() || recents.isNotEmpty()) {
+                item {
+                    PresetSurfaceCard(padding = 16.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Favorite, null, tint = theme.accent, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Favorites (${favorites.size}) & Recents (${recents.size})", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        }
+                        favorites.take(5).forEach { fav ->
+                            val p = allProfiles.firstOrNull { it.id == fav.profileId } ?: return@forEach
+                            Text("★ ${p.displayName} (@${p.username})", color = theme.textPrimary, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                        }
+                        if (recents.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.History, null, tint = theme.textSecondary, modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Recently viewed", color = theme.textSecondary, fontSize = 11.sp)
+                            }
+                            recents.take(5).forEach { rec ->
+                                val p = allProfiles.firstOrNull { it.id == rec.profileId } ?: return@forEach
+                                Text("• ${p.displayName} (@${p.username})", color = theme.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Local Notification Diagnostics
             item {
                 PresetSurfaceCard(padding = 16.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.NotificationsActive, null, tint = theme.accent, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Notification Diagnostics", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text("Local Notifications", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     DiagLine("Permission Granted", if (diagnostics.postNotificationGranted) "Yes" else "Not granted")
                     DiagLine("Registered Channels", "${diagnostics.channelsRegistered} Direct channels")
-                    DiagLine("Real-Time In-App Alerts", if (diagnostics.inAppRealtimeActive) "Active" else "Idle")
-                    DiagLine("Lock-Screen Privacy", if (diagnostics.lockScreenPrivacyHidden) "Content hidden" else "Visible")
-                    DiagLine("Remote Push (FCM)", "Manual setup required in Firebase Console")
-                    if (!diagnostics.postNotificationGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = { notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
-                        ) { Text("Enable Notifications") }
+                    DiagLine("Lock-Screen Privacy", if (diagnostics.lockScreenPrivacyHidden) "Redacted" else "Visible")
+                    DiagLine("Remote Push", "Unavailable (local-only mode)")
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!diagnostics.postNotificationGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            OutlinedButton(onClick = { notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
+                                Text("Allow Alerts", fontSize = 12.sp)
+                            }
+                        }
+                        OutlinedButton(onClick = onOpenSystemNotifications) {
+                            Icon(Icons.Default.Settings, null, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("System Settings", fontSize = 12.sp)
+                        }
                     }
                 }
             }
 
-            // Blocked & Restricted
+            // Blocked, Restricted & Local Reports
             item {
                 PresetSurfaceCard(padding = 16.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Block, null, tint = theme.accent, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Blocked (${blocks.size}) & Restricted (${restricted.size})", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text("Blocked (${blocks.size}) · Restricted (${restricted.size}) · Reports (${reports.size})", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     }
-                    if (blocks.isEmpty() && restricted.isEmpty()) {
+                    if (blocks.isEmpty() && restricted.isEmpty() && reports.isEmpty()) {
                         Spacer(modifier = Modifier.height(6.dp))
-                        Text("No blocked or restricted accounts.", color = theme.textSecondary, fontSize = 12.sp)
+                        Text("No blocked profiles, restrictions, or local reports.", color = theme.textSecondary, fontSize = 12.sp)
                     } else {
                         blocks.forEach { entry ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
+                            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text("${entry.displayName} (@${entry.username})", color = theme.textPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f))
                                 TextButton(onClick = { onUnblock(entry.blockedUid) }) { Text("Unblock") }
                             }
                         }
                         restricted.forEach { entry ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
+                            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text("${entry.displayName} (Restricted)", color = theme.textPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f))
                                 TextButton(onClick = { onUnrestrict(entry.restrictedUid) }) { Text("Remove") }
                             }
                         }
-                    }
-                }
-            }
-
-            // Active Sessions & Security Alerts
-            item {
-                PresetSurfaceCard(padding = 16.dp) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Devices, null, tint = theme.accent, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Sessions & Security Log", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    sessions.take(5).forEach { s ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(s.deviceLabel, color = theme.textPrimary, fontSize = 13.sp)
-                                Text(if (s.revoked) "Revoked" else "Active · v${s.appVersion}", color = if (s.revoked) Color(0xFFFCA5A5) else Color(0xFF4ADE80), fontSize = 11.sp)
-                            }
-                            if (!s.revoked) {
-                                TextButton(onClick = { onRevokeSession(s.id) }) { Text("Revoke") }
+                        if (securityEvents.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            securityEvents.take(5).forEach { ev ->
+                                Text("• ${ev.title}: ${ev.detail}", color = theme.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
                             }
                         }
-                    }
-                    if (securityEvents.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text("Recent Security Alerts", color = theme.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        securityEvents.take(5).forEach { ev ->
-                            Text("• ${ev.title}: ${ev.detail}", color = theme.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
-                        }
-                    }
-                }
-            }
-
-            // Account Controls
-            item {
-                PresetSurfaceCard(padding = 16.dp) {
-                    OutlinedButton(
-                        onClick = { confirmDeactivate = true },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Deactivate Direct Profile", color = Color(0xFFFCA5A5))
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Button(
-                        onClick = onSignOut,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7F1D1D)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Sign Out of Direct", color = Color.White)
                     }
                 }
             }
@@ -496,13 +533,13 @@ fun MetaToolsUsersScreen(
         AlertDialog(
             onDismissRequest = { showPreview = false },
             containerColor = theme.surface,
-            title = { Text("Profile Preview", color = theme.textPrimary) },
+            title = { Text("Local Profile Preview", color = theme.textPrimary) },
             text = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                    DirectAvatar(displayName = displayName, avatarBase64 = avatarBase64, size = 72.dp, online = showOnline)
+                    DirectAvatar(displayName = displayName, avatarFilePath = avatarPath, size = 72.dp)
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(displayName, color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    Text("@$username · ${visibility.name}", color = theme.accent, fontSize = 12.sp)
+                    Text("@$username · ${visibility.name} · Local", color = theme.accent, fontSize = 12.sp)
                     if (bio.isNotBlank()) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(bio, color = theme.textSecondary, fontSize = 13.sp)
@@ -513,16 +550,40 @@ fun MetaToolsUsersScreen(
         )
     }
 
-    if (confirmDeactivate) {
+    if (showCreateDialog) {
+        var newName by remember { mutableStateOf("") }
+        var newHandle by remember { mutableStateOf("") }
+        var newBio by remember { mutableStateOf("") }
+        var newVis by remember { mutableStateOf(ProfileVisibility.PUBLIC) }
+        var newPerm by remember { mutableStateOf(MessagePermission.EVERYONE) }
         AlertDialog(
-            onDismissRequest = { confirmDeactivate = false },
+            onDismissRequest = { showCreateDialog = false },
             containerColor = theme.surface,
-            title = { Text("Deactivate Profile?", color = theme.textPrimary) },
-            text = { Text("Your profile will be hidden from discovery and presence, and you will be signed out of Direct.", color = theme.textSecondary) },
-            confirmButton = {
-                Button(onClick = { confirmDeactivate = false; onDeactivate() }) { Text("Deactivate") }
+            title = { Text("Create Local Profile", color = theme.textPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Stored only on this device installation. Not an online account.",
+                        color = theme.textSecondary,
+                        fontSize = 11.sp
+                    )
+                    OutlinedTextField(value = newName, onValueChange = { newName = it.take(60) }, label = { Text("Display Name") }, singleLine = true)
+                    OutlinedTextField(value = newHandle, onValueChange = { newHandle = DirectUsernameValidator.normalize(it) }, label = { Text("Username") }, singleLine = true)
+                    OutlinedTextField(value = newBio, onValueChange = { newBio = it.take(200) }, label = { Text("Bio (optional)") }, maxLines = 2)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ProfileVisibility.entries.forEach { v ->
+                            FilterChip(selected = newVis == v, onClick = { newVis = v }, label = { Text(v.name, fontSize = 11.sp) })
+                        }
+                    }
+                }
             },
-            dismissButton = { TextButton(onClick = { confirmDeactivate = false }) { Text("Cancel") } }
+            confirmButton = {
+                Button(onClick = {
+                    showCreateDialog = false
+                    onCreateProfile(newName, newHandle, newBio, newVis, newPerm)
+                }) { Text("Create") }
+            },
+            dismissButton = { TextButton(onClick = { showCreateDialog = false }) { Text("Cancel") } }
         )
     }
 }

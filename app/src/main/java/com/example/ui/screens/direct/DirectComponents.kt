@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,19 +19,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -52,21 +47,15 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.R
-import com.example.data.direct.DirectAuthState
 import com.example.data.direct.DirectMediaManager
 import com.example.model.DirectReportReason
 import com.example.model.MessageStatus
-import com.example.ui.components.preset.PresetSurfaceCard
 import com.example.ui.theme.LocalMetaTheme
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -75,14 +64,13 @@ import java.util.Locale
 @Composable
 fun DirectAvatar(
     displayName: String,
-    avatarBase64: String,
+    avatarFilePath: String,
     size: Dp = 46.dp,
-    online: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val theme = LocalMetaTheme.current
-    val bitmap: Bitmap? = remember(avatarBase64) {
-        if (avatarBase64.isNotBlank()) DirectMediaManager.decodeBase64Bitmap(avatarBase64) else null
+    val bitmap: Bitmap? = remember(avatarFilePath) {
+        if (avatarFilePath.isNotBlank()) DirectMediaManager.decodeFileBitmap(avatarFilePath, maxDim = 256) else null
     }
     val initials = remember(displayName) {
         displayName.trim()
@@ -93,55 +81,46 @@ fun DirectAvatar(
             .ifBlank { "M" }
     }
 
-    Box(modifier = modifier.size(size)) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(CircleShape)
-                .background(
-                    Brush.linearGradient(
-                        listOf(theme.accent.copy(alpha = 0.85f), theme.secondary.copy(alpha = 0.85f))
-                    )
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            if (bitmap != null) {
-                Image(
-                    bitmap = bitmap.asImageBitmap(),
-                    contentDescription = "$displayName avatar",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(
+                Brush.linearGradient(
+                    listOf(theme.accent.copy(alpha = 0.85f), theme.secondary.copy(alpha = 0.85f))
                 )
-            } else {
-                Text(
-                    text = initials,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = (size.value * 0.36f).sp
-                )
-            }
-        }
-        if (online) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .size((size.value * 0.28f).coerceIn(10f, 15f).dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF22C55E))
-                    .border(2.dp, theme.background, CircleShape)
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = "$displayName avatar",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Text(
+                text = initials,
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = (size.value * 0.36f).sp
             )
         }
     }
 }
 
+/**
+ * Renders honest local message status icons (Draft, Saved locally, Read, Deleted, Failed).
+ */
 @Composable
 fun DirectStatusTick(status: MessageStatus, modifier: Modifier = Modifier) {
     val theme = LocalMetaTheme.current
     val (icon, tint, desc) = when (status) {
-        MessageStatus.SENDING -> Triple(Icons.Default.Schedule, theme.textSecondary, "Sending")
-        MessageStatus.SENT -> Triple(Icons.Default.Check, theme.textSecondary, "Sent")
-        MessageStatus.DELIVERED -> Triple(Icons.Default.DoneAll, theme.textSecondary, "Delivered")
+        MessageStatus.DRAFT -> Triple(Icons.Default.EditNote, theme.textSecondary, "Draft")
+        MessageStatus.SAVED -> Triple(Icons.Default.Check, theme.textSecondary, "Saved locally")
         MessageStatus.READ -> Triple(Icons.Default.DoneAll, theme.accent, "Read")
+        MessageStatus.DELETED -> Triple(Icons.Default.DeleteOutline, theme.textSecondary, "Deleted")
         MessageStatus.FAILED -> Triple(Icons.Default.ErrorOutline, Color(0xFFEF4444), "Failed")
     }
     Icon(
@@ -150,6 +129,35 @@ fun DirectStatusTick(status: MessageStatus, modifier: Modifier = Modifier) {
         tint = tint,
         modifier = modifier.size(15.dp)
     )
+}
+
+@Composable
+fun LocalOnlyModePill(
+    text: String = "Local-only on this device · No cross-device sync",
+    modifier: Modifier = Modifier
+) {
+    val theme = LocalMetaTheme.current
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = theme.surface,
+        border = BorderStroke(1.dp, theme.border),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.Smartphone, null, tint = theme.accent, modifier = Modifier.size(14.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = text,
+                color = theme.textSecondary,
+                fontSize = 11.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
 }
 
 @Composable
@@ -192,176 +200,6 @@ fun DirectBannerBar(
 }
 
 @Composable
-fun DirectAuthGateScreen(
-    title: String = "MetaTools Direct",
-    subtitle: String = "Sign in with Google to connect with permitted MetaTools users, send real-time messages, and sync your private Direct settings.",
-    authState: DirectAuthState,
-    onSignInClick: () -> Unit,
-    onBackClick: () -> Unit
-) {
-    val theme = LocalMetaTheme.current
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(theme.background)
-            .padding(horizontal = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(
-                onClick = onBackClick,
-                modifier = Modifier
-                    .size(48.dp)
-                    .testTag("direct_auth_back_button")
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back to MetaTools",
-                    tint = theme.textPrimary
-                )
-            }
-            Text(
-                text = title,
-                color = theme.textPrimary,
-                fontWeight = FontWeight.Bold,
-                fontSize = 18.sp
-            )
-        }
-
-        Spacer(modifier = Modifier.weight(1f))
-
-        PresetSurfaceCard(
-            padding = 24.dp,
-            accentBorder = true
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = theme.accent.copy(alpha = 0.14f),
-                    modifier = Modifier.size(72.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.inbox),
-                            contentDescription = "MetaTools Direct",
-                            tint = theme.accent,
-                            modifier = Modifier.size(34.dp)
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = "Welcome to Direct",
-                    color = theme.textPrimary,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = subtitle,
-                    color = theme.textSecondary,
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp,
-                    textAlign = TextAlign.Center
-                )
-
-                Spacer(modifier = Modifier.height(18.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Surface(
-                        color = theme.cardHover,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Default.Shield, null, tint = theme.accent, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Zero PII public", color = theme.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                    Surface(
-                        color = theme.cardHover,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Default.Lock, null, tint = theme.secondary, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Owner-only sync", color = theme.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                }
-
-                if (authState is DirectAuthState.Error) {
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Text(
-                        text = authState.message,
-                        color = Color(0xFFFCA5A5),
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(22.dp))
-                Button(
-                    onClick = onSignInClick,
-                    enabled = authState !is DirectAuthState.Loading,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = theme.accent),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .testTag("direct_google_sign_in_button")
-                ) {
-                    if (authState is DirectAuthState.Loading) {
-                        CircularProgressIndicator(
-                            color = Color.White,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    } else {
-                        Icon(Icons.Default.AccountCircle, null, tint = Color.White, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Continue with Google",
-                            color = Color.White,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 15.sp
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = "Existing MetaTools tabs (Flags, Tools, Backups, Changelogs, Presets) stay available even without signing in.",
-                    color = theme.textSecondary,
-                    fontSize = 11.sp,
-                    textAlign = TextAlign.Center
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.weight(1.2f))
-    }
-}
-
-@Composable
 fun DirectReportDialog(
     targetName: String,
     onDismiss: () -> Unit,
@@ -374,11 +212,11 @@ fun DirectReportDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = theme.surface,
-        title = { Text("Report $targetName", color = theme.textPrimary, fontWeight = FontWeight.Bold) },
+        title = { Text("Record Report: $targetName", color = theme.textPrimary, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    "Select a reason. Reports are reviewed privately and never expose your contact info.",
+                    "Local-only mode: this report is recorded privately on this device for your reference and is not transmitted to any remote server.",
                     color = theme.textSecondary,
                     fontSize = 12.sp
                 )
@@ -399,7 +237,7 @@ fun DirectReportDialog(
                 OutlinedTextField(
                     value = details,
                     onValueChange = { details = it.take(500) },
-                    label = { Text("Additional context (optional)") },
+                    label = { Text("Notes (optional)") },
                     modifier = Modifier.fillMaxWidth(),
                     maxLines = 3
                 )
@@ -410,7 +248,7 @@ fun DirectReportDialog(
                 onClick = { onSubmit(selected, details) },
                 modifier = Modifier.testTag("direct_report_submit_button")
             ) {
-                Text("Submit Report")
+                Text("Save Report")
             }
         },
         dismissButton = {
@@ -430,6 +268,13 @@ fun formatDirectTimestamp(millis: Long?): String {
         diff < 604_800_000L -> SimpleDateFormat("EEE", Locale.getDefault()).format(Date(millis))
         else -> SimpleDateFormat("MMM d", Locale.getDefault()).format(Date(millis))
     }
+}
+
+fun formatDirectDateHeader(millis: Long): String {
+    val today = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date())
+    val day = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date(millis))
+    return if (day == today) "Today"
+    else SimpleDateFormat("EEE, MMM d, yyyy", Locale.getDefault()).format(Date(millis))
 }
 
 fun formatDirectDuration(ms: Long): String {

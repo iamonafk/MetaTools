@@ -146,7 +146,7 @@ fun DevOptionsScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    DevBadge("v3.42.76", theme.accent)
+                    DevBadge("v3.55.81", theme.accent)
                     if (config.safeModeEnabled) DevBadge("SAFE", theme.warningColor)
                 }
                 Text(

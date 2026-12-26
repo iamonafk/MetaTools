@@ -25,28 +25,28 @@ data class DirectSettingItem(
 
 /**
  * Registry of 1,000+ genuinely distinct, categorized, stateful MetaTools Direct settings
- * persisted atomically to filesDir/direct_preferences.json and mirrored privately to Firestore.
+ * persisted locally via Android DataStore Preferences and mirrored atomically on disk.
  */
 object DirectPreferencesRegistry {
     private const val FILE_NAME = "direct_preferences.json"
 
     val categories: List<String> = listOf(
-        "Account & Identity",
-        "Profile & Discovery",
-        "Privacy & Safety",
+        "Account",
+        "Profile",
+        "Privacy",
         "Minor-Safe Protection",
-        "Messaging & Composer",
+        "Messages",
         "Reactions & Interactions",
-        "Notifications & Alerts",
-        "Media Quality & Compression",
-        "Auto-Download & Network",
-        "Voice Messages & Audio",
-        "Presence & Activity Status",
-        "Message Requests & Filters",
-        "Blocked & Restricted",
-        "Storage & Cache Management",
-        "Security & Sessions",
-        "Accessibility & Display"
+        "Notifications",
+        "Media Quality",
+        "Storage",
+        "Voice Messages",
+        "Message Requests",
+        "Blocked Profiles",
+        "Local Diagnostics & Backup",
+        "Security",
+        "Accessibility",
+        "Help"
     )
 
     val allSettings: List<DirectSettingItem> by lazy { buildRegistry() }
@@ -169,22 +169,22 @@ object DirectPreferencesRegistry {
         }
 
         // Category-specific meaningful dimension matrices produce 68+ unique, useful settings per category (16 * 68 = 1,088!)
-        val c0 = categories[0] // Account & Identity
+        val c0 = categories[0] // Account
         val accountSubjects = listOf(
-            "Sign-In Verification Prompt", "Account Switcher Shortcut", "Profile Handle Reservation Guard",
-            "Display Name Sync", "Avatar Compression Sync", "Session Keep-Alive Check", "Cross-Device Profile Refresh",
-            "Deactivation Confirmation Guard", "Username Change Cooldown Notice", "Google Account Link Status Banner",
-            "Sign-Out Clear Local Cache", "Sign-Out Revoke Active Session", "Identity Audit Timestamp", "Handle Case Normalization",
-            "Reserve Old Handle Notice", "Account Backup Export Reminder", "Profile Completeness Meter", "Verified Handle Check Indicator",
-            "Local Draft Retention on Sign-Out", "Quiet Account Migration Notice", "Account Health Status Badge", "Recovery Checklist Prompt",
+            "Local Profile Switch Prompt", "Profile Switcher Shortcut", "Local Handle Reservation Guard",
+            "Display Name Sync to Chats", "Avatar File Sync to Chats", "Active Profile Persistence", "Local Profile Refresh",
+            "Deactivation Confirmation Guard", "Username Change Notice", "Local Identity Status Banner",
+            "Profile Change Clear Cache", "Reset Active Profile Shortcut", "Identity Audit Timestamp", "Handle Case Normalization",
+            "Reserve Old Handle Notice", "Local Backup Export Reminder", "Profile Completeness Meter", "Local Handle Format Badge",
+            "Local Draft Retention on Switch", "Quiet Migration Notice", "Profile Health Status Badge", "Recovery Checklist Prompt",
             "Direct Onboarding Tips", "First-Chat Safety Banner", "Profile Bio Character Counter", "Avatar Crop Grid Overlay",
-            "Avatar Aspect Lock", "Avatar Safe-Zone Preview", "Avatar Strip EXIF Metadata", "Public Handle Copy Shortcut",
-            "Deep-Link Profile Card", "Compact Identity Header", "Show Handle Next to Name", "Warn Before Handle Removal",
-            "Sync Timezone Offset Privately", "Language Tag on Account", "Account Age Privacy Guard", "Idle Sign-Out Warning",
-            "Require Confirmation for Profile Reset", "Remember Last Direct Tab", "Resume Drafts After Re-Login", "Pin Account Shortcut in Settings"
+            "Avatar Aspect Lock", "Avatar Safe-Zone Preview", "Avatar Strip EXIF Metadata", "Local Handle Copy Shortcut",
+            "Compact Profile Card", "Compact Identity Header", "Show Handle Next to Name", "Warn Before Handle Removal",
+            "Local Timezone Display", "Language Tag on Profile", "Profile Age Privacy Guard", "Idle Screen Lock Reminder",
+            "Require Confirmation for Profile Reset", "Remember Last Direct Tab", "Resume Drafts After Restart", "Pin Profile Shortcut in Settings"
         )
         accountSubjects.forEachIndexed { idx, s ->
-            addToggle(c0, "opt_$idx", s, "Controls $s behavior for your MetaTools Direct account.", defaultOn = idx % 3 == 0)
+            addToggle(c0, "opt_$idx", s, "Controls local $s behavior for MetaTools Direct profiles.", defaultOn = idx % 3 == 0)
         }
         val accountScopes = listOf("Inbox Header", "Profile Card", "Message Header", "Search Results", "Request Row", "Settings Summary", "Forward Picker", "Media Viewer")
         accountScopes.forEachIndexed { idx, scope ->
@@ -197,27 +197,27 @@ object DirectPreferencesRegistry {
 
         val c1 = categories[1] // Profile & Discovery
         val discoveryContexts = listOf(
-            "Global Search", "Username Exact Match", "Display Name Prefix", "Suggested Profiles",
-            "Recent Contacts", "Online Directory", "Shared Connections", "Request Discovery"
+            "Inbox Profile Search", "Username Exact Match", "Display Name Prefix", "Local Directory",
+            "Recent Profiles", "Favorite Profiles", "Connected Profiles", "Request Contacts"
         )
         discoveryContexts.forEachIndexed { idx, ctx ->
-            addToggle(c1, "allow_$idx", "Enable $ctx", "Allow your profile or query pipeline to participate in $ctx.", defaultOn = false)
-            addToggle(c1, "rank_verified_$idx", "Prioritize Connected Users in $ctx", "Rank existing connections higher inside $ctx results.", defaultOn = true)
-            addToggle(c1, "hide_private_$idx", "Hide Private Accounts from $ctx", "Exclude accounts marked private from $ctx listings.", defaultOn = true)
-            addToggle(c1, "hide_blocked_$idx", "Filter Blocked Users in $ctx", "Never show blocked accounts in $ctx results.", defaultOn = true)
+            addToggle(c1, "allow_$idx", "Enable $ctx", "Include local MetaTools Users profiles in $ctx.", defaultOn = true)
+            addToggle(c1, "rank_verified_$idx", "Prioritize Connected Users in $ctx", "Rank existing local connections higher inside $ctx results.", defaultOn = true)
+            addToggle(c1, "hide_private_$idx", "Hide Private Details in $ctx", "Mask private bios and protected fields inside $ctx listings.", defaultOn = true)
+            addToggle(c1, "hide_blocked_$idx", "Filter Blocked Profiles in $ctx", "Never show blocked profiles in $ctx results.", defaultOn = true)
             addToggle(c1, "show_bio_$idx", "Preview Bio in $ctx", "Display a short bio excerpt inside $ctx rows.", defaultOn = idx % 2 == 0)
-            addToggle(c1, "show_online_$idx", "Show Online Dot in $ctx", "Display live availability indicator inside $ctx rows.", defaultOn = idx < 3)
-            addSelect(c1, "sort_$idx", "$ctx Sort Order", "Default ordering applied to $ctx results.", listOf("Relevance", "Alphabetical", "Recently Active", "Connected First"), "Relevance")
-            addSlider(c1, "limit_$idx", "$ctx Result Cap", "Maximum profiles fetched per page in $ctx.", 5, 50, 20, "users")
+            addToggle(c1, "show_local_badge_$idx", "Show Local Profile Badge in $ctx", "Clearly label installation-local profiles inside $ctx rows.", defaultOn = true)
+            addSelect(c1, "sort_$idx", "$ctx Sort Order", "Default ordering applied to $ctx results.", listOf("Relevance", "Alphabetical", "Recently Viewed", "Favorites First"), "Relevance")
+            addSlider(c1, "limit_$idx", "$ctx Result Cap", "Maximum local profiles listed per page in $ctx.", 5, 100, 25, "users")
         }
         listOf("Require Exact Handle for Private Users", "Prevent Search Indexing of Deactivated Profiles", "Hide Avatar on Unconnected Previews", "Require Opt-In Before Appearing in Suggestions").forEachIndexed { idx, t ->
             addToggle(c1, "guard_$idx", t, "Discovery privacy safeguard: $t.", defaultOn = true)
         }
 
-        val c2 = categories[2] // Privacy & Safety
+        val c2 = categories[2] // Privacy
         val privacySurfaces = listOf(
-            "Incoming DMs", "Message Requests", "Profile Preview", "Online Indicator",
-            "Last Seen", "Typing Indicator", "Read Receipts", "Media Previews",
+            "Incoming DMs", "Message Requests", "Profile Preview", "Local Profile Visibility",
+            "Bio Visibility", "Avatar Visibility", "Read Receipts", "Media Previews",
             "Voice Notes", "Search Visibility", "Forwarding", "Bookmarks"
         )
         privacySurfaces.forEachIndexed { idx, surf ->
@@ -304,7 +304,7 @@ object DirectPreferencesRegistry {
         }
 
         val c7 = categories[7] // Media Quality & Compression
-        val mediaKinds = listOf("Outgoing Photos", "Avatars", "Thumbnails", "Outgoing Videos", "Forwarded Photos", "Forwarded Videos", "Gallery Previews", "Chat Wallpaper Previews", "Inline Base64 Transfers", "Exported Media")
+        val mediaKinds = listOf("Outgoing Photos", "Avatars", "Thumbnails", "Outgoing Videos", "Forwarded Photos", "Forwarded Videos", "Gallery Previews", "Chat Wallpaper Previews", "Local Archive Copies", "Exported Media")
         mediaKinds.forEachIndexed { idx, kind ->
             addSelect(c7, "qual_$idx", "$kind Default Quality", "Default compression preset for $kind.", listOf("Original", "HD", "Standard", "Data Saver"), if (idx == 8) "Standard" else "HD")
             addToggle(c7, "strip_exif_$idx", "Strip EXIF From $kind", "Remove camera and location metadata from $kind.", defaultOn = true)
@@ -315,18 +315,18 @@ object DirectPreferencesRegistry {
             addSlider(c7, "maxdim_$idx", "$kind Max Dimension", "Maximum edge size in pixels for $kind.", 320, 2048, 1280, "px")
         }
 
-        val c8 = categories[8] // Auto-Download & Network
-        val networks = listOf("Wi-Fi Unmetered", "Wi-Fi Metered", "5G Mobile", "4G LTE", "Low-Data Mode", "Roaming")
-        val assetTypes = listOf("Thumbnails", "Photos", "Voice Notes", "Short Videos", "Large Videos", "Avatars")
-        networks.forEachIndexed { nIdx, net ->
-            assetTypes.forEachIndexed { aIdx, asset ->
-                addToggle(c8, "dl_${nIdx}_$aIdx", "Auto-Load $asset on $net", "Automatically fetch $asset when connected to $net.", defaultOn = nIdx == 0 || (nIdx == 2 && aIdx < 3) || aIdx == 0)
+        val c8 = categories[8] // Storage
+        val storageAreas = listOf("Direct Photos", "Direct Videos", "Voice Notes", "Avatar Files", "Thumbnails", "Backup Archives")
+        val storageRules = listOf("Auto-Clean Cache", "Protect Originals", "Track Folder Size", "Verify Files Exist", "Warn Near Quota", "Include in Export")
+        storageAreas.forEachIndexed { nIdx, area ->
+            storageRules.forEachIndexed { aIdx, rule ->
+                addToggle(c8, "dl_${nIdx}_$aIdx", "$rule for $area", "Manage local app-private storage policy: $rule ($area).", defaultOn = aIdx != 0)
             }
-            addSlider(c8, "cap_$nIdx", "$net Inline Fetch Cap", "Maximum KB automatically downloaded on $net.", 64, 2048, if (nIdx == 0) 1024 else 256, "KB")
-            addSelect(c8, "retry_$nIdx", "$net Retry Policy", "Retry strategy for failed transfers over $net.", listOf("Immediate", "Exponential", "Manual Only", "Wait for Wi-Fi"), if (nIdx < 3) "Exponential" else "Wait for Wi-Fi")
+            addSlider(c8, "cap_$nIdx", "$area Storage Limit", "Soft storage warning limit in MB for $area.", 10, 1024, 150 + nIdx * 40, "MB")
+            addSelect(c8, "retry_$nIdx", "$area Cleanup Policy", "How orphaned $area files are handled during maintenance.", listOf("Manual Only", "Prompt Weekly", "Remove Orphaned", "Keep All"), "Manual Only")
         }
-        listOf("Metered Network Warning", "Pause Uploads on Battery Saver", "Batch Presence Heartbeats", "Compress Text Payloads", "Prefer Cached Avatars", "Show Transfer Speed Badge", "Queue Media While Offline", "Pre-Fetch Latest 5 Photos", "Sync Only On Foreground", "Adaptive Timeout Scaling", "Cancel Stuck Transfers", "Show Network State Banner", "Restrict Background Sync", "Auto-Resume Interrupted Sends", "Show Data Usage Estimate", "Reset Network Counters Monthly", "Separate Cellular Diagnostics", "Warn Before 500KB+ Transfer", "Smart Retry Jitter", "Throttle Idle Polling").forEachIndexed { idx, t ->
-            addToggle(c8, "net_$idx", t, "Network efficiency control: $t.", defaultOn = idx % 2 == 0)
+        listOf("Storage Summary Banner", "Show DB File Size", "Show Media Folder Size", "Show Voice Folder Size", "Show Cache Size", "Separate Backups from Cache", "Preserve Original Photo Bytes", "Detect Missing Attachments", "Safe Temp Cleanup", "Preview Cleanup Count", "Confirm Before File Delete", "Compress Export ZIP", "SHA-256 Verify Imports", "Create Pre-Restore Snapshot", "Compact SQLite WAL Hint", "Track Last Cleanup Date", "Skip Locked Temp Files", "Show Free Space Hint", "Export Without Media Option", "Auto-Prune Expired Cache").forEachIndexed { idx, t ->
+            addToggle(c8, "net_$idx", t, "Local storage control: $t.", defaultOn = idx % 2 == 0)
         }
 
         val c9 = categories[9] // Voice Messages & Audio
@@ -355,25 +355,25 @@ object DirectPreferencesRegistry {
             addSlider(c9, "max_$idx", label, "Adjust $label limit for voice notes.", 5, 180, 30 + idx * 15, "units")
         }
 
-        val c10 = categories[10] // Presence & Activity Status
-        val activityTypes = listOf("Online Dot", "Active Now Badge", "Last Seen Time", "Typing Indicator", "Recording Voice Indicator", "Choosing Media Indicator", "Uploading Media Indicator", "Sending Message Indicator", "Online Users Strip", "Heartbeat Loop")
-        activityTypes.forEachIndexed { idx, act ->
-            addToggle(c10, "send_$idx", "Broadcast $act", "Share your own $act state with allowed participants.", defaultOn = idx < 4 && idx != 2)
-            addToggle(c10, "show_$idx", "Display Peer $act", "Render incoming $act updates inside Direct.", defaultOn = true)
-            addToggle(c10, "priv_$idx", "Respect Privacy Mode for $act", "Automatically hide $act when privacy lock is enabled.", defaultOn = true)
-            addToggle(c10, "stale_$idx", "Auto-Expire Stale $act", "Clear outdated $act badges automatically.", defaultOn = true)
-            addSelect(c10, "fmt_$idx", "$act Display Style", "Visual presentation used for $act.", listOf("Text + Dot", "Dot Only", "Subtitle Text", "Hidden"), "Text + Dot")
-            addSlider(c10, "ttl_$idx", "$act Staleness Window", "Seconds before an unrefreshed $act state expires.", 10, 300, 60, "sec")
+        val c10 = categories[10] // Message Requests
+        val reqTypes = listOf("Private Profiles", "Connections-Only Profiles", "Unconnected Profiles", "Media Attachments", "Voice Clips", "Blocked Profiles", "Declined Threads", "Favorite Profiles", "Draft Threads", "Local Test Profiles")
+        reqTypes.forEachIndexed { idx, act ->
+            addToggle(c10, "send_$idx", "Separate $act in Requests", "Route $act conversations into the Requests filter.", defaultOn = idx < 5)
+            addToggle(c10, "show_$idx", "Show Request Banner for $act", "Display accept/decline banner on $act threads.", defaultOn = true)
+            addToggle(c10, "priv_$idx", "Respect Privacy Lock for $act", "Honor visibility restrictions for $act.", defaultOn = true)
+            addToggle(c10, "stale_$idx", "Auto-Archive Declined $act", "Hide declined $act entries from Primary inbox.", defaultOn = true)
+            addSelect(c10, "fmt_$idx", "$act Banner Style", "Visual presentation used for $act requests.", listOf("Full Card", "Compact Bar", "Subtle Chip", "Hidden"), "Compact Bar")
+            addSlider(c10, "ttl_$idx", "$act Retention Window", "Days before declined $act records can be pruned.", 1, 365, 30, "days")
         }
-        listOf("Pause Presence When App Backgrounded", "Hide Last Seen for Non-Connections", "Debounce Typing Updates", "Stop Typing on Composer Clear", "Show Activity Only Inside Active Thread", "Use Relative Timestamps", "Respect Battery Saver Heartbeat", "Clear Presence Immediately on Sign-Out").forEachIndexed { idx, t ->
-            addToggle(c10, "rule_$idx", t, "Presence safeguard: $t.", defaultOn = true)
+        listOf("Show Pending Request Count", "Sort Requests Newest First", "Allow One-Tap Accept", "Confirm Before Declining", "Hide Unread Badge on Declined", "Keep Local Request History", "Show Privacy Explanation", "Auto-Move Accepted to Primary").forEachIndexed { idx, t ->
+            addToggle(c10, "rule_$idx", t, "Local message request rule: $t.", defaultOn = true)
         }
 
         val c11 = categories[11] // Message Requests & Filters
         val requestRules = listOf("New Unknown Senders", "Unverified Profiles", "Private Account Requests", "Media Inside Requests", "Links Inside Requests", "Voice Clips Inside Requests", "Repeated Requests", "Declined Sender Cooldown")
         requestRules.forEachIndexed { idx, rule ->
             addToggle(c11, "allow_$idx", "Filter $rule", "Apply request inbox filtering to $rule.", defaultOn = true)
-            addToggle(c11, "mute_$idx", "Silence Alerts for $rule", "Avoid push interruptions caused by $rule.", defaultOn = idx > 1)
+            addToggle(c11, "mute_$idx", "Silence Alerts for $rule", "Avoid local notification interruptions caused by $rule.", defaultOn = idx > 1)
             addToggle(c11, "hide_media_$idx", "Blur Previews for $rule", "Hide attachment thumbnails in $rule until accepted.", defaultOn = true)
             addToggle(c11, "mark_read_$idx", "Suppress Read Receipts for $rule", "Never send read receipts for $rule until accepted.", defaultOn = true)
             addToggle(c11, "auto_warn_$idx", "Show Safety Banner on $rule", "Display contextual trust guidance on $rule.", defaultOn = true)
@@ -381,25 +381,25 @@ object DirectPreferencesRegistry {
             addSelect(c11, "action_$idx", "$rule Action", "How Direct routes incoming $rule.", listOf("Send to Requests", "Silent Queue", "Block Automatically", "Allow Primary"), "Send to Requests")
             addSlider(c11, "limit_$idx", "$rule Threshold", "Threshold limit applied to $rule handling.", 1, 50, 5 + idx * 3, "count")
         }
-        listOf("Show Request Count Badge", "Sort Requests Newest First", "Allow One-Tap Accept & Reply", "Confirm Before Declining Request").forEachIndexed { idx, t ->
+        listOf("Show Request Count Badge", "Sort Filtered Requests Newest First", "Allow One-Tap Accept & Reply", "Confirm Before Declining Request").forEachIndexed { idx, t ->
             addToggle(c11, "ui_$idx", t, "Request inbox UI option: $t.", defaultOn = true)
         }
 
-        val c12 = categories[12] // Blocked & Restricted
-        val safetyActions = listOf("Block List Display", "Restricted Inbox Separation", "Hide Restricted Typing", "Hide Restricted Online", "Mute Restricted Alerts", "Hide Blocked Avatars", "Suppress Blocked Previews", "Audit Block History", "Confirm Unblock Action", "Confirm Unrestrict Action", "Keep Local History on Block", "Report Prompt When Blocking")
+        val c12 = categories[11] // Blocked Profiles
+        val safetyActions = listOf("Block List Display", "Restricted Inbox Separation", "Hide Restricted Previews", "Hide Restricted Badges", "Mute Restricted Alerts", "Hide Blocked Avatars", "Suppress Blocked Previews", "Audit Block History", "Confirm Unblock Action", "Confirm Unrestrict Action", "Keep Local History on Block", "Report Prompt When Blocking")
         safetyActions.forEachIndexed { idx, act ->
             addToggle(c12, "blk_$idx", act, "Safety enforcement control for $act.", defaultOn = true)
             addToggle(c12, "blk_search_$idx", "Hide in Search: $act", "Exclude matching users from suggestions ($act).", defaultOn = true)
             addToggle(c12, "blk_note_$idx", "Explain Impact: $act", "Show plain-language explanation before applying $act.", defaultOn = true)
-            addToggle(c12, "blk_sync_$idx", "Sync Across Devices: $act", "Keep $act synchronized privately with Firestore.", defaultOn = true)
+            addToggle(c12, "blk_sync_$idx", "Persist Locally: $act", "Keep $act saved in the local Room database.", defaultOn = true)
             addSelect(c12, "blk_scope_$idx", "$act Scope", "Apply $act across selected Direct surfaces.", listOf("All Direct Features", "Inbox Only", "Requests Only", "Strict Isolation"), "All Direct Features")
         }
         listOf("Restricted Review Reminder", "Block Reason Max Length", "Safety Export Format", "Cooldown Before Re-Request", "Audit Log Retention", "Quick-Undo Duration", "Blocked Badge Indicator", "Restricted Badge Indicator").forEachIndexed { idx, label ->
             addSlider(c12, "lim_$idx", label, "Configure $label for Blocked & Restricted controls.", 1, 90, 14 + idx * 5, "units")
         }
 
-        val c13 = categories[13] // Storage & Cache Management
-        val cacheBuckets = listOf("Image Thumbnails", "Full Photos", "Voice Recordings", "Video Previews", "Avatar Cache", "Draft Store", "Media Metadata Index", "Search History Index", "Unread Mirror Cache", "Diagnostics Buffer")
+        val c13 = categories[12] // Local Diagnostics & Backup
+        val cacheBuckets = listOf("Image Thumbnails", "Full Photos", "Voice Recordings", "Video Previews", "Avatar Cache", "Draft Store", "Media Metadata Index", "Search History Index", "Backup Archives", "Diagnostics Buffer")
         cacheBuckets.forEachIndexed { idx, bucket ->
             addSlider(c13, "quota_$idx", "$bucket Size Quota", "Maximum local storage allocated for $bucket.", 5, 500, 25 + idx * 15, "MB")
             addSlider(c13, "ttl_$idx", "$bucket Retention Days", "Days to keep cached $bucket before auto-cleanup.", 1, 365, 30, "days")
@@ -408,24 +408,24 @@ object DirectPreferencesRegistry {
             addToggle(c13, "wifi_clear_$idx", "Keep $bucket Offline", "Preserve $bucket for offline viewing.", defaultOn = idx < 5)
             addSelect(c13, "evict_$idx", "$bucket Eviction Order", "Eviction strategy applied to $bucket.", listOf("Least Recently Used", "Oldest First", "Largest First", "Manual Only"), "Least Recently Used")
         }
-        listOf("Show Total Storage Summary", "Include Voice in Cleanup", "Confirm Before Clearing Cache", "Compress Local Preference Mirror", "Show Per-Chat Storage Estimate", "Protect Bookmarked Media From Cleanup", "Separate Original vs Compressed Size", "Show Inline Base64 Transfer Notice").forEachIndexed { idx, t ->
+        listOf("Show Total Storage Summary", "Include Voice in Cleanup", "Confirm Before Clearing Cache", "Compress Local Preference Mirror", "Show Per-Chat Storage Estimate", "Protect Bookmarked Media From Cleanup", "Separate Original vs Compressed Size", "Show Local Storage Summary Notice").forEachIndexed { idx, t ->
             addToggle(c13, "util_$idx", t, "Storage utility control: $t.", defaultOn = true)
         }
 
-        val c14 = categories[14] // Security & Sessions
-        val secChecks = listOf("New Sign-In Alert", "Session Revocation Prompt", "Firestore Permission Audit Log", "Suspicious Link Guard", "Clipboard Sensitive Warning", "Screen Preview Privacy", "Failed Retry Alert", "Report Confirmation Receipt", "Unusual Activity Notice", "Profile Visibility Change Alert", "Handle Change Security Event", "Minor Mode Change Alert")
+        val c14 = categories[13] // Security
+        val secChecks = listOf("Local Lock Prompt", "Backup Checksum Verification", "Local SQLite Integrity Check", "Suspicious Link Guard", "Clipboard Sensitive Warning", "Screen Preview Privacy", "Failed Save Alert", "Report Confirmation Receipt", "Unusual Action Notice", "Profile Visibility Change Alert", "Handle Change Security Event", "Minor Mode Change Alert")
         secChecks.forEachIndexed { idx, chk ->
-            addToggle(c14, "sec_en_$idx", chk, "Security monitoring control for $chk.", defaultOn = true)
-            addToggle(c14, "sec_log_$idx", "Record Alert: $chk", "Append event to private security log for $chk.", defaultOn = true)
+            addToggle(c14, "sec_en_$idx", chk, "Local security control for $chk.", defaultOn = true)
+            addToggle(c14, "sec_log_$idx", "Record Alert: $chk", "Append event to local security log for $chk.", defaultOn = true)
             addToggle(c14, "sec_notify_$idx", "High-Priority Banner: $chk", "Show alert banner inside Direct for $chk.", defaultOn = idx < 6)
             addToggle(c14, "sec_pin_$idx", "Pin Critical Alert: $chk", "Keep $chk pinned until dismissed.", defaultOn = idx < 3)
             addSelect(c14, "sec_sev_$idx", "$chk Severity", "Alert classification assigned to $chk.", listOf("Info", "Warning", "Critical"), if (idx < 3) "Critical" else "Warning")
         }
-        listOf("Max Session Log Entries", "Security Event Retention", "Report Detail Max Chars", "Rate-Limit Alert Window", "Session Heartbeat Interval", "Revocation Sync Delay", "Audit Export Limit", "Diagnostics Snapshot TTL").forEachIndexed { idx, label ->
-            addSlider(c14, "win_$idx", label, "Configure $label for security and session records.", 1, 180, 30 + idx * 10, "units")
+        listOf("Max Local Audit Entries", "Security Event Retention", "Report Detail Max Chars", "Checksum Validation Timeout", "Integrity Check Interval", "Pre-Restore Snapshot Count", "Audit Export Limit", "Diagnostics Snapshot TTL").forEachIndexed { idx, label ->
+            addSlider(c14, "win_$idx", label, "Configure $label for local security records.", 1, 180, 30 + idx * 10, "units")
         }
 
-        val c15 = categories[15] // Accessibility & Display
+        val c15 = categories[14] // Accessibility
         val a11yAreas = listOf("Inbox List", "Chat Timeline", "Composer Bar", "Media Gallery", "Voice Player", "Discovery Screen", "Profile Editor", "Settings Browser")
         a11yAreas.forEachIndexed { idx, area ->
             addToggle(c15, "talkback_$idx", "Verbose TalkBack Labels in $area", "Enhance screen reader descriptions inside $area.", defaultOn = true)
@@ -437,8 +437,15 @@ object DirectPreferencesRegistry {
             addSelect(c15, "density_$idx", "$area Density Mode", "Layout density preference for $area.", listOf("Comfortable", "Compact", "Spacious"), "Comfortable")
             addSlider(c15, "scale_$idx", "$area Text Scale Boost", "Additional relative font scale adjustment in $area.", 85, 135, 100, "%")
         }
-        listOf("Match App UI Preset Automatically", "AMOLED True Black Chat Background", "High-Visibility Unread Badge", "Colorblind-Safe Delivery Ticks").forEachIndexed { idx, t ->
+        listOf("Match App UI Preset Automatically", "AMOLED True Black Chat Background", "High-Visibility Unread Badge", "Colorblind-Safe Local Status Icons").forEachIndexed { idx, t ->
             addToggle(c15, "disp_$idx", t, "Display polish setting: $t.", defaultOn = true)
+        }
+        listOf(
+            "Show Local-Only Mode Notice", "Show Backup Format Guide", "Show Privacy Rules Summary",
+            "Show Notification Setup Guide", "Show Media Quality Explanation", "Show Storage Cleanup Guide",
+            "Show Diagnostics Legend", "Redact Exported Diagnostic Reports"
+        ).forEachIndexed { idx, t ->
+            addToggle("Help", "help_$idx", t, "In-app documentation and local help preference: $t.", defaultOn = true)
         }
 
         return list

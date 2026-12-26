@@ -387,7 +387,7 @@ fun DevOptionsToolsTab(
                                 HTTP/1.1 200 OK (local-mock • 0ms network)
                                 {
                                   "route": "$endpoint",
-                                  "appVersion": "3.42.76",
+                                  "appVersion": "3.55.81",
                                   "offline": true,
                                   "settingsModified": ${viewModel.modifiedCount()}
                                 }
@@ -405,7 +405,7 @@ fun DevOptionsToolsTab(
                 "notif" -> item {
                     val channels = remember { DevOptionsDiagnosticsEngine.inspectNotificationChannels(context) }
                     var title by remember { mutableStateOf("MetaTools Diagnostic Test") }
-                    var body by remember { mutableStateOf("Local alert fired from Developer Options v3.42.76") }
+                    var body by remember { mutableStateOf("Local alert fired from Developer Options v3.55.81") }
                     DevCard {
                         DevSectionHeader("Notification Testing Center")
                         Spacer(Modifier.height(6.dp))

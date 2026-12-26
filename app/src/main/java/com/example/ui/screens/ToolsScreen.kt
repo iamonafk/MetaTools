@@ -36,34 +36,44 @@ import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
-import com.example.ui.screens.BackupFileMakerScreen
-import com.example.ui.screens.FlagTransferManagerScreen
 import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.MergeType
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.filled.ViewStream
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,17 +83,22 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.ui.res.stringResource
 import com.example.R
 import com.example.data.MappingChangelogEngine
+import com.example.data.tools.AdvancedToolCatalog
+import com.example.data.tools.AdvancedToolsStore
+import com.example.model.AdvancedToolId
 import com.example.model.ChangelogExportFormat
 import com.example.model.CompareMode
 import com.example.model.ExportFileFormat
 import com.example.model.ExportReportType
+import com.example.model.ToolsHubSortMode
 import com.example.ui.components.CompareModeSelector
 import com.example.ui.components.ExportCenterUiCallbacks
 import com.example.ui.components.FlagDetailInspectorDialog
@@ -97,9 +112,13 @@ import com.example.ui.components.MappingToolUpgradeState
 import com.example.ui.components.MappingVersionHistoryAndTimelineSection
 import com.example.ui.components.MultiCategoryFilterDialog
 import com.example.ui.components.MultiFileCompareSetupSection
+import com.example.ui.components.OperationProgressBanner
 import com.example.ui.components.PasteMappingJsonDialog
 import com.example.ui.components.SessionDiffSetupSection
-import com.example.ui.components.OperationProgressBanner
+import com.example.ui.screens.BackupFileMakerScreen
+import com.example.ui.screens.FlagTransferManagerScreen
+import com.example.ui.screens.tools.AdvancedToolsRouter
+import com.example.ui.screens.tools.formatToolTimestamp
 import com.example.ui.theme.LocalMetaTheme
 import com.example.viewmodel.ActiveToolTab
 import com.example.viewmodel.AppTab
@@ -119,7 +138,22 @@ fun ToolsScreen(
 ) {
     val activeToolTab by viewModel.activeToolTab.collectAsStateWithLifecycle()
     val operationProgress by viewModel.operationProgress.collectAsStateWithLifecycle()
-    var showCompareAnalyzer by remember { mutableStateOf(false) }
+    var showCompareAnalyzer by rememberSaveable { mutableStateOf(false) }
+    var activeAdvancedToolKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val activeAdvancedTool = remember(activeAdvancedToolKey) {
+        activeAdvancedToolKey?.let { key -> AdvancedToolId.entries.find { it.key == key } }
+    }
+    val hubContext = LocalContext.current
+
+    if (activeAdvancedTool != null) {
+        AdvancedToolsRouter(
+            toolId = activeAdvancedTool,
+            metaToolsViewModel = viewModel,
+            onBack = { activeAdvancedToolKey = null },
+            modifier = modifier
+        )
+        return
+    }
 
     if (activeToolTab == ActiveToolTab.CODE_TO_NAME_CONVERTER) {
         JsonCodeToNameConverterScreen(
@@ -222,6 +256,10 @@ fun ToolsScreen(
             onSearchQueryChange = onSearchQueryChange,
             onCloseSearch = onCloseSearch,
             onOpenCompareAnalyzer = { showCompareAnalyzer = true },
+            onOpenAdvancedTool = { toolId ->
+                AdvancedToolsStore.markToolOpened(hubContext, toolId)
+                activeAdvancedToolKey = toolId.key
+            },
             modifier = modifier
         )
         return
@@ -894,6 +932,7 @@ private data class ToolHubEntry(
     val isInfoTint: Boolean = false,
     val accentBorder: Boolean = false,
     val testTag: String,
+    val advancedToolId: AdvancedToolId? = null,
     val onClick: () -> Unit
 )
 
@@ -915,16 +954,31 @@ private fun ToolsCategorizedHub(
     onSearchQueryChange: (String) -> Unit,
     onCloseSearch: () -> Unit,
     onOpenCompareAnalyzer: () -> Unit,
+    onOpenAdvancedTool: (AdvancedToolId) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val theme = LocalMetaTheme.current
     val scrollState = rememberScrollState()
     val backupMergeTitle = stringResource(R.string.tool_backup_merge_title)
     val backupMergeSubtitle = stringResource(R.string.tool_backup_merge_description)
 
-    val categories = remember(backupMergeTitle, backupMergeSubtitle) {
-        listOf(
-            ToolHubCategory(
+    LaunchedEffect(Unit) {
+        AdvancedToolsStore.ensurePrefsLoaded(context)
+    }
+    val prefs by AdvancedToolsStore.prefsFlow.collectAsStateWithLifecycle()
+    var sortModeName by rememberSaveable { mutableStateOf(ToolsHubSortMode.DEFAULT.name) }
+    val sortMode = remember(sortModeName) {
+        ToolsHubSortMode.entries.find { it.name == sortModeName } ?: ToolsHubSortMode.DEFAULT
+    }
+    var showCategoryManager by rememberSaveable { mutableStateOf(false) }
+    var inlineSearchVisible by rememberSaveable { mutableStateOf(false) }
+
+    val baseCategories = remember(backupMergeTitle, backupMergeSubtitle) {
+        buildList {
+            addAll(
+                listOf(
+                    ToolHubCategory(
                 id = "converters",
                 title = "Converters & Formatting",
                 subtitle = "Convert backups between JSON, iBackup, InstaAir, and code/name formats",
@@ -1094,71 +1148,192 @@ private fun ToolsCategorizedHub(
                     )
                 )
             )
-        )
+            )
+            )
+            AdvancedToolCatalog.allCategories.forEach { advCat ->
+                val catTools = AdvancedToolCatalog.toolsInCategory(advCat)
+                add(
+                    ToolHubCategory(
+                        id = advCat.id,
+                        title = advCat.title,
+                        subtitle = advCat.subtitle,
+                        icon = AdvancedToolCatalog.categoryIcon(advCat),
+                        defaultExpanded = advCat.defaultExpanded,
+                        entries = catTools.map { tool ->
+                            ToolHubEntry(
+                                id = tool.key,
+                                title = tool.title,
+                                subtitle = tool.shortDescription,
+                                keywords = "${tool.key} ${tool.keywords} ${advCat.title}",
+                                icon = AdvancedToolCatalog.toolIcon(tool),
+                                isInfoTint = advCat == com.example.model.AdvancedToolCategory.ANDROID_SYSTEM,
+                                testTag = "adv_tool_${tool.key}",
+                                advancedToolId = tool,
+                                onClick = { onOpenAdvancedTool(tool) }
+                            )
+                        }
+                    )
+                )
+            }
+        }
     }
 
     var expandedState by remember {
-        mutableStateOf(categories.associate { it.id to it.defaultExpanded })
+        mutableStateOf(baseCategories.associate { it.id to it.defaultExpanded })
+    }
+
+    val totalToolCount = remember(baseCategories) {
+        baseCategories.sumOf { it.entries.size }
     }
 
     val normalizedQuery = remember(searchQuery) {
         searchQuery.trim().lowercase().replace('_', ' ')
     }
-    val filteredCategories = remember(categories, normalizedQuery) {
-        if (normalizedQuery.isEmpty()) {
-            categories
-        } else {
-            val tokens = normalizedQuery.split(Regex("\\s+")).filter { it.isNotBlank() }
-            categories.mapNotNull { cat ->
-                val matching = cat.entries.filter { entry ->
-                    val hay = "${entry.title} ${entry.subtitle} ${entry.keywords} ${cat.title}"
+
+    val visibleCategories = remember(baseCategories, prefs.hiddenCategoryIds) {
+        baseCategories.filter { it.id !in prefs.hiddenCategoryIds }
+    }
+
+    val filteredCategories = remember(visibleCategories, normalizedQuery, sortMode, prefs.favoriteToolKeys, prefs.recentToolTimestamps) {
+        val tokens = normalizedQuery.split(Regex("\\s+")).filter { it.isNotBlank() }
+        visibleCategories.mapNotNull { cat ->
+            val matched = cat.entries.filter { entry ->
+                val matchesQuery = tokens.isEmpty() || run {
+                    val hay = "${entry.id} ${entry.title} ${entry.subtitle} ${entry.keywords} ${cat.title}"
                         .lowercase()
                         .replace('_', ' ')
                     tokens.all { hay.contains(it) }
                 }
-                if (matching.isNotEmpty()) cat.copy(entries = matching) else null
+                val matchesFav = sortMode != ToolsHubSortMode.FAVORITES ||
+                    (entry.advancedToolId?.key in prefs.favoriteToolKeys)
+                matchesQuery && matchesFav
+            }
+            if (matched.isEmpty()) {
+                null
+            } else {
+                val sortedEntries = when (sortMode) {
+                    ToolsHubSortMode.DEFAULT -> matched
+                    ToolsHubSortMode.ALPHABETICAL -> matched.sortedBy { it.title.lowercase() }
+                    ToolsHubSortMode.RECENT -> matched.sortedByDescending { e ->
+                        e.advancedToolId?.let { prefs.recentToolTimestamps[it.key] } ?: 0L
+                    }
+                    ToolsHubSortMode.FAVORITES -> matched.sortedBy { it.title.lowercase() }
+                }
+                cat.copy(entries = sortedEntries)
             }
         }
     }
+
+    val pinnedTools = remember(prefs.pinnedToolKeys) {
+        prefs.pinnedToolKeys.mapNotNull { k -> AdvancedToolId.entries.find { it.key == k } }
+    }
+    val favoriteTools = remember(prefs.favoriteToolKeys, prefs.pinnedToolKeys) {
+        prefs.favoriteToolKeys
+            .filter { it !in prefs.pinnedToolKeys }
+            .mapNotNull { k -> AdvancedToolId.entries.find { it.key == k } }
+    }
+    val recentTools = remember(prefs.recentToolTimestamps) {
+        prefs.recentToolTimestamps.entries
+            .sortedByDescending { it.value }
+            .take(8)
+            .mapNotNull { (k, ts) -> AdvancedToolId.entries.find { it.key == k }?.let { it to ts } }
+    }
+
+    val isSearchShown = searchActive || inlineSearchVisible || searchQuery.isNotEmpty()
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
             .padding(horizontal = theme.screenHorizontalPadding, vertical = theme.screenVerticalPadding),
-        verticalArrangement = Arrangement.spacedBy(theme.sectionSpacing)
+        verticalArrangement = Arrangement.spacedBy(if (prefs.compactMode) 10.dp else theme.sectionSpacing)
     ) {
-        Column {
-            Text(
-                text = "Tools",
-                color = theme.textPrimary,
-                fontFamily = theme.fontHeading,
-                fontSize = theme.headingSize,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "Categorized MetaConfig converters, analyzers, and utilities",
-                color = theme.textSecondary,
-                fontFamily = theme.fontBody,
-                fontSize = theme.scaledSp(13f)
-            )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Tools",
+                    color = theme.textPrimary,
+                    fontFamily = theme.fontHeading,
+                    fontSize = theme.headingSize,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "$totalToolCount MetaConfig, backup, research, dev & utility tools",
+                    color = theme.textSecondary,
+                    fontFamily = theme.fontBody,
+                    fontSize = theme.scaledSp(12.5f)
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = {
+                        if (isSearchShown) {
+                            inlineSearchVisible = false
+                            onSearchQueryChange("")
+                            onCloseSearch()
+                        } else {
+                            inlineSearchVisible = true
+                        }
+                    },
+                    modifier = Modifier.testTag("button_toggle_tools_search")
+                ) {
+                    Icon(
+                        imageVector = if (isSearchShown) Icons.Default.Close else Icons.Default.Search,
+                        contentDescription = if (isSearchShown) "Hide tools search" else "Search tools",
+                        tint = if (isSearchShown) theme.accent else theme.textSecondary
+                    )
+                }
+                IconButton(
+                    onClick = { AdvancedToolsStore.setCompactMode(context, !prefs.compactMode) },
+                    modifier = Modifier.testTag("button_toggle_tools_compact")
+                ) {
+                    Icon(
+                        imageVector = if (prefs.compactMode) Icons.Default.ViewAgenda else Icons.Default.ViewStream,
+                        contentDescription = if (prefs.compactMode) "Switch to standard cards" else "Switch to compact cards",
+                        tint = if (prefs.compactMode) theme.accent else theme.textSecondary
+                    )
+                }
+                IconButton(
+                    onClick = { showCategoryManager = true },
+                    modifier = Modifier.testTag("button_manage_tool_categories")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Visibility,
+                        contentDescription = "Show or hide tool categories",
+                        tint = if (prefs.hiddenCategoryIds.isNotEmpty()) theme.accent else theme.textSecondary
+                    )
+                }
+            }
         }
 
         AnimatedVisibility(
-            visible = searchActive,
+            visible = isSearchShown,
             enter = expandVertically() + fadeIn(),
             exit = shrinkVertically() + fadeOut()
         ) {
             com.example.ui.components.preset.PresetSearchBar(
                 query = searchQuery,
                 onQueryChange = onSearchQueryChange,
-                placeholder = "Search tools and utilities...",
+                placeholder = "Search all $totalToolCount tools, IDs, categories...",
                 onClear = {
-                    if (searchQuery.isNotEmpty()) onSearchQueryChange("") else onCloseSearch()
+                    if (searchQuery.isNotEmpty()) {
+                        onSearchQueryChange("")
+                    } else {
+                        inlineSearchVisible = false
+                        onCloseSearch()
+                    }
                 },
                 trailingContent = {
                     IconButton(
-                        onClick = onCloseSearch,
+                        onClick = {
+                            inlineSearchVisible = false
+                            onSearchQueryChange("")
+                            onCloseSearch()
+                        },
                         modifier = Modifier.testTag("button_close_tools_search")
                     ) {
                         Icon(
@@ -1173,6 +1348,54 @@ private fun ToolsCategorizedHub(
             )
         }
 
+        // Sort & filter controls
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ToolsHubSortMode.entries.forEach { mode ->
+                val selected = sortMode == mode
+                FilterChip(
+                    selected = selected,
+                    onClick = { sortModeName = mode.name },
+                    label = {
+                        Text(
+                            text = mode.label,
+                            fontSize = theme.scaledSp(12f),
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = theme.accentContainer,
+                        selectedLabelColor = theme.accent
+                    ),
+                    modifier = Modifier.testTag("tools_sort_${mode.name.lowercase()}")
+                )
+            }
+            if (prefs.hiddenCategoryIds.isNotEmpty()) {
+                FilterChip(
+                    selected = true,
+                    onClick = { showCategoryManager = true },
+                    label = {
+                        Text(
+                            text = "${prefs.hiddenCategoryIds.size} hidden",
+                            fontSize = theme.scaledSp(12f),
+                            maxLines = 1
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = theme.infoContainer,
+                        selectedLabelColor = theme.infoColor
+                    ),
+                    modifier = Modifier.testTag("tools_hidden_categories_chip")
+                )
+            }
+        }
+
         operationProgress?.let { prog ->
             if (prog.isActive || prog.errorMessage != null) {
                 OperationProgressBanner(
@@ -1180,6 +1403,27 @@ private fun ToolsCategorizedHub(
                     onCancel = { viewModel.cancelActiveOperation() },
                     onDismiss = { viewModel.dismissOperationProgress() },
                     testTag = "tools_operation_progress"
+                )
+            }
+        }
+
+        // Quick-access Pinned / Favorites / Recently Used strips
+        if (prefs.showQuickAccess && normalizedQuery.isEmpty() && sortMode == ToolsHubSortMode.DEFAULT) {
+            if (pinnedTools.isNotEmpty() || favoriteTools.isNotEmpty()) {
+                QuickAccessToolsStrip(
+                    title = "Pinned & Favorites",
+                    icon = Icons.Default.PushPin,
+                    items = (pinnedTools + favoriteTools).map { tool ->
+                        Triple(tool, tool.key in prefs.pinnedToolKeys, tool.key in prefs.favoriteToolKeys)
+                    },
+                    timestamps = prefs.recentToolTimestamps,
+                    onOpenTool = onOpenAdvancedTool
+                )
+            }
+            if (recentTools.isNotEmpty()) {
+                QuickAccessRecentStrip(
+                    recentTools = recentTools,
+                    onOpenTool = onOpenAdvancedTool
                 )
             }
         }
@@ -1200,20 +1444,28 @@ private fun ToolsCategorizedHub(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Search,
+                        imageVector = if (sortMode == ToolsHubSortMode.FAVORITES) Icons.Default.Star else Icons.Default.Search,
                         contentDescription = null,
                         tint = theme.textTertiary,
                         modifier = Modifier.size(28.dp)
                     )
                     Text(
-                        text = "No matching tools",
+                        text = if (sortMode == ToolsHubSortMode.FAVORITES && normalizedQuery.isEmpty()) {
+                            "No favorite tools yet"
+                        } else {
+                            "No matching tools"
+                        },
                         color = theme.textPrimary,
                         fontFamily = theme.fontHeading,
                         fontSize = theme.scaledSp(15f),
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "Try a different keyword like converter, backup, compare, or mapping.",
+                        text = if (sortMode == ToolsHubSortMode.FAVORITES && normalizedQuery.isEmpty()) {
+                            "Open any advanced tool and tap the star icon to keep it handy here."
+                        } else {
+                            "Try a keyword like metaconfig, json, xml, qr, diff, regex, apk, or direct."
+                        },
                         color = theme.textSecondary,
                         fontFamily = theme.fontBody,
                         fontSize = theme.scaledSp(12.5f)
@@ -1222,10 +1474,17 @@ private fun ToolsCategorizedHub(
             }
         } else {
             filteredCategories.forEach { category ->
-                val isExpanded = if (normalizedQuery.isNotEmpty()) true else (expandedState[category.id] ?: category.defaultExpanded)
+                val isExpanded = if (normalizedQuery.isNotEmpty() || sortMode != ToolsHubSortMode.DEFAULT) {
+                    true
+                } else {
+                    expandedState[category.id] ?: category.defaultExpanded
+                }
                 ExpandableToolCategoryCard(
                     category = category,
                     expanded = isExpanded,
+                    compactMode = prefs.compactMode,
+                    favoriteToolKeys = prefs.favoriteToolKeys,
+                    pinnedToolKeys = prefs.pinnedToolKeys,
                     onToggleExpand = {
                         expandedState = expandedState.toMutableMap().apply {
                             put(category.id, !isExpanded)
@@ -1235,12 +1494,233 @@ private fun ToolsCategorizedHub(
             }
         }
     }
+
+    if (showCategoryManager) {
+        AlertDialog(
+            onDismissRequest = { showCategoryManager = false },
+            containerColor = theme.surface,
+            title = {
+                Text(
+                    text = "Manage Tool Categories",
+                    color = theme.textPrimary,
+                    fontFamily = theme.fontHeading,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = "Hiding a category only declutters the Tools hub. No tools or saved data are deleted.",
+                        color = theme.textSecondary,
+                        fontSize = theme.scaledSp(12f),
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                    baseCategories.forEach { cat ->
+                        val isVisible = cat.id !in prefs.hiddenCategoryIds
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { AdvancedToolsStore.toggleHiddenCategory(context, cat.id) }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = isVisible,
+                                onCheckedChange = { AdvancedToolsStore.toggleHiddenCategory(context, cat.id) }
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = cat.title,
+                                    color = theme.textPrimary,
+                                    fontSize = theme.scaledSp(13.5f),
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = "${cat.entries.size} tools",
+                                    color = theme.textTertiary,
+                                    fontSize = theme.scaledSp(11.5f)
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showCategoryManager = false }) {
+                    Text("Done", color = theme.accent, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun QuickAccessToolsStrip(
+    title: String,
+    icon: ImageVector,
+    items: List<Triple<AdvancedToolId, Boolean, Boolean>>,
+    timestamps: Map<String, Long>,
+    onOpenTool: (AdvancedToolId) -> Unit
+) {
+    val theme = LocalMetaTheme.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(icon, contentDescription = null, tint = theme.accent, modifier = Modifier.size(16.dp))
+            Text(
+                text = title.uppercase(),
+                color = theme.accent,
+                fontFamily = theme.fontCategoryHeader,
+                fontSize = theme.scaledSp(11f),
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.5.sp
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items.forEach { (tool, isPinned, isFav) ->
+                val lastUsed = timestamps[tool.key] ?: 0L
+                Card(
+                    onClick = { onOpenTool(tool) },
+                    shape = RoundedCornerShape(theme.cardRadius),
+                    colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+                    modifier = Modifier
+                        .width(172.dp)
+                        .border(theme.cardBorderWidth, theme.accentBorder, RoundedCornerShape(theme.cardRadius))
+                        .testTag("quick_tool_${tool.key}")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = AdvancedToolCatalog.toolIcon(tool),
+                                contentDescription = null,
+                                tint = theme.accent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                if (isPinned) {
+                                    Icon(Icons.Default.PushPin, contentDescription = "Pinned", tint = theme.accent, modifier = Modifier.size(12.dp))
+                                }
+                                if (isFav) {
+                                    Icon(Icons.Default.Star, contentDescription = "Favorite", tint = theme.accent, modifier = Modifier.size(12.dp))
+                                }
+                            }
+                        }
+                        Text(
+                            text = tool.title,
+                            color = theme.textPrimary,
+                            fontFamily = theme.fontHeading,
+                            fontSize = theme.scaledSp(12.5f),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (lastUsed > 0L) formatToolTimestamp(lastUsed) else tool.category.title,
+                            color = theme.textTertiary,
+                            fontSize = theme.scaledSp(10.5f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickAccessRecentStrip(
+    recentTools: List<Pair<AdvancedToolId, Long>>,
+    onOpenTool: (AdvancedToolId) -> Unit
+) {
+    val theme = LocalMetaTheme.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(Icons.Default.History, contentDescription = null, tint = theme.textSecondary, modifier = Modifier.size(16.dp))
+            Text(
+                text = "RECENTLY USED",
+                color = theme.textSecondary,
+                fontFamily = theme.fontCategoryHeader,
+                fontSize = theme.scaledSp(11f),
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.5.sp
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            recentTools.forEach { (tool, timestampMs) ->
+                Card(
+                    onClick = { onOpenTool(tool) },
+                    shape = RoundedCornerShape(theme.cardRadius),
+                    colors = CardDefaults.cardColors(containerColor = theme.cardContainerColor()),
+                    modifier = Modifier
+                        .border(theme.cardBorderWidth, theme.border, RoundedCornerShape(theme.cardRadius))
+                        .testTag("recent_tool_${tool.key}")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = AdvancedToolCatalog.toolIcon(tool),
+                            contentDescription = null,
+                            tint = theme.accent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Column {
+                            Text(
+                                text = tool.title,
+                                color = theme.textPrimary,
+                                fontSize = theme.scaledSp(12f),
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = formatToolTimestamp(timestampMs),
+                                color = theme.textTertiary,
+                                fontSize = theme.scaledSp(10.5f),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
 private fun ExpandableToolCategoryCard(
     category: ToolHubCategory,
     expanded: Boolean,
+    compactMode: Boolean,
+    favoriteToolKeys: Set<String>,
+    pinnedToolKeys: Set<String>,
     onToggleExpand: () -> Unit
 ) {
     val theme = LocalMetaTheme.current
@@ -1262,13 +1742,13 @@ private fun ExpandableToolCategoryCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onToggleExpand)
-                    .padding(horizontal = 14.dp, vertical = 14.dp)
+                    .padding(horizontal = 14.dp, vertical = if (compactMode) 10.dp else 14.dp)
                     .testTag("tool_category_header_${category.id}"),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(if (compactMode) 32.dp else 38.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(theme.accentContainer),
                     contentAlignment = Alignment.Center
@@ -1277,7 +1757,7 @@ private fun ExpandableToolCategoryCard(
                         imageVector = category.icon,
                         contentDescription = null,
                         tint = theme.accent,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(if (compactMode) 18.dp else 20.dp)
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
@@ -1290,7 +1770,7 @@ private fun ExpandableToolCategoryCard(
                             text = category.title,
                             color = theme.textPrimary,
                             fontFamily = theme.fontHeading,
-                            fontSize = theme.scaledSp(15f),
+                            fontSize = theme.scaledSp(if (compactMode) 14f else 15f),
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.weight(1f, fill = false)
                         )
@@ -1309,13 +1789,15 @@ private fun ExpandableToolCategoryCard(
                             )
                         }
                     }
-                    Text(
-                        text = category.subtitle,
-                        color = theme.textSecondary,
-                        fontFamily = theme.fontBody,
-                        fontSize = theme.scaledSp(12f),
-                        lineHeight = 16.sp
-                    )
+                    if (!compactMode) {
+                        Text(
+                            text = category.subtitle,
+                            color = theme.textSecondary,
+                            fontFamily = theme.fontBody,
+                            fontSize = theme.scaledSp(12f),
+                            lineHeight = 16.sp
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Icon(
@@ -1335,18 +1817,20 @@ private fun ExpandableToolCategoryCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(if (compactMode) 6.dp else 8.dp)
                 ) {
                     category.entries.forEach { entry ->
                         val tint = if (entry.isInfoTint) theme.infoColor else theme.accent
                         val bg = if (entry.isInfoTint) theme.infoContainer else theme.accentContainer
+                        val isFav = entry.advancedToolId?.key in favoriteToolKeys
+                        val isPin = entry.advancedToolId?.key in pinnedToolKeys
                         Card(
                             onClick = entry.onClick,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .border(
                                     width = theme.cardBorderWidth,
-                                    color = if (entry.accentBorder) theme.accentBorder else theme.border,
+                                    color = if (entry.accentBorder || isPin) theme.accentBorder else theme.border,
                                     shape = RoundedCornerShape(theme.cardRadius)
                                 )
                                 .testTag(entry.testTag),
@@ -1356,12 +1840,12 @@ private fun ExpandableToolCategoryCard(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(12.dp),
+                                    .padding(if (compactMode) 8.dp else 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(36.dp)
+                                        .size(if (compactMode) 30.dp else 36.dp)
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(bg),
                                     contentAlignment = Alignment.Center
@@ -1371,33 +1855,49 @@ private fun ExpandableToolCategoryCard(
                                             imageVector = entry.icon,
                                             contentDescription = null,
                                             tint = tint,
-                                            modifier = Modifier.size(20.dp)
+                                            modifier = Modifier.size(if (compactMode) 17.dp else 20.dp)
                                         )
                                     } else if (entry.iconRes != null) {
                                         Icon(
                                             painter = painterResource(id = entry.iconRes),
                                             contentDescription = null,
                                             tint = tint,
-                                            modifier = Modifier.size(20.dp)
+                                            modifier = Modifier.size(if (compactMode) 17.dp else 20.dp)
                                         )
                                     }
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = entry.title,
-                                        color = theme.textPrimary,
-                                        fontFamily = theme.fontHeading,
-                                        fontSize = theme.scaledSp(14f),
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = entry.subtitle,
-                                        color = theme.textSecondary,
-                                        fontFamily = theme.fontBody,
-                                        fontSize = theme.scaledSp(12f),
-                                        lineHeight = 15.sp
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Text(
+                                            text = entry.title,
+                                            color = theme.textPrimary,
+                                            fontFamily = theme.fontHeading,
+                                            fontSize = theme.scaledSp(if (compactMode) 13f else 14f),
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (isPin) {
+                                            Icon(Icons.Default.PushPin, contentDescription = "Pinned", tint = theme.accent, modifier = Modifier.size(13.dp))
+                                        }
+                                        if (isFav) {
+                                            Icon(Icons.Default.Star, contentDescription = "Favorite", tint = theme.accent, modifier = Modifier.size(13.dp))
+                                        }
+                                    }
+                                    if (!compactMode) {
+                                        Text(
+                                            text = entry.subtitle,
+                                            color = theme.textSecondary,
+                                            fontFamily = theme.fontBody,
+                                            fontSize = theme.scaledSp(12f),
+                                            lineHeight = 15.sp
+                                        )
+                                    }
                                 }
                                 Icon(
                                     imageVector = Icons.Default.ChevronRight,

@@ -1,11 +1,5 @@
 package com.example.model
 
-import androidx.annotation.Keep
-import com.google.firebase.Timestamp
-import com.google.firebase.firestore.DocumentId
-import com.google.firebase.firestore.IgnoreExtraProperties
-import com.google.firebase.firestore.ServerTimestamp
-
 enum class ProfileVisibility {
     PUBLIC,
     PRIVATE;
@@ -61,16 +55,20 @@ enum class MessageType {
     }
 }
 
-enum class MessageStatus {
-    SENDING,
-    SENT,
-    DELIVERED,
-    READ,
-    FAILED;
+/**
+ * Honest local-only message lifecycle states.
+ * Deliberately excludes fake network/remote delivery states ("Sent", "Delivered", "Active Now").
+ */
+enum class MessageStatus(val label: String) {
+    DRAFT("Draft"),
+    SAVED("Saved locally"),
+    READ("Read"),
+    DELETED("Deleted"),
+    FAILED("Failed");
 
     companion object {
         fun fromRaw(raw: String?): MessageStatus =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: SENT
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: SAVED
     }
 }
 
@@ -81,28 +79,14 @@ enum class MediaQuality(
     val jpegQuality: Int,
     val sizeRatio: Float
 ) {
-    ORIGINAL("Original", "Highest available fidelity (up to inline limit)", 1920, 95, 1.0f),
-    HD("HD", "Sharp detail, balanced size", 1280, 82, 0.55f),
-    STANDARD("Standard", "Fast transfer for everyday chats", 860, 68, 0.28f),
-    DATA_SAVER("Data Saver", "Minimal data usage", 540, 50, 0.12f);
+    ORIGINAL("Original Quality", "Preserves original file bytes unmodified", Int.MAX_VALUE, 100, 1.0f),
+    HD("HD Quality", "Sharp detail, resized up to 1600px", 1600, 86, 0.58f),
+    STANDARD("Standard Quality", "Balanced storage for everyday chats", 1024, 72, 0.30f),
+    DATA_SAVER("Data Saver", "Compact local storage footprint", 640, 52, 0.14f);
 
     companion object {
         fun fromRaw(raw: String?): MediaQuality =
             entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: HD
-    }
-}
-
-enum class DirectActivityType(val label: String) {
-    NONE(""),
-    TYPING("Typing…"),
-    RECORDING_VOICE("Recording voice…"),
-    CHOOSING_MEDIA("Choosing media…"),
-    UPLOADING_MEDIA("Uploading media…"),
-    SENDING_MESSAGE("Sending…");
-
-    companion object {
-        fun fromRaw(raw: String?): DirectActivityType =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: NONE
     }
 }
 
@@ -129,33 +113,31 @@ enum class DirectInboxFilter(val label: String) {
     ARCHIVED("Archived")
 }
 
-@Keep
-@IgnoreExtraProperties
+/**
+ * Local MetaTools User profile used as the single identity source for Direct.
+ * Stored strictly on this installation — never synced to remote servers.
+ */
 data class DirectUserProfile(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val username: String = "",
     val displayName: String = "",
     val bio: String = "",
-    val avatarBase64: String = "",
+    val avatarFilePath: String = "",
+    val avatarPresetIndex: Int = 0,
+    val isPrimaryIdentity: Boolean = false,
     val visibility: String = ProfileVisibility.PRIVATE.name,
-    val discoverable: Boolean = false,
+    val discoverable: Boolean = true,
     val deactivated: Boolean = false,
-    val showOnlineStatus: Boolean = true,
-    val showLastSeen: Boolean = false,
-    val showTypingIndicator: Boolean = true,
-    val showActivityStatus: Boolean = true,
-    val allowMessageRequests: String = MessagePermission.CONNECTIONS_ONLY.name,
+    val allowMessageRequests: String = MessagePermission.EVERYONE.name,
     val readReceiptsEnabled: Boolean = true,
     val minorSafeMode: Boolean = true,
-    val appVersion: String = "3.42.76",
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val appVersion: String = "3.55.81",
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val updatedAtMs: Long = System.currentTimeMillis()
 )
 
-@Keep
-@IgnoreExtraProperties
 data class DirectConversation(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val type: String = ConversationType.DIRECT.name,
     val memberUids: List<String> = emptyList(),
     val memberNames: Map<String, String> = emptyMap(),
@@ -167,21 +149,22 @@ data class DirectConversation(
     val lastMessagePreview: String = "",
     val lastMessageSenderUid: String = "",
     val lastMessageType: String = MessageType.TEXT.name,
-    val lastMessageAt: Timestamp? = null,
+    val lastMessageAtMs: Long = 0L,
+    val draftText: String = "",
     val unreadCounts: Map<String, Long> = emptyMap(),
     val mutedByUids: List<String> = emptyList(),
     val pinnedByUids: List<String> = emptyList(),
     val archivedByUids: List<String> = emptyList(),
     val clearedAtByUid: Map<String, Long> = emptyMap(),
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val updatedAtMs: Long = System.currentTimeMillis()
 ) {
     fun peerUid(myUid: String): String =
         memberUids.firstOrNull { it != myUid } ?: myUid
 
     fun peerDisplayName(myUid: String): String {
         val peer = peerUid(myUid)
-        return memberNames[peer]?.takeIf { it.isNotBlank() } ?: "MetaTools User"
+        return memberNames[peer]?.takeIf { it.isNotBlank() } ?: "Local MetaTools User"
     }
 
     fun peerUsername(myUid: String): String {
@@ -189,7 +172,7 @@ data class DirectConversation(
         return memberUsernames[peer].orEmpty()
     }
 
-    fun peerAvatarBase64(myUid: String): String {
+    fun peerAvatarPath(myUid: String): String {
         val peer = peerUid(myUid)
         return memberAvatars[peer].orEmpty()
     }
@@ -198,10 +181,8 @@ data class DirectConversation(
         (unreadCounts[uid] ?: 0L).toInt().coerceAtLeast(0)
 }
 
-@Keep
-@IgnoreExtraProperties
 data class DirectMessage(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val conversationId: String = "",
     val memberUids: List<String> = emptyList(),
     val senderUid: String = "",
@@ -213,114 +194,95 @@ data class DirectMessage(
     val mediaFileName: String = "",
     val mediaSizeBytes: Long = 0L,
     val mediaDurationMs: Long = 0L,
-    val mediaBase64: String = "",
-    val mediaThumbBase64: String = "",
+    val mediaLocalPath: String = "",
+    val mediaThumbLocalPath: String = "",
     val mediaStorageNote: String = "",
     val replyToMessageId: String = "",
     val replyToPreview: String = "",
     val forwardedFrom: String = "",
     val edited: Boolean = false,
-    val deletedForEveryone: Boolean = false,
+    val deletedForMe: Boolean = false,
     val deletedForUids: List<String> = emptyList(),
     val pinned: Boolean = false,
     val reactions: Map<String, String> = emptyMap(),
-    val status: String = MessageStatus.SENT.name,
-    val deliveredToUids: List<String> = emptyList(),
+    val status: String = MessageStatus.SAVED.name,
     val readByUids: List<String> = emptyList(),
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val updatedAtMs: Long = System.currentTimeMillis()
 )
 
-@Keep
-@IgnoreExtraProperties
-data class DirectConversationPresence(
-    @DocumentId val id: String = "",
-    val memberUids: List<String> = emptyList(),
-    val uid: String = "",
-    val activity: String = DirectActivityType.NONE.name,
-    @ServerTimestamp val updatedAt: Timestamp? = null
-)
-
-@Keep
-@IgnoreExtraProperties
-data class DirectGlobalPresence(
-    @DocumentId val id: String = "",
-    val online: Boolean = false,
-    val visible: Boolean = true,
-    val activity: String = "Active",
-    val lastSeenAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
-) {
-    fun recentlyOnline(nowMs: Long = System.currentTimeMillis()): Boolean {
-        if (!online || !visible) return false
-        val updatedMs = updatedAt?.toDate()?.time ?: lastSeenAt?.toDate()?.time ?: return false
-        return (nowMs - updatedMs) <= 120_000L
-    }
-}
-
-@Keep
-@IgnoreExtraProperties
 data class DirectBlockEntry(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val blockedUid: String = "",
     val username: String = "",
     val displayName: String = "",
     val reason: String = "",
-    @ServerTimestamp val createdAt: Timestamp? = null
+    val createdAtMs: Long = System.currentTimeMillis()
 )
 
-@Keep
-@IgnoreExtraProperties
 data class DirectRestrictedEntry(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val restrictedUid: String = "",
     val username: String = "",
     val displayName: String = "",
-    @ServerTimestamp val createdAt: Timestamp? = null
+    val createdAtMs: Long = System.currentTimeMillis()
 )
 
-@Keep
-@IgnoreExtraProperties
 data class DirectConnectionEntry(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val targetUid: String = "",
     val username: String = "",
     val displayName: String = "",
     val status: String = "CONNECTED",
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val updatedAtMs: Long = System.currentTimeMillis()
 )
 
-@Keep
-@IgnoreExtraProperties
+data class DirectFavoriteProfileEntry(
+    val profileId: String = "",
+    val createdAtMs: Long = System.currentTimeMillis()
+)
+
+data class DirectRecentProfileEntry(
+    val profileId: String = "",
+    val viewedAtMs: Long = System.currentTimeMillis()
+)
+
 data class DirectBookmarkEntry(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val conversationId: String = "",
     val messageId: String = "",
     val senderName: String = "",
     val preview: String = "",
     val messageType: String = MessageType.TEXT.name,
-    @ServerTimestamp val createdAt: Timestamp? = null
+    val createdAtMs: Long = System.currentTimeMillis()
 )
 
-@Keep
-@IgnoreExtraProperties
-data class DirectDeviceSession(
-    @DocumentId val id: String = "",
-    val deviceLabel: String = "",
-    val appVersion: String = "3.42.76",
-    val revoked: Boolean = false,
-    val lastActiveAt: Timestamp? = null,
-    @ServerTimestamp val createdAt: Timestamp? = null
+data class DirectReportRecord(
+    val id: String = "",
+    val reporterUid: String = "",
+    val reportedUid: String = "",
+    val reportedName: String = "",
+    val conversationId: String = "",
+    val messageId: String = "",
+    val reason: String = DirectReportReason.OTHER.name,
+    val details: String = "",
+    val createdAtMs: Long = System.currentTimeMillis()
 )
 
-@Keep
-@IgnoreExtraProperties
 data class DirectSecurityEvent(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val title: String = "",
     val detail: String = "",
     val severity: String = "INFO",
-    @ServerTimestamp val createdAt: Timestamp? = null
+    val createdAtMs: Long = System.currentTimeMillis()
+)
+
+data class DirectErrorLogEntry(
+    val id: String = "",
+    val operation: String = "",
+    val target: String = "",
+    val message: String = "",
+    val createdAtMs: Long = System.currentTimeMillis()
 )
 
 data class DirectPendingAttachment(
@@ -336,10 +298,55 @@ data class DirectPendingAttachment(
 data class DirectNotificationDiagnostics(
     val postNotificationGranted: Boolean,
     val channelsRegistered: Int,
-    val inAppRealtimeActive: Boolean,
     val lockScreenPrivacyHidden: Boolean,
-    val fcmConfigured: Boolean,
+    val localOnlyMode: Boolean = true,
     val lastAlertSummary: String
+)
+
+data class DirectDiagnosticsSnapshot(
+    val profileCount: Int = 0,
+    val conversationCount: Int = 0,
+    val messageCount: Int = 0,
+    val unreadConversationCount: Int = 0,
+    val photoCount: Int = 0,
+    val videoCount: Int = 0,
+    val voiceCount: Int = 0,
+    val bookmarkCount: Int = 0,
+    val reportCount: Int = 0,
+    val blockCount: Int = 0,
+    val databaseSizeBytes: Long = 0L,
+    val mediaStorageBytes: Long = 0L,
+    val voiceStorageBytes: Long = 0L,
+    val cacheSizeBytes: Long = 0L,
+    val dbIntegrityOk: Boolean = true,
+    val dbIntegrityMessage: String = "Not checked",
+    val orphanMediaCount: Int = 0,
+    val orphanMediaBytes: Long = 0L,
+    val recentErrors: List<DirectErrorLogEntry> = emptyList(),
+    val generatedAtMs: Long = System.currentTimeMillis()
+)
+
+enum class BackupConflictMode(val label: String, val description: String) {
+    SKIP_EXISTING("Skip Duplicates", "Keep existing local rows untouched"),
+    REPLACE_EXISTING("Replace Existing", "Overwrite matching local IDs with backup data")
+}
+
+data class DirectBackupPreview(
+    val fileName: String,
+    val formatVersion: Int,
+    val exportedAtMs: Long,
+    val appVersion: String,
+    val sha256Checksum: String,
+    val checksumValid: Boolean,
+    val profileCount: Int,
+    val conversationCount: Int,
+    val messageCount: Int,
+    val settingsCount: Int,
+    val mediaFileCount: Int,
+    val duplicateConversationCount: Int,
+    val duplicateMessageCount: Int,
+    val rawFilePath: String,
+    val warnings: List<String> = emptyList()
 )
 
 object DirectUsernameValidator {
@@ -359,6 +366,30 @@ object DirectUsernameValidator {
             return "Username cannot start, end, or repeat dots."
         }
         return null
+    }
+}
+
+object DirectPrivacyEvaluator {
+    fun canStartConversation(
+        target: DirectUserProfile,
+        isBlocked: Boolean,
+        isConnected: Boolean
+    ): Pair<Boolean, RequestState> {
+        if (isBlocked || target.deactivated) return false to RequestState.DECLINED
+        return when (MessagePermission.fromRaw(target.allowMessageRequests)) {
+            MessagePermission.EVERYONE -> true to RequestState.ACCEPTED
+            MessagePermission.CONNECTIONS_ONLY -> {
+                if (isConnected) true to RequestState.ACCEPTED else true to RequestState.PENDING
+            }
+            MessagePermission.NOBODY -> false to RequestState.DECLINED
+        }
+    }
+
+    fun visibleBioForViewer(target: DirectUserProfile, isSelf: Boolean, isConnected: Boolean): String {
+        if (isSelf || target.visibility == ProfileVisibility.PUBLIC.name || isConnected) {
+            return target.bio
+        }
+        return "Private local profile — connect or accept a request to view details."
     }
 }
 

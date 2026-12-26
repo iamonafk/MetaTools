@@ -1,34 +1,37 @@
 package com.example.viewmodel
 
 import android.app.Application
-import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.data.direct.DirectAuthManager
-import com.example.data.direct.DirectAuthState
-import com.example.data.direct.DirectErrorHandler
+import com.example.data.LocalProfileStore
+import com.example.data.direct.DirectBackupEngine
+import com.example.data.direct.DirectDiagnosticsEngine
 import com.example.data.direct.DirectMediaManager
 import com.example.data.direct.DirectNotificationManager
 import com.example.data.direct.DirectPreferencesRegistry
+import com.example.data.direct.DirectPreferencesStore
 import com.example.data.direct.DirectRepository
 import com.example.data.direct.DirectVoiceRecorder
-import com.example.data.direct.OperationType
 import com.example.data.direct.VoicePlaybackState
 import com.example.data.direct.VoiceRecordingState
-import com.example.model.DirectActivityType
+import com.example.model.BackupConflictMode
+import com.example.model.DirectBackupPreview
 import com.example.model.DirectBlockEntry
 import com.example.model.DirectBookmarkEntry
 import com.example.model.DirectConnectionEntry
 import com.example.model.DirectConversation
-import com.example.model.DirectConversationPresence
-import com.example.model.DirectDeviceSession
-import com.example.model.DirectGlobalPresence
+import com.example.model.DirectDiagnosticsSnapshot
+import com.example.model.DirectFavoriteProfileEntry
 import com.example.model.DirectInboxFilter
 import com.example.model.DirectMessage
 import com.example.model.DirectNotificationDiagnostics
 import com.example.model.DirectPendingAttachment
+import com.example.model.DirectRecentProfileEntry
 import com.example.model.DirectReportReason
+import com.example.model.DirectReportRecord
 import com.example.model.DirectRestrictedEntry
 import com.example.model.DirectSecurityEvent
 import com.example.model.DirectUserProfile
@@ -38,8 +41,6 @@ import com.example.model.MessageStatus
 import com.example.model.MessageType
 import com.example.model.ProfileVisibility
 import com.example.model.RequestState
-import com.google.firebase.firestore.FirebaseFirestoreException
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -47,8 +48,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
@@ -61,19 +61,14 @@ sealed interface DirectRoute {
     data class MediaGallery(val conversationId: String) : DirectRoute
     data object UsersHub : DirectRoute
     data object SettingsBrowser : DirectRoute
+    data object Diagnostics : DirectRoute
+    data object BackupRestore : DirectRoute
 }
 
 class DirectViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
-    val authManager = DirectAuthManager(appContext)
     val repository = DirectRepository(appContext)
     val voiceRecorder = DirectVoiceRecorder(appContext)
-
-    private val sessionPrefs = appContext.getSharedPreferences("direct_session_meta", Context.MODE_PRIVATE)
-    private val localSessionId: String = sessionPrefs.getString("session_id", null)
-        ?: UUID.randomUUID().toString().also { sessionPrefs.edit().putString("session_id", it).apply() }
-
-    val authState: StateFlow<DirectAuthState> = authManager.authState
 
     private val _isOverlayOpen = MutableStateFlow(false)
     val isOverlayOpen: StateFlow<Boolean> = _isOverlayOpen.asStateFlow()
@@ -81,8 +76,15 @@ class DirectViewModel(application: Application) : AndroidViewModel(application) 
     private val _currentRoute = MutableStateFlow<DirectRoute>(DirectRoute.Inbox)
     val currentRoute: StateFlow<DirectRoute> = _currentRoute.asStateFlow()
 
-    private val _myProfile = MutableStateFlow<DirectUserProfile?>(null)
-    val myProfile: StateFlow<DirectUserProfile?> = _myProfile.asStateFlow()
+    private val _activeProfileId = MutableStateFlow(DirectRepository.PRIMARY_PROFILE_ID)
+    val activeProfileId: StateFlow<String> = _activeProfileId.asStateFlow()
+
+    private val _allProfiles = MutableStateFlow<List<DirectUserProfile>>(emptyList())
+    val allProfiles: StateFlow<List<DirectUserProfile>> = _allProfiles.asStateFlow()
+
+    val myProfile: StateFlow<DirectUserProfile?> = combine(_allProfiles, _activeProfileId) { list, activeId ->
+        list.firstOrNull { it.id == activeId } ?: list.firstOrNull { it.isPrimaryIdentity } ?: list.firstOrNull()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     private val _conversations = MutableStateFlow<List<DirectConversation>>(emptyList())
     val conversations: StateFlow<List<DirectConversation>> = _conversations.asStateFlow()
@@ -93,23 +95,13 @@ class DirectViewModel(application: Application) : AndroidViewModel(application) 
     private val _inboxSearchQuery = MutableStateFlow("")
     val inboxSearchQuery: StateFlow<String> = _inboxSearchQuery.asStateFlow()
 
+    private val _globalSearchMessages = MutableStateFlow<List<DirectMessage>>(emptyList())
+    val globalSearchMessages: StateFlow<List<DirectMessage>> = _globalSearchMessages.asStateFlow()
+
     private val _activeMessages = MutableStateFlow<List<DirectMessage>>(emptyList())
     val activeMessages: StateFlow<List<DirectMessage>> = _activeMessages.asStateFlow()
 
-    private val _pendingFailedMessages = MutableStateFlow<List<DirectMessage>>(emptyList())
-    val pendingFailedMessages: StateFlow<List<DirectMessage>> = _pendingFailedMessages.asStateFlow()
-
-    private val _activeMessageLimit = MutableStateFlow(60)
-    val activeMessageLimit: StateFlow<Int> = _activeMessageLimit.asStateFlow()
-
-    private val _chatPresence = MutableStateFlow<List<DirectConversationPresence>>(emptyList())
-    val chatPresence: StateFlow<List<DirectConversationPresence>> = _chatPresence.asStateFlow()
-
-    private val _globalPresence = MutableStateFlow<Map<String, DirectGlobalPresence>>(emptyMap())
-    val globalPresence: StateFlow<Map<String, DirectGlobalPresence>> = _globalPresence.asStateFlow()
-
-    private val _discoveryResults = MutableStateFlow<List<DirectUserProfile>>(emptyList())
-    val discoveryResults: StateFlow<List<DirectUserProfile>> = _discoveryResults.asStateFlow()
+    private val _activeMessageLimit = MutableStateFlow(80)
 
     private val _blocks = MutableStateFlow<List<DirectBlockEntry>>(emptyList())
     val blocks: StateFlow<List<DirectBlockEntry>> = _blocks.asStateFlow()
@@ -120,11 +112,17 @@ class DirectViewModel(application: Application) : AndroidViewModel(application) 
     private val _connections = MutableStateFlow<List<DirectConnectionEntry>>(emptyList())
     val connections: StateFlow<List<DirectConnectionEntry>> = _connections.asStateFlow()
 
+    private val _favorites = MutableStateFlow<List<DirectFavoriteProfileEntry>>(emptyList())
+    val favorites: StateFlow<List<DirectFavoriteProfileEntry>> = _favorites.asStateFlow()
+
+    private val _recents = MutableStateFlow<List<DirectRecentProfileEntry>>(emptyList())
+    val recents: StateFlow<List<DirectRecentProfileEntry>> = _recents.asStateFlow()
+
     private val _bookmarks = MutableStateFlow<List<DirectBookmarkEntry>>(emptyList())
     val bookmarks: StateFlow<List<DirectBookmarkEntry>> = _bookmarks.asStateFlow()
 
-    private val _sessions = MutableStateFlow<List<DirectDeviceSession>>(emptyList())
-    val sessions: StateFlow<List<DirectDeviceSession>> = _sessions.asStateFlow()
+    private val _reports = MutableStateFlow<List<DirectReportRecord>>(emptyList())
+    val reports: StateFlow<List<DirectReportRecord>> = _reports.asStateFlow()
 
     private val _securityEvents = MutableStateFlow<List<DirectSecurityEvent>>(emptyList())
     val securityEvents: StateFlow<List<DirectSecurityEvent>> = _securityEvents.asStateFlow()
@@ -138,6 +136,15 @@ class DirectViewModel(application: Application) : AndroidViewModel(application) 
     private val _preferences = MutableStateFlow<Map<String, String>>(emptyMap())
     val preferences: StateFlow<Map<String, String>> = _preferences.asStateFlow()
 
+    private val _diagnostics = MutableStateFlow(DirectDiagnosticsSnapshot())
+    val diagnostics: StateFlow<DirectDiagnosticsSnapshot> = _diagnostics.asStateFlow()
+
+    private val _localBackups = MutableStateFlow<List<File>>(emptyList())
+    val localBackups: StateFlow<List<File>> = _localBackups.asStateFlow()
+
+    private val _backupPreview = MutableStateFlow<DirectBackupPreview?>(null)
+    val backupPreview: StateFlow<DirectBackupPreview?> = _backupPreview.asStateFlow()
+
     private val _statusBanner = MutableStateFlow<String?>(null)
     val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
 
@@ -150,199 +157,77 @@ class DirectViewModel(application: Application) : AndroidViewModel(application) 
     val voiceRecordingState: StateFlow<VoiceRecordingState> = voiceRecorder.recordingState
     val voicePlaybackState: StateFlow<VoicePlaybackState> = voiceRecorder.playbackState
 
-    val totalUnreadCount: StateFlow<Int> = conversations
-        .map { list ->
-            val uid = (authState.value as? DirectAuthState.SignedIn)?.uid ?: return@map 0
-            list.filter { uid !in it.archivedByUids }.sumOf { it.unreadFor(uid) }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+    val totalUnreadCount: StateFlow<Int> = combine(_conversations, _activeProfileId) { list, uid ->
+        list.filter { uid !in it.archivedByUids }.sumOf { it.unreadFor(uid) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
-    private var listenerJobs: List<Job> = emptyList()
-    private var chatJobs: List<Job> = emptyList()
-    private var heartbeatJob: Job? = null
-    private var typingClearJob: Job? = null
+    private var userObserverJobs: List<Job> = emptyList()
+    private var chatMessageJob: Job? = null
     private var voicePollJob: Job? = null
-    private var previousUnreadByConv: MutableMap<String, Int> = mutableMapOf()
-    private var activeListenersUid: String? = null
+    private var searchJob: Job? = null
 
     init {
         runCatching { DirectNotificationManager.ensureChannels(appContext) }
         viewModelScope.launch(Dispatchers.IO) {
-            _preferences.value = runCatching {
-                DirectPreferencesRegistry.loadValues(appContext)
-            }.getOrDefault(emptyMap())
+            _preferences.value = runCatching { DirectPreferencesStore.loadValues(appContext) }
+                .getOrElse { DirectPreferencesRegistry.loadValues(appContext) }
+            val syncedPrimary = repository.ensurePrimaryProfileSynced()
+            val savedActiveId = DirectPreferencesStore.getActiveProfileId(appContext)
+            val resolvedId = savedActiveId?.takeIf { repository.getProfileById(it) != null } ?: syncedPrimary.id
+            _activeProfileId.value = resolvedId
+            startProfileObservers(resolvedId)
+            refreshBackupsList()
         }
-        // Guarded listener activation: ONLY listen to Firestore when signed in!
+        // Observe live changes to MetaTools Profile tab (LocalProfileStore)
+        viewModelScope.launch(Dispatchers.IO) {
+            LocalProfileStore.profile.collect {
+                repository.ensurePrimaryProfileSynced()
+            }
+        }
+        // Always observe all local profiles & local reports
         viewModelScope.launch {
-            authState.collect { state ->
-                when (state) {
-                    is DirectAuthState.SignedIn -> {
-                        if (activeListenersUid != state.uid) {
-                            startUserListeners(state.uid)
-                        }
-                    }
-                    is DirectAuthState.SignedOut -> {
-                        stopAllListeners()
-                    }
-                    else -> Unit
-                }
-            }
+            repository.observeAllProfiles().collect { _allProfiles.value = it }
         }
-    }
-
-    private fun startUserListeners(uid: String) {
-        stopAllListeners()
-        activeListenersUid = uid
-        previousUnreadByConv.clear()
-
-        val profileJob = viewModelScope.launch {
-            repository.observeMyProfile(uid)
-                .catch { e -> handleFlowError(e, OperationType.GET, "publicProfiles/$uid") }
-                .collect { profile ->
-                    _myProfile.value = profile
-                    if (profile != null) {
-                        repository.updateGlobalPresence(
-                            online = true,
-                            visible = profile.showOnlineStatus && !profile.deactivated
-                        )
-                    }
-                }
-        }
-
-        val convJob = viewModelScope.launch {
-            repository.observeConversations(uid)
-                .catch { e -> handleFlowError(e, OperationType.LIST, "conversations") }
-                .collect { list ->
-                    maybeNotifyNewUnread(uid, list)
-                    _conversations.value = list
-                }
-        }
-
-        val presenceJob = viewModelScope.launch {
-            repository.observeVisiblePresence()
-                .catch { e -> handleFlowError(e, OperationType.LIST, "presence") }
-                .collect { map -> _globalPresence.value = map }
-        }
-
-        val blocksJob = viewModelScope.launch {
-            repository.observeBlocks(uid)
-                .catch { e -> handleFlowError(e, OperationType.LIST, "users/blocks") }
-                .collect { _blocks.value = it }
-        }
-
-        val restrictedJob = viewModelScope.launch {
-            repository.observeRestricted(uid)
-                .catch { e -> handleFlowError(e, OperationType.LIST, "users/restricted") }
-                .collect { _restricted.value = it }
-        }
-
-        val connJob = viewModelScope.launch {
-            repository.observeConnections(uid)
-                .catch { e -> handleFlowError(e, OperationType.LIST, "users/connections") }
-                .collect { _connections.value = it }
-        }
-
-        val bookmarksJob = viewModelScope.launch {
-            repository.observeBookmarks(uid)
-                .catch { e -> handleFlowError(e, OperationType.LIST, "users/bookmarks") }
-                .collect { _bookmarks.value = it }
-        }
-
-        val sessionsJob = viewModelScope.launch {
-            repository.observeSessions(uid)
-                .catch { e -> handleFlowError(e, OperationType.LIST, "users/sessions") }
-                .collect { _sessions.value = it }
-        }
-
-        val eventsJob = viewModelScope.launch {
-            repository.observeSecurityEvents(uid)
-                .catch { e -> handleFlowError(e, OperationType.LIST, "users/securityEvents") }
-                .collect { _securityEvents.value = it }
-        }
-
-        listenerJobs = listOf(profileJob, convJob, presenceJob, blocksJob, restrictedJob, connJob, bookmarksJob, sessionsJob, eventsJob)
-
         viewModelScope.launch {
-            repository.registerCurrentSession(localSessionId)
+            repository.observeReports().collect { _reports.value = it }
         }
+    }
 
-        heartbeatJob = viewModelScope.launch {
-            while (true) {
-                delay(45_000L)
-                val profile = _myProfile.value
-                val visible = profile?.showOnlineStatus != false && profile?.deactivated != true
-                repository.updateGlobalPresence(online = true, visible = visible)
+    private fun startProfileObservers(uid: String) {
+        userObserverJobs.forEach { it.cancel() }
+        userObserverJobs = listOf(
+            viewModelScope.launch {
+                repository.observeConversationsForUser(uid).collect { _conversations.value = it }
+            },
+            viewModelScope.launch {
+                repository.observeBlocks(uid).collect { _blocks.value = it }
+            },
+            viewModelScope.launch {
+                repository.observeRestricted(uid).collect { _restricted.value = it }
+            },
+            viewModelScope.launch {
+                repository.observeConnections(uid).collect { _connections.value = it }
+            },
+            viewModelScope.launch {
+                repository.observeFavorites(uid).collect { _favorites.value = it }
+            },
+            viewModelScope.launch {
+                repository.observeRecents(uid).collect { _recents.value = it }
+            },
+            viewModelScope.launch {
+                repository.observeBookmarks(uid).collect { _bookmarks.value = it }
+            },
+            viewModelScope.launch {
+                repository.observeSecurityEvents(uid).collect { _securityEvents.value = it }
             }
-        }
+        )
     }
 
-    private fun stopAllListeners() {
-        listenerJobs.forEach { it.cancel() }
-        listenerJobs = emptyList()
-        chatJobs.forEach { it.cancel() }
-        chatJobs = emptyList()
-        heartbeatJob?.cancel()
-        heartbeatJob = null
-        typingClearJob?.cancel()
-        typingClearJob = null
-        activeListenersUid = null
-        _myProfile.value = null
-        _conversations.value = emptyList()
-        _activeMessages.value = emptyList()
-        _pendingFailedMessages.value = emptyList()
-        _chatPresence.value = emptyList()
-        _globalPresence.value = emptyMap()
-        _discoveryResults.value = emptyList()
-        _blocks.value = emptyList()
-        _restricted.value = emptyList()
-        _connections.value = emptyList()
-        _bookmarks.value = emptyList()
-        _sessions.value = emptyList()
-        _securityEvents.value = emptyList()
-    }
-
-    private fun handleFlowError(error: Throwable, op: OperationType, path: String) {
-        val fsError = generateSequence(error) { it.cause }
-            .filterIsInstance<FirebaseFirestoreException>()
-            .firstOrNull()
-        if (error is CancellationException && fsError == null) throw error
-        _errorMessage.value = DirectErrorHandler.handleFirestoreError(error, op, path)
-    }
-
-    private fun maybeNotifyNewUnread(uid: String, nextList: List<DirectConversation>) {
-        val activeChatId = (_currentRoute.value as? DirectRoute.Chat)?.conversationId
-            ?.takeIf { _isOverlayOpen.value }
-        val hideLockScreen = _preferences.value["notifications_alerts_ch_preview_0"]?.toBooleanStrictOrNull() ?: true
-
-        nextList.forEach { conv ->
-            val prev = previousUnreadByConv[conv.id]
-            val unread = conv.unreadFor(uid)
-            if (prev != null && unread > prev && conv.id != activeChatId && conv.lastMessageSenderUid != uid) {
-                val muted = uid in conv.mutedByUids
-                val channel = when {
-                    conv.requestState == RequestState.PENDING.name -> DirectNotificationManager.CH_REQUESTS
-                    conv.lastMessageType == MessageType.VOICE.name -> DirectNotificationManager.CH_VOICE
-                    conv.lastMessageType == MessageType.PHOTO.name || conv.lastMessageType == MessageType.VIDEO.name -> DirectNotificationManager.CH_MEDIA
-                    else -> DirectNotificationManager.CH_MESSAGES
-                }
-                DirectNotificationManager.showMessageNotification(
-                    context = appContext,
-                    conversationId = conv.id,
-                    senderName = conv.peerDisplayName(uid),
-                    previewText = conv.lastMessagePreview.ifBlank { "New message" },
-                    channelId = channel,
-                    hidePreviewOnLockScreen = hideLockScreen,
-                    muted = muted
-                )
-            }
-            previousUnreadByConv[conv.id] = unread
-        }
-    }
-
-    // ─── Navigation & Auth ───────────────────────────────────────────────────────
+    // ─── Navigation ──────────────────────────────────────────────────────────────
 
     fun openDirect(initialConversationId: String? = null) {
         _isOverlayOpen.value = true
+        viewModelScope.launch(Dispatchers.IO) { repository.ensurePrimaryProfileSynced() }
         if (!initialConversationId.isNullOrBlank()) {
             openConversation(initialConversationId)
         } else {
@@ -352,30 +237,41 @@ class DirectViewModel(application: Application) : AndroidViewModel(application) 
 
     fun openUsersHub() {
         _isOverlayOpen.value = true
+        viewModelScope.launch(Dispatchers.IO) { repository.ensurePrimaryProfileSynced() }
         _currentRoute.value = DirectRoute.UsersHub
     }
 
     fun navigateTo(route: DirectRoute) {
-        if (route is DirectRoute.Chat) {
-            openConversation(route.conversationId)
-        } else {
-            stopChatListeners()
-            _currentRoute.value = route
+        when (route) {
+            is DirectRoute.Chat -> openConversation(route.conversationId)
+            DirectRoute.Diagnostics -> {
+                stopChatListeners()
+                _currentRoute.value = route
+                refreshDiagnostics()
+            }
+            DirectRoute.BackupRestore -> {
+                stopChatListeners()
+                _currentRoute.value = route
+                refreshBackupsList()
+            }
+            else -> {
+                stopChatListeners()
+                _currentRoute.value = route
+            }
         }
     }
 
     fun navigateBack(): Boolean {
-        return when (_currentRoute.value) {
+        return when (val r = _currentRoute.value) {
             is DirectRoute.MediaGallery -> {
-                val cid = (_currentRoute.value as DirectRoute.MediaGallery).conversationId
-                _currentRoute.value = DirectRoute.Chat(cid)
+                _currentRoute.value = DirectRoute.Chat(r.conversationId)
                 true
             }
-            is DirectRoute.SettingsBrowser -> {
+            DirectRoute.SettingsBrowser, DirectRoute.Diagnostics, DirectRoute.BackupRestore -> {
                 _currentRoute.value = DirectRoute.UsersHub
                 true
             }
-            is DirectRoute.Chat, is DirectRoute.Discovery, is DirectRoute.UsersHub -> {
+            is DirectRoute.Chat, DirectRoute.Discovery, DirectRoute.UsersHub -> {
                 stopChatListeners()
                 _currentRoute.value = DirectRoute.Inbox
                 true
@@ -393,144 +289,173 @@ class DirectViewModel(application: Application) : AndroidViewModel(application) 
         _isOverlayOpen.value = false
     }
 
-    fun tryAutoSignIn(activityContext: Context) {
-        if (authState.value is DirectAuthState.SignedIn) return
-        viewModelScope.launch {
-            authManager.attemptAutoSignIn(activityContext)
-        }
-    }
-
-    fun signInWithGoogle(activityContext: Context) {
-        viewModelScope.launch {
-            _errorMessage.value = null
-            val res = authManager.signInWithGoogle(activityContext)
-            res.onSuccess {
-                _statusBanner.value = "Signed in as ${it.displayName ?: "MetaTools User"}."
-            }.onFailure {
-                _errorMessage.value = it.message ?: "Google Sign-In failed."
-            }
-        }
-    }
-
-    fun signOut() {
-        viewModelScope.launch {
-            val uid = (authState.value as? DirectAuthState.SignedIn)?.uid
-            if (uid != null) {
-                runCatching { repository.updateGlobalPresence(online = false, visible = false) }
-                runCatching { repository.revokeSession(localSessionId) }
-            }
-            stopAllListeners()
-            authManager.signOut()
-            _statusBanner.value = "Signed out of MetaTools Direct."
-        }
-    }
-
     fun clearBanners() {
         _statusBanner.value = null
         _errorMessage.value = null
     }
 
-    // ─── Profile & Discovery ─────────────────────────────────────────────────────
+    // ─── Local Profiles (Single Identity Source) ─────────────────────────────────
 
-    fun saveProfile(
+    fun switchActiveProfile(profileId: String) {
+        if (profileId == _activeProfileId.value) return
+        viewModelScope.launch {
+            stopChatListeners()
+            _activeProfileId.value = profileId
+            DirectPreferencesStore.setActiveProfileId(appContext, profileId)
+            startProfileObservers(profileId)
+            val target = _allProfiles.value.firstOrNull { it.id == profileId }
+            _statusBanner.value = "Switched active local profile to ${target?.displayName ?: "profile"}."
+        }
+    }
+
+    suspend fun checkUsernameAvailability(username: String, profileId: String = _activeProfileId.value): Result<Boolean> =
+        repository.isUsernameAvailable(username, profileId)
+
+    fun saveActiveProfile(
         displayName: String,
         username: String,
         bio: String,
-        avatarBase64: String,
+        avatarFilePath: String,
+        avatarPresetIndex: Int,
         visibility: ProfileVisibility,
         discoverable: Boolean,
-        showOnlineStatus: Boolean,
-        showLastSeen: Boolean,
-        showTypingIndicator: Boolean,
-        showActivityStatus: Boolean,
         allowMessageRequests: MessagePermission,
         readReceiptsEnabled: Boolean,
         minorSafeMode: Boolean
     ) {
+        val pid = _activeProfileId.value
         viewModelScope.launch {
             _busy.value = true
             _errorMessage.value = null
-            val result = repository.saveProfileWithUsername(
-                displayName, username, bio, avatarBase64, visibility,
-                discoverable, showOnlineStatus, showLastSeen, showTypingIndicator,
-                showActivityStatus, allowMessageRequests, readReceiptsEnabled, minorSafeMode
-            )
-            _busy.value = false
-            result.onSuccess {
-                _myProfile.value = it
-                _statusBanner.value = "Profile saved (@${it.username})."
+            repository.saveProfile(
+                profileId = pid,
+                displayName = displayName,
+                rawUsername = username,
+                bio = bio,
+                avatarFilePath = avatarFilePath,
+                avatarPresetIndex = avatarPresetIndex,
+                visibility = visibility,
+                discoverable = discoverable,
+                allowMessageRequests = allowMessageRequests,
+                readReceiptsEnabled = readReceiptsEnabled,
+                minorSafeMode = minorSafeMode
+            ).onSuccess {
+                _statusBanner.value = "Local profile saved (@${it.username})."
             }.onFailure {
-                _errorMessage.value = it.message ?: "Could not save profile."
+                _errorMessage.value = it.message ?: "Could not save local profile."
             }
+            _busy.value = false
         }
     }
 
-    fun deactivateAccount() {
-        val current = _myProfile.value ?: return
-        saveProfile(
-            displayName = current.displayName,
-            username = current.username,
-            bio = current.bio,
-            avatarBase64 = current.avatarBase64,
-            visibility = ProfileVisibility.PRIVATE,
-            discoverable = false,
-            showOnlineStatus = false,
-            showLastSeen = false,
-            showTypingIndicator = false,
-            showActivityStatus = false,
-            allowMessageRequests = MessagePermission.NOBODY,
-            readReceiptsEnabled = false,
-            minorSafeMode = true
-        )
-        viewModelScope.launch {
-            repository.saveProfileWithUsername(
-                current.displayName, current.username, current.bio, current.avatarBase64,
-                ProfileVisibility.PRIVATE, false, false, false, false, false,
-                MessagePermission.NOBODY, false, true, deactivated = true
-            )
-            repository.logSecurityEvent("Account deactivated", "Profile hidden from discovery and presence.", "WARNING")
-            signOut()
+    fun saveAvatarFromUri(uri: Uri) {
+        val current = myProfile.value ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            _busy.value = true
+            val (name, mime, _) = DirectMediaManager.queryMetadata(appContext, uri)
+            if (current.isPrimaryIdentity) {
+                val ok = LocalProfileStore.saveAvatarFromUri(appContext, uri)
+                if (ok) {
+                    repository.ensurePrimaryProfileSynced()
+                    _statusBanner.value = "Profile photo updated locally."
+                } else {
+                    _errorMessage.value = "Could not load selected photo."
+                }
+            } else {
+                DirectMediaManager.saveImageFromUri(
+                    appContext, uri, name, mime, MediaQuality.STANDARD, avatarMode = true
+                ).onSuccess { payload ->
+                    repository.saveProfile(
+                        profileId = current.id,
+                        displayName = current.displayName,
+                        rawUsername = current.username,
+                        bio = current.bio,
+                        avatarFilePath = payload.localFilePath,
+                        avatarPresetIndex = current.avatarPresetIndex,
+                        visibility = ProfileVisibility.fromRaw(current.visibility),
+                        discoverable = current.discoverable,
+                        allowMessageRequests = MessagePermission.fromRaw(current.allowMessageRequests),
+                        readReceiptsEnabled = current.readReceiptsEnabled,
+                        minorSafeMode = current.minorSafeMode
+                    )
+                    _statusBanner.value = "Local profile photo updated."
+                }.onFailure {
+                    _errorMessage.value = it.message ?: "Could not save avatar."
+                }
+            }
+            _busy.value = false
         }
     }
 
-    suspend fun checkUsernameAvailability(username: String): Result<Boolean> =
-        repository.isUsernameAvailable(username)
-
-    fun searchDiscovery(query: String) {
+    fun createLocalProfile(
+        displayName: String,
+        username: String,
+        bio: String,
+        visibility: ProfileVisibility,
+        allowMessageRequests: MessagePermission
+    ) {
         viewModelScope.launch {
             _busy.value = true
-            val res = repository.searchDiscoverableProfiles(query)
+            repository.createLocalProfile(displayName, username, bio, visibility, allowMessageRequests)
+                .onSuccess {
+                    _statusBanner.value = "Created local profile @${it.username} on this device."
+                }
+                .onFailure {
+                    _errorMessage.value = it.message ?: "Could not create local profile."
+                }
             _busy.value = false
-            val blockedIds = _blocks.value.map { it.blockedUid }.toSet()
-            res.onSuccess { list ->
-                _discoveryResults.value = list.filter { it.id !in blockedIds }
-            }.onFailure {
-                _errorMessage.value = it.message ?: "Unable to load profiles."
+        }
+    }
+
+    fun deleteSecondaryProfile(profileId: String) {
+        viewModelScope.launch {
+            if (_activeProfileId.value == profileId) {
+                switchActiveProfile(DirectRepository.PRIMARY_PROFILE_ID)
             }
+            repository.deleteSecondaryProfile(profileId)
+                .onSuccess { _statusBanner.value = "Local profile deleted." }
+                .onFailure { _errorMessage.value = it.message }
+        }
+    }
+
+    fun toggleFavoriteProfile(profileId: String) {
+        val uid = _activeProfileId.value
+        val isFav = _favorites.value.any { it.profileId == profileId }
+        viewModelScope.launch {
+            repository.toggleFavoriteProfile(uid, profileId, isFav)
+        }
+    }
+
+    fun recordViewedProfile(profileId: String) {
+        val uid = _activeProfileId.value
+        viewModelScope.launch {
+            repository.recordViewedProfile(uid, profileId)
         }
     }
 
     fun startChatWithProfile(peer: DirectUserProfile) {
-        val myUid = (authState.value as? DirectAuthState.SignedIn)?.uid ?: return
-        val mine = _myProfile.value ?: DirectUserProfile(
-            id = myUid,
-            username = "user_${myUid.take(6)}",
-            displayName = (authState.value as? DirectAuthState.SignedIn)?.displayName ?: "MetaTools User"
-        )
-        val connected = _connections.value.any { it.targetUid == peer.id && it.status == "CONNECTED" }
+        val mine = myProfile.value ?: return
+        if (peer.id == mine.id) {
+            _errorMessage.value = "Switch active profile or choose another local MetaTools profile."
+            return
+        }
+        val isBlocked = _blocks.value.any { it.blockedUid == peer.id }
+        val isConnected = _connections.value.any { it.targetUid == peer.id && it.status == "CONNECTED" }
         viewModelScope.launch {
             _busy.value = true
-            val res = repository.getOrCreateDirectConversation(mine, peer, connected)
+            repository.recordViewedProfile(mine.id, peer.id)
+            repository.getOrCreateDirectConversation(mine, peer, isBlocked, isConnected)
+                .onSuccess { conv ->
+                    openConversation(conv.id)
+                }
+                .onFailure {
+                    _errorMessage.value = it.message ?: "Unable to start local conversation."
+                }
             _busy.value = false
-            res.onSuccess { conv ->
-                openConversation(conv.id)
-            }.onFailure {
-                _errorMessage.value = it.message ?: "Unable to open conversation."
-            }
         }
     }
 
-    // ─── Conversations & Messages ────────────────────────────────────────────────
+    // ─── Inbox & Search ──────────────────────────────────────────────────────────
 
     fun setInboxFilter(filter: DirectInboxFilter) {
         _inboxFilter.value = filter
@@ -538,136 +463,89 @@ class DirectViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setInboxSearchQuery(query: String) {
         _inboxSearchQuery.value = query
+        searchJob?.cancel()
+        if (query.isBlank()) {
+            _globalSearchMessages.value = emptyList()
+            return
+        }
+        searchJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(180L)
+            _globalSearchMessages.value = repository.searchAllMessages(query)
+        }
     }
 
     fun openConversation(conversationId: String) {
-        val uid = (authState.value as? DirectAuthState.SignedIn)?.uid ?: return
+        val uid = _activeProfileId.value
         stopChatListeners()
-        _activeMessageLimit.value = 60
+        _activeMessageLimit.value = 80
         _currentRoute.value = DirectRoute.Chat(conversationId)
 
-        val msgJob = viewModelScope.launch {
-            repository.observeMessages(conversationId, uid, _activeMessageLimit.value)
-                .catch { e -> handleFlowError(e, OperationType.LIST, "conversations/$conversationId/messages") }
-                .collect { msgs ->
-                    _activeMessages.value = msgs
-                    markUnreadMessagesRead(conversationId, uid, msgs)
-                }
+        chatMessageJob = viewModelScope.launch {
+            repository.observeMessages(conversationId, _activeMessageLimit.value).collect { msgs ->
+                _activeMessages.value = msgs
+                markUnreadReadLocally(conversationId, uid, msgs)
+            }
         }
-        val presJob = viewModelScope.launch {
-            repository.observeChatPresence(conversationId, uid)
-                .catch { e -> handleFlowError(e, OperationType.LIST, "conversations/$conversationId/presence") }
-                .collect { _chatPresence.value = it }
-        }
-        chatJobs = listOf(msgJob, presJob)
-
-        val conv = _conversations.value.firstOrNull { it.id == conversationId }
-        if (conv != null && conv.unreadFor(uid) > 0) {
-            viewModelScope.launch { repository.setUnreadCount(conv, uid, 0L) }
+        viewModelScope.launch {
+            repository.setUnreadCount(conversationId, uid, 0L)
         }
     }
 
     fun loadOlderMessages(conversationId: String) {
-        val uid = (authState.value as? DirectAuthState.SignedIn)?.uid ?: return
-        _activeMessageLimit.value = (_activeMessageLimit.value + 50).coerceAtMost(500)
-        chatJobs.firstOrNull()?.cancel()
-        val msgJob = viewModelScope.launch {
-            repository.observeMessages(conversationId, uid, _activeMessageLimit.value)
-                .catch { e -> handleFlowError(e, OperationType.LIST, "conversations/$conversationId/messages") }
-                .collect { _activeMessages.value = it }
+        _activeMessageLimit.value = (_activeMessageLimit.value + 60).coerceAtMost(1000)
+        chatMessageJob?.cancel()
+        chatMessageJob = viewModelScope.launch {
+            repository.observeMessages(conversationId, _activeMessageLimit.value).collect { msgs ->
+                _activeMessages.value = msgs
+            }
         }
-        chatJobs = listOfNotNull(msgJob, chatJobs.getOrNull(1))
+    }
+
+    fun saveDraft(conversationId: String, draft: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.updateConversationDraft(conversationId, draft)
+        }
     }
 
     private fun stopChatListeners() {
-        val activeConvId = (_currentRoute.value as? DirectRoute.Chat)?.conversationId
-        val activeConv = activeConvId?.let { id -> _conversations.value.firstOrNull { it.id == id } }
-        if (activeConv != null) {
-            viewModelScope.launch {
-                repository.updateChatActivity(activeConv.id, activeConv.memberUids, DirectActivityType.NONE)
-            }
-        }
-        chatJobs.forEach { it.cancel() }
-        chatJobs = emptyList()
+        chatMessageJob?.cancel()
+        chatMessageJob = null
         _activeMessages.value = emptyList()
-        _chatPresence.value = emptyList()
         _pendingAttachment.value = null
     }
 
-    private fun markUnreadMessagesRead(conversationId: String, myUid: String, messages: List<DirectMessage>) {
-        val readEnabled = _myProfile.value?.readReceiptsEnabled != false
+    private fun markUnreadReadLocally(conversationId: String, myUid: String, messages: List<DirectMessage>) {
+        val readEnabled = myProfile.value?.readReceiptsEnabled != false
         if (!readEnabled) return
-        val unread = messages.filter { it.senderUid != myUid && myUid !in it.readByUids }.takeLast(15)
+        val unread = messages.filter { it.senderUid != myUid && myUid !in it.readByUids }
         if (unread.isEmpty()) return
         viewModelScope.launch {
-            unread.forEach { repository.markMessageRead(conversationId, it) }
-            val conv = _conversations.value.firstOrNull { it.id == conversationId }
-            if (conv != null && conv.unreadFor(myUid) > 0) {
-                repository.setUnreadCount(conv, myUid, 0L)
-            }
+            unread.forEach { repository.markMessageRead(myUid, it.id) }
+            repository.setUnreadCount(conversationId, myUid, 0L)
         }
     }
 
-    fun reportActivity(conversation: DirectConversation, activity: DirectActivityType) {
-        val showTyping = _myProfile.value?.showTypingIndicator != false
-        val showActivity = _myProfile.value?.showActivityStatus != false
-        if (activity == DirectActivityType.TYPING && !showTyping) return
-        if (activity != DirectActivityType.TYPING && activity != DirectActivityType.NONE && !showActivity) return
-
-        viewModelScope.launch {
-            repository.updateChatActivity(conversation.id, conversation.memberUids, activity)
-        }
-        typingClearJob?.cancel()
-        if (activity != DirectActivityType.NONE) {
-            typingClearJob = viewModelScope.launch {
-                delay(4_500L)
-                repository.updateChatActivity(conversation.id, conversation.memberUids, DirectActivityType.NONE)
-            }
-        }
-    }
+    // ─── Sending Text, Media & Voice (Local) ─────────────────────────────────────
 
     fun sendTextMessage(conversation: DirectConversation, text: String, replyTo: DirectMessage? = null) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
-        val myUid = (authState.value as? DirectAuthState.SignedIn)?.uid ?: return
+        val myUid = _activeProfileId.value
         val tempId = "msg_${UUID.randomUUID()}"
-        val optimistic = DirectMessage(
-            id = tempId,
-            conversationId = conversation.id,
-            memberUids = conversation.memberUids,
-            senderUid = myUid,
-            clientTempId = tempId,
-            type = MessageType.TEXT.name,
-            text = trimmed,
-            status = MessageStatus.SENDING.name,
-            replyToMessageId = replyTo?.id.orEmpty(),
-            replyToPreview = replyTo?.let { it.text.ifBlank { it.type } }.orEmpty()
-        )
-        _pendingFailedMessages.value = _pendingFailedMessages.value + optimistic
         viewModelScope.launch {
-            reportActivity(conversation, DirectActivityType.SENDING_MESSAGE)
-            val res = repository.sendMessage(
+            repository.sendMessage(
+                myUid = myUid,
                 conversation = conversation,
                 type = MessageType.TEXT,
                 text = trimmed,
                 replyToMessage = replyTo,
                 clientTempId = tempId
-            )
-            res.onSuccess {
-                _pendingFailedMessages.value = _pendingFailedMessages.value.filterNot { m -> m.clientTempId == tempId }
-                reportActivity(conversation, DirectActivityType.NONE)
+            ).onSuccess {
+                maybePostLocalNotification(conversation, myUid, trimmed, DirectNotificationManager.CH_MESSAGES)
             }.onFailure { err ->
-                _pendingFailedMessages.value = _pendingFailedMessages.value.map { m ->
-                    if (m.clientTempId == tempId) m.copy(status = MessageStatus.FAILED.name) else m
-                }
-                _errorMessage.value = err.message ?: "Message failed to send."
+                _errorMessage.value = err.message ?: "Failed to save message locally."
             }
         }
-    }
-
-    fun retryFailedMessage(conversation: DirectConversation, failed: DirectMessage) {
-        _pendingFailedMessages.value = _pendingFailedMessages.value.filterNot { it.clientTempId == failed.clientTempId }
-        sendTextMessage(conversation, failed.text)
     }
 
     fun stageAttachmentFromUri(uri: Uri) {
@@ -698,46 +576,52 @@ class DirectViewModel(application: Application) : AndroidViewModel(application) 
 
     fun sendPendingAttachment(conversation: DirectConversation, caption: String, replyTo: DirectMessage? = null) {
         val att = _pendingAttachment.value ?: return
-        viewModelScope.launch {
+        val myUid = _activeProfileId.value
+        viewModelScope.launch(Dispatchers.IO) {
             _busy.value = true
-            reportActivity(conversation, DirectActivityType.UPLOADING_MEDIA)
             val uri = Uri.parse(att.uriString)
             val payloadRes = when (att.type) {
-                MessageType.PHOTO -> DirectMediaManager.encodeImageFromUri(
-                    appContext, uri, att.fileName, att.quality
+                MessageType.PHOTO -> DirectMediaManager.saveImageFromUri(
+                    appContext, uri, att.fileName, att.mimeType, att.quality
                 )
-                MessageType.VIDEO -> DirectMediaManager.prepareVideoPayload(
+                MessageType.VIDEO -> DirectMediaManager.saveVideoFromUri(
                     appContext, uri, att.fileName, att.mimeType, att.originalSizeBytes, att.quality
                 )
-                else -> DirectMediaManager.encodeImageFromUri(appContext, uri, att.fileName, att.quality)
+                else -> DirectMediaManager.saveImageFromUri(
+                    appContext, uri, att.fileName, att.mimeType, att.quality
+                )
             }
             payloadRes.onSuccess { payload ->
-                val sendRes = repository.sendMessage(
+                repository.sendMessage(
+                    myUid = myUid,
                     conversation = conversation,
                     type = att.type,
                     text = caption,
                     mediaPayload = payload,
                     mediaQuality = att.quality,
+                    mediaDurationMs = payload.durationMs,
                     replyToMessage = replyTo
-                )
-                sendRes.onSuccess {
+                ).onSuccess {
                     _pendingAttachment.value = null
                     if (payload.storageNote.isNotBlank()) _statusBanner.value = payload.storageNote
-                }.onFailure { _errorMessage.value = it.message ?: "Media send failed." }
+                    maybePostLocalNotification(
+                        conversation,
+                        myUid,
+                        if (att.type == MessageType.VIDEO) "Saved video attachment" else "Saved photo attachment",
+                        DirectNotificationManager.CH_MEDIA
+                    )
+                }.onFailure { _errorMessage.value = it.message ?: "Could not save media message." }
             }.onFailure {
-                _errorMessage.value = it.message ?: "Could not prepare media."
+                _errorMessage.value = it.message ?: "Could not save media file."
             }
             _busy.value = false
-            reportActivity(conversation, DirectActivityType.NONE)
         }
     }
 
     // ─── Voice Notes ─────────────────────────────────────────────────────────────
 
-    fun startVoiceRecording(conversation: DirectConversation) {
-        val res = voiceRecorder.startRecording()
-        res.onSuccess {
-            reportActivity(conversation, DirectActivityType.RECORDING_VOICE)
+    fun startVoiceRecording() {
+        voiceRecorder.startRecording().onSuccess {
             voicePollJob?.cancel()
             voicePollJob = viewModelScope.launch {
                 while (voiceRecorder.recordingState.value.recording) {
@@ -750,10 +634,9 @@ class DirectViewModel(application: Application) : AndroidViewModel(application) 
 
     fun toggleVoicePause() = voiceRecorder.togglePauseResume()
 
-    fun cancelVoiceRecording(conversation: DirectConversation) {
+    fun cancelVoiceRecording() {
         voicePollJob?.cancel()
         voiceRecorder.cancelRecording()
-        reportActivity(conversation, DirectActivityType.NONE)
     }
 
     fun finishVoiceForPreview() {
@@ -763,22 +646,20 @@ class DirectViewModel(application: Application) : AndroidViewModel(application) 
 
     fun sendVoiceNote(conversation: DirectConversation, replyTo: DirectMessage? = null) {
         val state = voiceRecorder.recordingState.value
-        val file = state.outputFilePath?.let(::File) ?: return
+        val file = voiceRecorder.consumePreviewKeepingFile() ?: return
+        val myUid = _activeProfileId.value
         viewModelScope.launch {
             _busy.value = true
-            val base64 = voiceRecorder.encodeVoiceBase64(file)
-            val note = if (base64 == null) {
-                "Voice clip (${DirectMediaManager.formatBytes(file.length())}) exceeded inline Firestore limit; stored locally."
-            } else ""
-            val payload = com.example.data.direct.EncodedMediaPayload(
-                mediaBase64 = base64.orEmpty(),
-                thumbBase64 = "",
+            val payload = com.example.data.direct.LocalMediaPayload(
+                localFilePath = file.absolutePath,
+                thumbFilePath = "",
                 mimeType = "audio/mp4",
                 fileName = file.name,
                 sizeBytes = file.length(),
-                storageNote = note
+                durationMs = state.durationMs
             )
             repository.sendMessage(
+                myUid = myUid,
                 conversation = conversation,
                 type = MessageType.VOICE,
                 text = "",
@@ -787,20 +668,18 @@ class DirectViewModel(application: Application) : AndroidViewModel(application) 
                 mediaDurationMs = state.durationMs,
                 replyToMessage = replyTo
             ).onSuccess {
-                voiceRecorder.clearPreview()
-                if (note.isNotBlank()) _statusBanner.value = note
+                maybePostLocalNotification(conversation, myUid, "Saved voice note", DirectNotificationManager.CH_VOICE)
             }.onFailure {
-                _errorMessage.value = it.message ?: "Could not send voice note."
+                _errorMessage.value = it.message ?: "Could not save voice note."
             }
             _busy.value = false
-            reportActivity(conversation, DirectActivityType.NONE)
         }
     }
 
     fun playVoiceMessage(message: DirectMessage) {
-        val file = voiceRecorder.materializeBase64ToCache(message.id, message.mediaBase64)
-        if (file == null) {
-            _errorMessage.value = "Audio payload not attached to this message."
+        val file = message.mediaLocalPath.takeIf { it.isNotBlank() }?.let(::File)
+        if (file == null || !file.exists()) {
+            _errorMessage.value = "Voice recording file is missing from local storage."
             return
         }
         voiceRecorder.playFile(message.id, file)
@@ -815,76 +694,95 @@ class DirectViewModel(application: Application) : AndroidViewModel(application) 
     fun seekVoice(posMs: Int) = voiceRecorder.seekTo(posMs)
     fun cycleVoiceSpeed() = voiceRecorder.cycleSpeed()
 
-    // ─── Message & Conversation Actions ──────────────────────────────────────────
+    // ─── Message & Conversation Operations ───────────────────────────────────────
 
-    fun editMessage(cid: String, messageId: String, newText: String) {
+    fun editMessage(messageId: String, newText: String) {
         viewModelScope.launch {
-            repository.editMessageText(cid, messageId, newText)
+            repository.editMessageText(messageId, newText)
                 .onFailure { _errorMessage.value = it.message }
         }
     }
 
-    fun deleteForEveryone(cid: String, messageId: String) {
+    fun deleteForMe(message: DirectMessage) {
+        val myUid = _activeProfileId.value
         viewModelScope.launch {
-            repository.deleteMessageForEveryone(cid, messageId)
+            repository.deleteMessageForMe(myUid, message.id)
                 .onFailure { _errorMessage.value = it.message }
         }
     }
 
-    fun deleteForMe(cid: String, message: DirectMessage) {
+    fun deleteMessageContentLocally(messageId: String) {
         viewModelScope.launch {
-            repository.deleteMessageForMe(cid, message)
+            repository.deleteMessageContentLocally(messageId)
                 .onFailure { _errorMessage.value = it.message }
         }
     }
 
-    fun reactToMessage(cid: String, message: DirectMessage, emoji: String) {
+    fun reactToMessage(message: DirectMessage, emoji: String) {
+        val myUid = _activeProfileId.value
         viewModelScope.launch {
-            repository.toggleReaction(cid, message, emoji)
+            repository.toggleReaction(myUid, message.id, emoji)
                 .onFailure { _errorMessage.value = it.message }
         }
     }
 
-    fun togglePinMessage(cid: String, message: DirectMessage) {
+    fun togglePinMessage(message: DirectMessage) {
         viewModelScope.launch {
-            repository.togglePinMessage(cid, message)
+            repository.togglePinMessage(message.id)
                 .onFailure { _errorMessage.value = it.message }
         }
     }
 
-    fun bookmarkMessage(cid: String, message: DirectMessage, senderName: String) {
+    fun bookmarkMessage(conversationId: String, message: DirectMessage, senderName: String) {
+        val myUid = _activeProfileId.value
         viewModelScope.launch {
-            repository.bookmarkMessage(cid, message, senderName)
-                .onSuccess { _statusBanner.value = "Message bookmarked." }
+            repository.bookmarkMessage(myUid, conversationId, message, senderName)
+                .onSuccess { _statusBanner.value = "Message bookmarked locally." }
                 .onFailure { _errorMessage.value = it.message }
         }
     }
 
     fun forwardMessage(targetConv: DirectConversation, original: DirectMessage, fromName: String) {
+        val myUid = _activeProfileId.value
         viewModelScope.launch {
             repository.sendMessage(
+                myUid = myUid,
                 conversation = targetConv,
                 type = MessageType.fromRaw(original.type),
                 text = original.text,
+                mediaPayload = if (original.mediaLocalPath.isNotBlank()) {
+                    com.example.data.direct.LocalMediaPayload(
+                        localFilePath = original.mediaLocalPath,
+                        thumbFilePath = original.mediaThumbLocalPath,
+                        mimeType = original.mediaMimeType,
+                        fileName = original.mediaFileName,
+                        sizeBytes = original.mediaSizeBytes,
+                        durationMs = original.mediaDurationMs
+                    )
+                } else null,
                 forwardedFrom = fromName
             ).onSuccess {
-                _statusBanner.value = "Forwarded to ${targetConv.peerDisplayName((authState.value as? DirectAuthState.SignedIn)?.uid.orEmpty())}."
+                _statusBanner.value = "Forwarded locally to ${targetConv.peerDisplayName(myUid)}."
             }.onFailure { _errorMessage.value = it.message }
         }
     }
 
     fun toggleConversationFlag(conversation: DirectConversation, field: String) {
+        val myUid = _activeProfileId.value
         viewModelScope.launch {
-            repository.toggleConversationListFlag(conversation, field)
+            repository.toggleConversationFlag(myUid, conversation.id, field)
                 .onFailure { _errorMessage.value = it.message }
         }
     }
 
+    fun markConversationRead(conversation: DirectConversation) {
+        val myUid = _activeProfileId.value
+        viewModelScope.launch { repository.setUnreadCount(conversation.id, myUid, 0L) }
+    }
+
     fun markConversationUnread(conversation: DirectConversation) {
-        val uid = (authState.value as? DirectAuthState.SignedIn)?.uid ?: return
-        viewModelScope.launch {
-            repository.setUnreadCount(conversation, uid, 1L)
-        }
+        val myUid = _activeProfileId.value
+        viewModelScope.launch { repository.setUnreadCount(conversation.id, myUid, 1L) }
     }
 
     fun respondToRequest(conversationId: String, accept: Boolean) {
@@ -893,126 +791,303 @@ class DirectViewModel(application: Application) : AndroidViewModel(application) 
                 conversationId,
                 if (accept) RequestState.ACCEPTED else RequestState.DECLINED
             ).onSuccess {
-                _statusBanner.value = if (accept) "Request accepted." else "Request declined."
+                _statusBanner.value = if (accept) "Local request accepted." else "Local request declined."
             }.onFailure { _errorMessage.value = it.message }
         }
     }
 
     fun clearConversation(conversation: DirectConversation) {
+        val myUid = _activeProfileId.value
         viewModelScope.launch {
-            repository.clearConversationForMe(conversation)
-                .onSuccess { _statusBanner.value = "Conversation cleared on your account." }
+            repository.clearConversationForMe(myUid, conversation.id)
+                .onSuccess { _statusBanner.value = "Conversation history cleared locally." }
                 .onFailure { _errorMessage.value = it.message }
         }
     }
 
-    // ─── Safety, Sessions & Reports ──────────────────────────────────────────────
+    fun deleteConversation(conversation: DirectConversation) {
+        viewModelScope.launch {
+            repository.deleteConversationPermanently(conversation.id)
+                .onSuccess {
+                    if ((_currentRoute.value as? DirectRoute.Chat)?.conversationId == conversation.id) {
+                        _currentRoute.value = DirectRoute.Inbox
+                    }
+                    _statusBanner.value = "Conversation deleted permanently from device."
+                }
+                .onFailure { _errorMessage.value = it.message }
+        }
+    }
+
+    fun exportConversation(conversation: DirectConversation) {
+        val myUid = _activeProfileId.value
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.exportConversationTranscript(myUid, conversation)
+                .onSuccess { file ->
+                    runCatching {
+                        val uri = FileProvider.getUriForFile(appContext, "${appContext.packageName}.fileprovider", file)
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        appContext.startActivity(Intent.createChooser(intent, "Export Chat Transcript").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                    _statusBanner.value = "Exported ${file.name}"
+                }
+                .onFailure { _errorMessage.value = it.message ?: "Export failed." }
+        }
+    }
+
+    // ─── Safety & Local Reporting ────────────────────────────────────────────────
 
     fun blockUser(targetUid: String, username: String, displayName: String, reason: String = "") {
+        val myUid = _activeProfileId.value
         viewModelScope.launch {
-            repository.blockUser(targetUid, username, displayName, reason)
-                .onSuccess { _statusBanner.value = "@$username blocked." }
+            repository.blockUser(myUid, targetUid, username, displayName, reason)
+                .onSuccess { _statusBanner.value = "@$username blocked locally." }
                 .onFailure { _errorMessage.value = it.message }
         }
     }
 
     fun unblockUser(targetUid: String) {
+        val myUid = _activeProfileId.value
         viewModelScope.launch {
-            repository.unblockUser(targetUid)
-                .onSuccess { _statusBanner.value = "User unblocked." }
+            repository.unblockUser(myUid, targetUid)
+                .onSuccess { _statusBanner.value = "Local block removed." }
                 .onFailure { _errorMessage.value = it.message }
         }
     }
 
     fun restrictUser(targetUid: String, username: String, displayName: String) {
+        val myUid = _activeProfileId.value
         viewModelScope.launch {
-            repository.restrictUser(targetUid, username, displayName)
-                .onSuccess { _statusBanner.value = "@$username restricted." }
+            repository.restrictUser(myUid, targetUid, username, displayName)
+                .onSuccess { _statusBanner.value = "@$username restricted locally." }
                 .onFailure { _errorMessage.value = it.message }
         }
     }
 
     fun unrestrictUser(targetUid: String) {
+        val myUid = _activeProfileId.value
         viewModelScope.launch {
-            repository.unrestrictUser(targetUid)
+            repository.unrestrictUser(myUid, targetUid)
                 .onSuccess { _statusBanner.value = "Restriction removed." }
                 .onFailure { _errorMessage.value = it.message }
         }
     }
 
     fun connectWithUser(peer: DirectUserProfile) {
+        val myUid = _activeProfileId.value
         viewModelScope.launch {
-            repository.setConnection(peer.id, peer.username, peer.displayName, "CONNECTED")
-                .onSuccess { _statusBanner.value = "Connected with @${peer.username}." }
+            repository.setConnection(myUid, peer.id, peer.username, peer.displayName, "CONNECTED")
+                .onSuccess { _statusBanner.value = "Connected locally with @${peer.username}." }
                 .onFailure { _errorMessage.value = it.message }
         }
     }
 
-    fun revokeSession(sessionId: String) {
-        viewModelScope.launch {
-            repository.revokeSession(sessionId)
-                .onSuccess { _statusBanner.value = "Session revoked." }
-                .onFailure { _errorMessage.value = it.message }
-        }
-    }
-
-    fun submitAbuseReport(
+    fun submitLocalReport(
         reportedUid: String,
+        reportedName: String,
         reason: DirectReportReason,
         details: String,
         conversationId: String = "",
         messageId: String = ""
     ) {
+        val myUid = _activeProfileId.value
         viewModelScope.launch {
-            repository.submitReport(reportedUid, reason, details, conversationId, messageId)
-                .onSuccess { _statusBanner.value = "Safety report submitted." }
+            repository.submitLocalReport(myUid, reportedUid, reportedName, reason, details, conversationId, messageId)
+                .onSuccess { _statusBanner.value = "Report recorded locally on this device (not sent remotely)." }
                 .onFailure { _errorMessage.value = it.message }
         }
     }
 
-    // ─── 1,000+ Direct Preferences Registry ──────────────────────────────────────
+    // ─── Preferences (DataStore) ─────────────────────────────────────────────────
 
     fun updatePreference(id: String, value: String) {
         val next = _preferences.value.toMutableMap().apply { put(id, value) }
         _preferences.value = next
-        DirectPreferencesRegistry.saveValues(appContext, next)
-    }
-
-    fun syncPreferencesToCloud() {
-        val overrides = DirectPreferencesRegistry.exportNonDefaultJson(_preferences.value)
-        val minor = _myProfile.value?.minorSafeMode ?: true
-        viewModelScope.launch {
-            repository.syncPrivatePreferences(overrides, DirectPreferencesRegistry.totalCount, minor)
-                .onSuccess { _statusBanner.value = "Synced ${DirectPreferencesRegistry.totalCount} Direct settings privately." }
-                .onFailure { _errorMessage.value = it.message ?: "Could not sync settings." }
+        viewModelScope.launch(Dispatchers.IO) {
+            DirectPreferencesStore.saveValues(appContext, next)
+            DirectPreferencesRegistry.saveValues(appContext, next)
         }
     }
 
     fun resetPreferencesToDefaults() {
         val defaults = DirectPreferencesRegistry.allSettings.associate { it.id to it.defaultValue }
         _preferences.value = defaults
-        DirectPreferencesRegistry.saveValues(appContext, defaults)
-        _statusBanner.value = "Reset ${defaults.size} Direct settings to safe defaults."
+        viewModelScope.launch(Dispatchers.IO) {
+            DirectPreferencesStore.saveValues(appContext, defaults)
+            DirectPreferencesRegistry.saveValues(appContext, defaults)
+        }
+        _statusBanner.value = "Reset ${defaults.size} local Direct settings to defaults."
     }
 
-    fun clearLocalMediaCache() {
-        val freed = DirectMediaManager.clearLocalMediaCache(appContext)
-        _statusBanner.value = "Cleared ${DirectMediaManager.formatBytes(freed)} of local Direct cache."
-    }
+    // ─── Notifications (Local Only) ──────────────────────────────────────────────
 
-    fun getMediaCacheBytes(): Long = DirectMediaManager.calculateCacheSizeBytes(appContext)
+    private fun maybePostLocalNotification(
+        conversation: DirectConversation,
+        senderUid: String,
+        preview: String,
+        channelId: String
+    ) {
+        val myUid = _activeProfileId.value
+        val hideLockScreen = _preferences.value["notifications_ch_preview_0"]?.toBooleanStrictOrNull() ?: true
+        val soundEnabled = _preferences.value["notifications_ch_sound_0"]?.toBooleanStrictOrNull() ?: true
+        val vibEnabled = _preferences.value["notifications_ch_vib_0"]?.toBooleanStrictOrNull() ?: true
+        val groupEnabled = _preferences.value["notifications_ch_group_0"]?.toBooleanStrictOrNull() ?: true
+        val muted = myUid in conversation.mutedByUids
+        val activeChatId = (_currentRoute.value as? DirectRoute.Chat)?.conversationId?.takeIf { _isOverlayOpen.value }
+        if (conversation.id == activeChatId && senderUid == myUid) return
+        DirectNotificationManager.showLocalNotification(
+            context = appContext,
+            conversationId = conversation.id,
+            senderName = conversation.peerDisplayName(myUid),
+            previewText = preview,
+            channelId = channelId,
+            hidePreviewOnLockScreen = hideLockScreen,
+            soundEnabled = soundEnabled,
+            vibrationEnabled = vibEnabled,
+            groupingEnabled = groupEnabled,
+            muted = muted
+        )
+    }
 
     fun getNotificationDiagnostics(): DirectNotificationDiagnostics =
         DirectNotificationManager.getDiagnostics(
             context = appContext,
-            realtimeListenerActive = activeListenersUid != null,
-            lockScreenHidden = _preferences.value["notifications_alerts_ch_preview_0"]?.toBooleanStrictOrNull() ?: true
+            lockScreenHidden = _preferences.value["notifications_ch_preview_0"]?.toBooleanStrictOrNull() ?: true
         )
+
+    fun openSystemNotificationSettings() =
+        DirectNotificationManager.openSystemNotificationSettings(appContext)
+
+    // ─── Cache, Diagnostics & Direct Backup/Restore ──────────────────────────────
+
+    fun clearLocalMediaCache() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val freed = DirectMediaManager.clearLocalCacheOnly(appContext)
+            _statusBanner.value = "Cleared ${DirectMediaManager.formatBytes(freed)} of thumbnail & temp cache."
+            refreshDiagnostics()
+        }
+    }
+
+    fun getMediaCacheBytes(): Long = DirectMediaManager.calculateCacheBytes(appContext)
+
+    fun refreshDiagnostics() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _diagnostics.value = repository.collectDiagnostics(_activeProfileId.value)
+        }
+    }
+
+    fun cleanOrphanMediaFiles() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val (count, bytes) = repository.cleanOrphanMedia()
+            _statusBanner.value = "Removed $count orphaned file(s) (${DirectMediaManager.formatBytes(bytes)})."
+            refreshDiagnostics()
+        }
+    }
+
+    fun validatePreferencesJsonNow() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val raw = DirectPreferencesStore.exportOverridesJson(appContext)
+            val (_, msg) = DirectDiagnosticsEngine.validatePreferencesJson(raw)
+            _statusBanner.value = msg
+        }
+    }
+
+    fun clearRecentErrors() {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.clearErrorLogs()
+            refreshDiagnostics()
+            _statusBanner.value = "Cleared local diagnostic error logs."
+        }
+    }
+
+    fun exportDiagnosticsReport(redacted: Boolean = true) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val snap = repository.collectDiagnostics(_activeProfileId.value)
+            _diagnostics.value = snap
+            val report = DirectDiagnosticsEngine.buildReportJson(snap, redacted = redacted)
+            DirectDiagnosticsEngine.shareDiagnosticsReport(appContext, report)
+                .onSuccess {
+                    _statusBanner.value = if (redacted) "Exported redacted diagnostics report." else "Exported full diagnostics report."
+                }
+                .onFailure { _errorMessage.value = it.message ?: "Export failed." }
+        }
+    }
+
+    fun refreshBackupsList() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _localBackups.value = DirectBackupEngine.listLocalBackups(appContext)
+        }
+    }
+
+    fun createDirectBackup(includeMedia: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _busy.value = true
+            repository.exportDirectBackup(includeMedia)
+                .onSuccess { file ->
+                    _localBackups.value = DirectBackupEngine.listLocalBackups(appContext)
+                    _statusBanner.value = "Backup created: ${file.name} (${DirectMediaManager.formatBytes(file.length())})"
+                }
+                .onFailure { _errorMessage.value = it.message ?: "Backup failed." }
+            _busy.value = false
+        }
+    }
+
+    fun inspectBackupFile(file: File) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _busy.value = true
+            repository.inspectDirectBackup(file)
+                .onSuccess { _backupPreview.value = it }
+                .onFailure { _errorMessage.value = it.message ?: "Invalid backup archive." }
+            _busy.value = false
+        }
+    }
+
+    fun stageAndInspectBackupUri(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _busy.value = true
+            DirectBackupEngine.stageBackupFromUri(appContext, uri)
+                .onSuccess { file ->
+                    repository.inspectDirectBackup(file)
+                        .onSuccess { _backupPreview.value = it }
+                        .onFailure { _errorMessage.value = it.message ?: "Invalid backup archive." }
+                }
+                .onFailure { _errorMessage.value = it.message ?: "Could not read backup file." }
+            _busy.value = false
+        }
+    }
+
+    fun clearBackupPreview() {
+        _backupPreview.value = null
+    }
+
+    fun confirmRestoreBackup(conflictMode: BackupConflictMode) {
+        val preview = _backupPreview.value ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            _busy.value = true
+            repository.restoreDirectBackup(File(preview.rawFilePath), conflictMode)
+                .onSuccess { msg ->
+                    _backupPreview.value = null
+                    _preferences.value = DirectPreferencesStore.loadValues(appContext)
+                    _localBackups.value = DirectBackupEngine.listLocalBackups(appContext)
+                    _statusBanner.value = msg
+                }
+                .onFailure { _errorMessage.value = it.message ?: "Restore failed." }
+            _busy.value = false
+        }
+    }
+
+    fun shareBackup(file: File) {
+        DirectBackupEngine.shareBackupFile(appContext, file)
+            .onFailure { _errorMessage.value = it.message ?: "Share failed." }
+    }
 
     override fun onCleared() {
         super.onCleared()
-        stopAllListeners()
-        authManager.release()
+        userObserverJobs.forEach { it.cancel() }
+        stopChatListeners()
         voiceRecorder.releaseAll()
     }
 }

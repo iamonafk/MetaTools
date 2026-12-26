@@ -4,9 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.OpenableColumns
-import android.util.Base64
 import androidx.core.content.FileProvider
 import com.example.model.MediaQuality
 import com.example.model.MessageType
@@ -16,23 +16,26 @@ import java.util.UUID
 import kotlin.math.max
 import kotlin.math.roundToLong
 
-data class EncodedMediaPayload(
-    val mediaBase64: String,
-    val thumbBase64: String,
+data class LocalMediaPayload(
+    val localFilePath: String,
+    val thumbFilePath: String,
     val mimeType: String,
     val fileName: String,
     val sizeBytes: Long,
-    val storageNote: String
+    val durationMs: Long = 0L,
+    val storageNote: String = ""
 )
 
 object DirectMediaManager {
-    private const val MAX_INLINE_BYTES = 560_000 // keeps base64 safely below Firestore 1 MiB limit
-    private const val MAX_AVATAR_BYTES = 160_000
-
-    private val ALLOWED_IMAGE_MIMES = setOf("image/jpeg", "image/jpg", "image/png", "image/webp")
+    private val ALLOWED_IMAGE_MIMES = setOf("image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif")
     private val ALLOWED_VIDEO_MIMES = setOf("video/mp4", "video/3gpp", "video/webm", "video/quicktime")
 
     fun mediaDir(context: Context): File = File(context.filesDir, "direct_media").apply { mkdirs() }
+    fun voiceDir(context: Context): File = File(context.filesDir, "direct_voice").apply { mkdirs() }
+    fun avatarsDir(context: Context): File = File(context.filesDir, "direct_avatars").apply { mkdirs() }
+    fun thumbsDir(context: Context): File = File(context.filesDir, "direct_thumbs").apply { mkdirs() }
+    fun backupsDir(context: Context): File = File(context.filesDir, "direct_backups").apply { mkdirs() }
+    fun cacheMediaDir(context: Context): File = File(context.cacheDir, "direct_cache").apply { mkdirs() }
 
     fun queryMetadata(context: Context, uri: Uri): Triple<String, String, Long> {
         val resolver = context.contentResolver
@@ -69,145 +72,228 @@ object DirectMediaManager {
 
     fun estimateCompressedSizeBytes(originalBytes: Long, quality: MediaQuality, type: MessageType): Long {
         if (originalBytes <= 0L) return 0L
+        if (quality == MediaQuality.ORIGINAL) return originalBytes
         return when (type) {
-            MessageType.PHOTO -> (originalBytes * quality.sizeRatio).roundToLong().coerceAtLeast(12_000L)
+            MessageType.PHOTO -> (originalBytes * quality.sizeRatio).roundToLong().coerceAtLeast(8_000L)
             MessageType.VIDEO -> (originalBytes * quality.sizeRatio).roundToLong().coerceAtLeast(48_000L)
             else -> originalBytes
         }
     }
 
-    fun formatBytes(bytes: Long): String {
-        return when {
-            bytes >= 1_048_576L -> String.format("%.1f MB", bytes / 1_048_576.0)
-            bytes >= 1_024L -> String.format("%.0f KB", bytes / 1_024.0)
-            else -> "$bytes B"
-        }
+    fun formatBytes(bytes: Long): String = when {
+        bytes >= 1_073_741_824L -> String.format("%.2f GB", bytes / 1_073_741_824.0)
+        bytes >= 1_048_576L -> String.format("%.1f MB", bytes / 1_048_576.0)
+        bytes >= 1_024L -> String.format("%.0f KB", bytes / 1_024.0)
+        else -> "$bytes B"
     }
 
-    fun encodeImageFromUri(
+    /**
+     * Stores an image in app-private storage.
+     * - MediaQuality.ORIGINAL preserves the EXACT original bytes unmodified!
+     * - HD / Standard / Data Saver resize and JPEG-compress safely for compact local storage.
+     */
+    fun saveImageFromUri(
         context: Context,
         uri: Uri,
         fileName: String,
+        mimeType: String,
         quality: MediaQuality,
         avatarMode: Boolean = false
-    ): Result<EncodedMediaPayload> = runCatching {
-        val maxDim = if (avatarMode) 360 else quality.maxDimensionPx
-        val targetMaxBytes = if (avatarMode) MAX_AVATAR_BYTES else MAX_INLINE_BYTES
+    ): Result<LocalMediaPayload> = runCatching {
         val rawBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             ?: error("Could not read selected image.")
+        val targetDir = if (avatarMode) avatarsDir(context) else mediaDir(context)
+
+        if (!avatarMode && quality == MediaQuality.ORIGINAL) {
+            val ext = extensionForMime(mimeType, fileName, "jpg")
+            val dest = File(targetDir, "img_orig_${UUID.randomUUID()}.$ext")
+            dest.writeBytes(rawBytes)
+            val thumbPath = createImageThumbnail(context, rawBytes)
+            return@runCatching LocalMediaPayload(
+                localFilePath = dest.absolutePath,
+                thumbFilePath = thumbPath,
+                mimeType = mimeType.ifBlank { "image/jpeg" },
+                fileName = fileName,
+                sizeBytes = dest.length(),
+                storageNote = "Saved unmodified original bytes locally."
+            )
+        }
+
+        val maxDim = if (avatarMode) 512 else quality.maxDimensionPx
+        val jpegQ = if (avatarMode) 86 else quality.jpegQuality
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, bounds)
         val longest = max(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
         var sample = 1
         while (longest / sample > maxDim * 2) sample *= 2
-        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
-        val decoded = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, decodeOpts)
+        val decoded = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
             ?: error("Unsupported image format.")
         val scaled = scaleBitmap(decoded, maxDim)
+        val compressed = compressJpeg(scaled, jpegQ)
 
-        var jpegQ = if (avatarMode) 82 else quality.jpegQuality
-        var compressed = compressJpeg(scaled, jpegQ)
-        while (compressed.size > targetMaxBytes && jpegQ > 28) {
-            jpegQ -= 10
-            compressed = compressJpeg(scaled, jpegQ)
-        }
-        val thumbScaled = scaleBitmap(scaled, 180)
-        val thumbBytes = compressJpeg(thumbScaled, 48)
+        val dest = File(targetDir, if (avatarMode) "avatar_${UUID.randomUUID()}.jpg" else "img_${UUID.randomUUID()}.jpg")
+        dest.writeBytes(compressed)
 
-        // Cache locally for instant viewing & sharing
-        val cached = File(mediaDir(context), "img_${UUID.randomUUID()}.jpg")
-        cached.writeBytes(compressed)
-
-        val finalBase64 = if (compressed.size <= targetMaxBytes) {
-            Base64.encodeToString(compressed, Base64.NO_WRAP)
-        } else ""
-        val note = if (finalBase64.isEmpty()) {
-            "Compressed copy exceeds inline Firestore transfer limit (${formatBytes(targetMaxBytes.toLong())}). Saved locally; connect Firebase Storage for larger files."
-        } else if (quality == MediaQuality.ORIGINAL && compressed.size < rawBytes.size) {
-            "Optimized to ${formatBytes(compressed.size.toLong())} for cross-device inline delivery."
-        } else {
-            ""
-        }
-
-        if (thumbScaled !== scaled) thumbScaled.recycle()
+        val thumbPath = if (avatarMode) dest.absolutePath else createImageThumbnailFromBitmap(context, scaled)
         if (scaled !== decoded) scaled.recycle()
         decoded.recycle()
 
-        EncodedMediaPayload(
-            mediaBase64 = finalBase64,
-            thumbBase64 = Base64.encodeToString(thumbBytes, Base64.NO_WRAP),
+        LocalMediaPayload(
+            localFilePath = dest.absolutePath,
+            thumbFilePath = thumbPath,
             mimeType = "image/jpeg",
             fileName = fileName,
-            sizeBytes = compressed.size.toLong(),
-            storageNote = note
+            sizeBytes = dest.length(),
+            storageNote = ""
         )
     }
 
-    fun prepareVideoPayload(
+    /**
+     * Copies a selected video into app-private storage with real local thumbnail extraction.
+     * No artificial Firestore 560 KB size cap!
+     */
+    fun saveVideoFromUri(
         context: Context,
         uri: Uri,
         fileName: String,
         mimeType: String,
         originalSizeBytes: Long,
         quality: MediaQuality
-    ): Result<EncodedMediaPayload> = runCatching {
-        val localFile = File(mediaDir(context), "vid_${UUID.randomUUID()}.mp4")
-        val copiedBytes = context.contentResolver.openInputStream(uri)?.use { input ->
-            localFile.outputStream().use { out -> input.copyTo(out) }
+    ): Result<LocalMediaPayload> = runCatching {
+        val ext = extensionForMime(mimeType, fileName, "mp4")
+        val dest = File(mediaDir(context), "vid_${UUID.randomUUID()}.$ext")
+        val copied = context.contentResolver.openInputStream(uri)?.use { input ->
+            dest.outputStream().use { out -> input.copyTo(out) }
         } ?: originalSizeBytes
 
-        val finalBase64 = if (localFile.exists() && localFile.length() in 1L..MAX_INLINE_BYTES.toLong()) {
-            Base64.encodeToString(localFile.readBytes(), Base64.NO_WRAP)
-        } else ""
+        var durationMs = 0L
+        var thumbPath = ""
+        runCatching {
+            val retriever = MediaMetadataRetriever()
+            retriever.setDataSource(dest.absolutePath)
+            durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            val frame = retriever.getFrameAtTime(0L)
+            if (frame != null) {
+                thumbPath = createImageThumbnailFromBitmap(context, frame)
+                frame.recycle()
+            }
+            retriever.release()
+        }
 
-        val note = if (finalBase64.isEmpty()) {
-            "Video (${formatBytes(copiedBytes)}) exceeds inline Firestore limit (~560 KB). Stored locally for preview; enable Firebase Storage in Console for full cross-device video delivery."
-        } else ""
+        val note = if (quality == MediaQuality.ORIGINAL) {
+            "Original video file preserved locally."
+        } else {
+            "Saved locally (${quality.label} selected; Android preserves source video container without re-encoding)."
+        }
 
-        EncodedMediaPayload(
-            mediaBase64 = finalBase64,
-            thumbBase64 = "",
+        LocalMediaPayload(
+            localFilePath = dest.absolutePath,
+            thumbFilePath = thumbPath,
             mimeType = mimeType.ifBlank { "video/mp4" },
             fileName = fileName,
-            sizeBytes = copiedBytes,
+            sizeBytes = if (dest.exists()) dest.length() else copied,
+            durationMs = durationMs,
             storageNote = note
         )
     }
 
-    fun decodeBase64Bitmap(base64: String): Bitmap? {
-        if (base64.isBlank()) return null
+    fun decodeFileBitmap(path: String, maxDim: Int = 1280): Bitmap? {
+        if (path.isBlank()) return null
+        val file = File(path)
+        if (!file.exists()) return null
         return runCatching {
-            val bytes = Base64.decode(base64, Base64.DEFAULT)
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            val longest = max(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
+            var sample = 1
+            while (longest / sample > maxDim * 2) sample *= 2
+            BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
         }.getOrNull()
     }
 
-    fun shareMediaBase64(context: Context, fileName: String, mimeType: String, base64: String): Result<Unit> = runCatching {
-        require(base64.isNotBlank()) { "No transferable media bytes attached to this message." }
-        val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "direct_media" }
-        val outFile = File(mediaDir(context), "share_$safeName")
-        outFile.writeBytes(Base64.decode(base64, Base64.DEFAULT))
-        val contentUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
-        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+    fun shareLocalFile(context: Context, localPath: String, mimeType: String, title: String = "Share media"): Result<Unit> = runCatching {
+        val file = File(localPath)
+        require(file.exists()) { "Local file not found on this device." }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val intent = Intent(Intent.ACTION_SEND).apply {
             type = mimeType.ifBlank { "application/octet-stream" }
-            putExtra(Intent.EXTRA_STREAM, contentUri)
+            putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(shareIntent, "Share media").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        context.startActivity(Intent.createChooser(intent, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    fun calculateCacheSizeBytes(context: Context): Long {
-        val m = mediaDir(context).walkTopDown().filter { it.isFile }.sumOf { it.length() }
-        val v = File(context.filesDir, "direct_voice").takeIf { it.exists() }
-            ?.walkTopDown()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
-        return m + v
+    fun openLocalVideoExternal(context: Context, localPath: String, mimeType: String): Result<Unit> = runCatching {
+        val file = File(localPath)
+        require(file.exists()) { "Video file not found on this device." }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mimeType.ifBlank { "video/mp4" })
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
     }
 
-    fun clearLocalMediaCache(context: Context): Long {
-        val before = calculateCacheSizeBytes(context)
-        mediaDir(context).listFiles()?.forEach { it.delete() }
-        File(context.filesDir, "direct_voice").listFiles()?.forEach { it.delete() }
+    fun deleteFileSafely(path: String): Boolean {
+        if (path.isBlank()) return false
+        return runCatching { File(path).takeIf { it.exists() }?.delete() ?: false }.getOrDefault(false)
+    }
+
+    fun folderSizeBytes(dir: File): Long =
+        if (!dir.exists()) 0L else dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+
+    fun calculateMediaBytes(context: Context): Long =
+        folderSizeBytes(mediaDir(context))
+
+    fun calculateVoiceBytes(context: Context): Long =
+        folderSizeBytes(voiceDir(context))
+
+    fun calculateCacheBytes(context: Context): Long =
+        folderSizeBytes(thumbsDir(context)) + folderSizeBytes(cacheMediaDir(context))
+
+    fun calculateTotalDirectFilesBytes(context: Context): Long =
+        calculateMediaBytes(context) + calculateVoiceBytes(context) + calculateCacheBytes(context)
+
+    fun clearLocalCacheOnly(context: Context): Long {
+        val before = calculateCacheBytes(context)
+        thumbsDir(context).listFiles()?.forEach { it.delete() }
+        cacheMediaDir(context).listFiles()?.forEach { it.delete() }
         return before
+    }
+
+    private fun createImageThumbnail(context: Context, rawBytes: ByteArray): String = runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, bounds)
+        val longest = max(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
+        var sample = 1
+        while (longest / sample > 480) sample *= 2
+        val bmp = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+            ?: return ""
+        val path = createImageThumbnailFromBitmap(context, bmp)
+        bmp.recycle()
+        path
+    }.getOrDefault("")
+
+    private fun createImageThumbnailFromBitmap(context: Context, source: Bitmap): String = runCatching {
+        val thumb = scaleBitmap(source, 260)
+        val dest = File(thumbsDir(context), "thumb_${UUID.randomUUID()}.jpg")
+        dest.writeBytes(compressJpeg(thumb, 65))
+        if (thumb !== source) thumb.recycle()
+        dest.absolutePath
+    }.getOrDefault("")
+
+    private fun extensionForMime(mime: String, fileName: String, fallback: String): String {
+        val fromName = fileName.substringAfterLast('.', "").lowercase().filter { it.isLetterOrDigit() }
+        if (fromName.length in 2..5) return fromName
+        return when (mime.lowercase()) {
+            "image/png" -> "png"
+            "image/webp" -> "webp"
+            "image/gif" -> "gif"
+            "video/webm" -> "webm"
+            "video/3gpp" -> "3gp"
+            "video/quicktime" -> "mov"
+            else -> fallback
+        }
     }
 
     private fun scaleBitmap(source: Bitmap, maxDim: Int): Bitmap {
@@ -216,9 +302,12 @@ object DirectMediaManager {
         val longest = max(w, h)
         if (longest <= maxDim) return source
         val ratio = maxDim.toFloat() / longest.toFloat()
-        val nw = (w * ratio).toInt().coerceAtLeast(1)
-        val nh = (h * ratio).toInt().coerceAtLeast(1)
-        return Bitmap.createScaledBitmap(source, nw, nh, true)
+        return Bitmap.createScaledBitmap(
+            source,
+            (w * ratio).toInt().coerceAtLeast(1),
+            (h * ratio).toInt().coerceAtLeast(1),
+            true
+        )
     }
 
     private fun compressJpeg(bitmap: Bitmap, quality: Int): ByteArray {

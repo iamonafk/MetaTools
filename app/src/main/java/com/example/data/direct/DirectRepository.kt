@@ -1,19 +1,35 @@
 package com.example.data.direct
 
 import android.content.Context
-import android.os.Build
-import com.example.R
+import androidx.room.withTransaction
+import com.example.data.LocalProfileStore
+import com.example.data.direct.db.DirectLocalDatabase
+import com.example.data.direct.db.LocalBlockEntity
+import com.example.data.direct.db.LocalBookmarkEntity
+import com.example.data.direct.db.LocalConnectionEntity
+import com.example.data.direct.db.LocalConversationEntity
+import com.example.data.direct.db.LocalDirectProfileEntity
+import com.example.data.direct.db.LocalErrorLogEntity
+import com.example.data.direct.db.LocalFavoriteProfileEntity
+import com.example.data.direct.db.LocalMessageEntity
+import com.example.data.direct.db.LocalRecentProfileEntity
+import com.example.data.direct.db.LocalReportEntity
+import com.example.data.direct.db.LocalRestrictedEntity
+import com.example.data.direct.db.LocalSecurityEventEntity
+import com.example.model.BackupConflictMode
 import com.example.model.ConversationType
-import com.example.model.DirectActivityType
+import com.example.model.DirectBackupPreview
 import com.example.model.DirectBlockEntry
 import com.example.model.DirectBookmarkEntry
 import com.example.model.DirectConnectionEntry
 import com.example.model.DirectConversation
-import com.example.model.DirectConversationPresence
-import com.example.model.DirectDeviceSession
-import com.example.model.DirectGlobalPresence
+import com.example.model.DirectDiagnosticsSnapshot
+import com.example.model.DirectFavoriteProfileEntry
 import com.example.model.DirectMessage
+import com.example.model.DirectPrivacyEvaluator
+import com.example.model.DirectRecentProfileEntry
 import com.example.model.DirectReportReason
+import com.example.model.DirectReportRecord
 import com.example.model.DirectRestrictedEntry
 import com.example.model.DirectSecurityEvent
 import com.example.model.DirectUserProfile
@@ -25,769 +41,659 @@ import com.example.model.MessageType
 import com.example.model.ProfileVisibility
 import com.example.model.RequestState
 import com.example.model.buildDirectConversationId
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
-import com.google.firebase.firestore.DocumentSnapshot
-import com.google.firebase.firestore.FieldValue
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.SetOptions
-import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.tasks.await
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 
+/**
+ * 100% local repository for MetaTools Direct backed by Room + LocalProfileStore + DataStore.
+ * Zero Firebase, zero cloud authentication, zero remote server calls.
+ */
 class DirectRepository(private val appContext: Context) {
-    private val db: FirebaseFirestore by lazy {
-        DirectFirebaseBootstrap.getFirestore(appContext)
+    val db: DirectLocalDatabase = DirectLocalDatabase.getInstance(appContext)
+    private val dao = db.directDao()
+
+    companion object {
+        const val PRIMARY_PROFILE_ID = "local_primary_metatools_user"
     }
 
-    private val auth get() = DirectFirebaseBootstrap.getAuthOrNull(appContext)
-        ?: error("Firebase Authentication could not initialize. Rebuild with google-services.json included.")
+    private suspend fun recordDbError(error: Throwable, op: OperationType, target: String): String {
+        val msg = DirectErrorHandler.recordLocalError(error, op, target)
+        runCatching {
+            dao.insertErrorLog(
+                LocalErrorLogEntity(
+                    id = "err_${UUID.randomUUID()}",
+                    operation = op.name,
+                    target = target,
+                    message = msg,
+                    createdAtMs = System.currentTimeMillis()
+                )
+            )
+        }
+        return msg
+    }
 
-    private fun requireUserId(): String =
-        auth.currentUser?.uid ?: error("Sign in with Google to use MetaTools Direct.")
+    // ─── Single Identity Source: Sync with LocalProfileStore ─────────────────────
 
-    private fun cleanMap(raw: Map<String, Any?>): Map<String, Any> =
-        raw.filterValues { it != null }.mapValues { it.value!! }
+    suspend fun ensurePrimaryProfileSynced(): DirectUserProfile {
+        LocalProfileStore.ensureLoaded(appContext)
+        val local = LocalProfileStore.profile.value
+        val existing = dao.getProfileById(PRIMARY_PROFILE_ID)?.toModel()
+        val displayName = local.displayName.trim().ifBlank { existing?.displayName.orEmpty().ifBlank { "MetaTools User" } }
+        val rawHandle = local.username.trim().ifBlank { existing?.username.orEmpty().ifBlank { "metatools.local" } }
+        val normalized = DirectUsernameValidator.normalize(rawHandle).ifBlank { "metatools.local" }
+        val avatarPath = local.avatarFilePath?.takeIf { File(it).exists() } ?: existing?.avatarFilePath.orEmpty()
+        val now = System.currentTimeMillis()
 
-    // ─── Profiles & Usernames ────────────────────────────────────────────────────
+        val updated = (existing ?: DirectUserProfile(
+            id = PRIMARY_PROFILE_ID,
+            isPrimaryIdentity = true,
+            visibility = ProfileVisibility.PUBLIC.name,
+            discoverable = true,
+            allowMessageRequests = MessagePermission.EVERYONE.name,
+            readReceiptsEnabled = true,
+            minorSafeMode = true,
+            createdAtMs = now
+        )).copy(
+            displayName = displayName,
+            username = normalized,
+            avatarFilePath = avatarPath,
+            avatarPresetIndex = local.avatarPresetIndex,
+            isPrimaryIdentity = true,
+            deactivated = false,
+            updatedAtMs = now
+        )
 
-    fun observeMyProfile(uid: String): Flow<DirectUserProfile?> =
-        db.collection("publicProfiles").document(uid)
-            .snapshots()
-            .map { snap ->
-                if (!snap.exists()) null
-                else snap.toObject(DirectUserProfile::class.java)
+        val changed = existing == null ||
+            existing.displayName != updated.displayName ||
+            existing.username != updated.username ||
+            existing.avatarFilePath != updated.avatarFilePath ||
+            existing.avatarPresetIndex != updated.avatarPresetIndex
+
+        if (changed) {
+            db.withTransaction {
+                dao.upsertProfile(LocalDirectProfileEntity.fromModel(updated))
+                propagateProfileToConversations(updated)
             }
-
-    suspend fun getProfile(uid: String): Result<DirectUserProfile?> = runCatching {
-        val snap = db.collection("publicProfiles").document(uid).get().await()
-        if (!snap.exists()) null else snap.toObject(DirectUserProfile::class.java)
-    }.onFailure { DirectErrorHandler.handleFirestoreError(it, OperationType.GET, "publicProfiles/$uid") }
-
-    suspend fun isUsernameAvailable(rawUsername: String): Result<Boolean> = runCatching {
-        val uid = requireUserId()
-        val normalized = DirectUsernameValidator.normalize(rawUsername)
-        val err = DirectUsernameValidator.validate(normalized)
-        if (err != null) error(err)
-        val snap = db.collection("usernames").document(normalized).get().await()
-        if (!snap.exists()) true
-        else snap.getString("ownerUid") == uid
-    }.onFailure {
-        DirectErrorHandler.handleFirestoreError(it, OperationType.GET, "usernames/$rawUsername")
+        }
+        return updated
     }
 
-    suspend fun saveProfileWithUsername(
+    private suspend fun propagateProfileToConversations(profile: DirectUserProfile) {
+        val allConvs = dao.getAllConversations()
+        allConvs.forEach { entity ->
+            val conv = entity.toModel()
+            if (profile.id in conv.memberUids) {
+                val updated = conv.copy(
+                    memberNames = conv.memberNames.toMutableMap().apply { put(profile.id, profile.displayName) },
+                    memberUsernames = conv.memberUsernames.toMutableMap().apply { put(profile.id, profile.username) },
+                    memberAvatars = conv.memberAvatars.toMutableMap().apply { put(profile.id, profile.avatarFilePath) }
+                )
+                dao.upsertConversation(LocalConversationEntity.fromModel(updated))
+            }
+        }
+    }
+
+    fun observeAllProfiles(): Flow<List<DirectUserProfile>> =
+        dao.observeAllProfiles().map { list -> list.map { it.toModel() } }
+
+    suspend fun getAllProfiles(): List<DirectUserProfile> =
+        dao.getAllProfiles().map { it.toModel() }
+
+    suspend fun getProfileById(id: String): DirectUserProfile? =
+        dao.getProfileById(id)?.toModel()
+
+    suspend fun isUsernameAvailable(rawUsername: String, currentProfileId: String): Result<Boolean> = runCatching {
+        val normalized = DirectUsernameValidator.normalize(rawUsername)
+        DirectUsernameValidator.validate(normalized)?.let { error(it) }
+        val owner = dao.getProfileByUsername(normalized)
+        owner == null || owner.id == currentProfileId
+    }
+
+    suspend fun saveProfile(
+        profileId: String,
         displayName: String,
         rawUsername: String,
         bio: String,
-        avatarBase64: String,
+        avatarFilePath: String,
+        avatarPresetIndex: Int,
         visibility: ProfileVisibility,
         discoverable: Boolean,
-        showOnlineStatus: Boolean,
-        showLastSeen: Boolean,
-        showTypingIndicator: Boolean,
-        showActivityStatus: Boolean,
         allowMessageRequests: MessagePermission,
         readReceiptsEnabled: Boolean,
         minorSafeMode: Boolean,
         deactivated: Boolean = false
     ): Result<DirectUserProfile> = runCatching {
-        val uid = requireUserId()
         val normalized = DirectUsernameValidator.normalize(rawUsername)
         DirectUsernameValidator.validate(normalized)?.let { error(it) }
         val cleanName = displayName.trim().take(60)
         require(cleanName.isNotEmpty()) { "Display name cannot be empty." }
 
-        val profileRef = db.collection("publicProfiles").document(uid)
-        val newUsernameRef = db.collection("usernames").document(normalized)
+        val existingOwner = dao.getProfileByUsername(normalized)
+        if (existingOwner != null && existingOwner.id != profileId) {
+            error("@$normalized is already used by another local profile.")
+        }
 
-        db.runTransaction { tx ->
-            val currentProfile = tx.get(profileRef)
-            val oldUsername = currentProfile.getString("username").orEmpty()
-            val targetClaim = tx.get(newUsernameRef)
-            if (targetClaim.exists() && targetClaim.getString("ownerUid") != uid) {
-                error("@$normalized is already taken. Try another username.")
-            }
-
-            if (oldUsername.isNotBlank() && oldUsername != normalized) {
-                val oldRef = db.collection("usernames").document(oldUsername)
-                val oldSnap = tx.get(oldRef)
-                if (oldSnap.exists() && oldSnap.getString("ownerUid") == uid) {
-                    tx.delete(oldRef)
-                }
-            }
-
-            tx.set(
-                newUsernameRef,
-                mapOf("ownerUid" to uid, "updatedAt" to FieldValue.serverTimestamp())
-            )
-
-            val payload = cleanMap(
-                mapOf(
-                    "username" to normalized,
-                    "displayName" to cleanName,
-                    "bio" to bio.trim().take(240),
-                    "avatarBase64" to avatarBase64.take(240_000),
-                    "visibility" to visibility.name,
-                    "discoverable" to (discoverable && !deactivated),
-                    "deactivated" to deactivated,
-                    "showOnlineStatus" to showOnlineStatus,
-                    "showLastSeen" to showLastSeen,
-                    "showTypingIndicator" to showTypingIndicator,
-                    "showActivityStatus" to showActivityStatus,
-                    "allowMessageRequests" to allowMessageRequests.name,
-                    "readReceiptsEnabled" to readReceiptsEnabled,
-                    "minorSafeMode" to minorSafeMode,
-                    "appVersion" to "3.42.76",
-                    "createdAt" to if (currentProfile.exists()) currentProfile.getTimestamp("createdAt") else FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            )
-            tx.set(profileRef, payload)
-        }.await()
-
-        DirectUserProfile(
-            id = uid,
+        val existing = dao.getProfileById(profileId)?.toModel()
+        val now = System.currentTimeMillis()
+        val updated = DirectUserProfile(
+            id = profileId,
             username = normalized,
             displayName = cleanName,
             bio = bio.trim().take(240),
-            avatarBase64 = avatarBase64,
+            avatarFilePath = avatarFilePath,
+            avatarPresetIndex = avatarPresetIndex,
+            isPrimaryIdentity = (profileId == PRIMARY_PROFILE_ID) || (existing?.isPrimaryIdentity == true),
             visibility = visibility.name,
             discoverable = discoverable && !deactivated,
             deactivated = deactivated,
-            showOnlineStatus = showOnlineStatus,
-            showLastSeen = showLastSeen,
-            showTypingIndicator = showTypingIndicator,
-            showActivityStatus = showActivityStatus,
             allowMessageRequests = allowMessageRequests.name,
             readReceiptsEnabled = readReceiptsEnabled,
-            minorSafeMode = minorSafeMode
+            minorSafeMode = minorSafeMode,
+            createdAtMs = existing?.createdAtMs ?: now,
+            updatedAtMs = now
         )
-    }.onFailure {
-        DirectErrorHandler.handleFirestoreError(it, OperationType.WRITE, "publicProfiles")
-    }
 
-    suspend fun searchDiscoverableProfiles(query: String): Result<List<DirectUserProfile>> = runCatching {
-        val uid = requireUserId()
-        val snap = db.collection("publicProfiles")
-            .whereEqualTo("discoverable", true)
-            .whereEqualTo("deactivated", false)
-            .limit(50)
-            .get()
-            .await()
-        val q = query.trim().lowercase().removePrefix("@")
-        snap.documents
-            .mapNotNull { it.toObject(DirectUserProfile::class.java) }
-            .filter { it.id != uid }
-            .filter { profile ->
-                q.isEmpty() ||
-                    profile.username.lowercase().contains(q) ||
-                    profile.displayName.lowercase().contains(q)
+        db.withTransaction {
+            dao.upsertProfile(LocalDirectProfileEntity.fromModel(updated))
+            propagateProfileToConversations(updated)
+        }
+
+        // Keep MetaTools Profile tab identity synchronized when editing the primary profile
+        if (updated.isPrimaryIdentity) {
+            LocalProfileStore.updateProfile(
+                context = appContext,
+                displayName = updated.displayName,
+                username = updated.username,
+                avatarPresetIndex = updated.avatarPresetIndex
+            )
+            if (avatarFilePath.isBlank()) {
+                LocalProfileStore.clearCustomAvatar(appContext)
             }
-    }.onFailure {
-        DirectErrorHandler.handleFirestoreError(it, OperationType.LIST, "publicProfiles")
-    }
+        }
+        updated
+    }.onFailure { recordDbError(it, OperationType.WRITE, "local_direct_profiles/$profileId") }
 
-    // ─── Private Settings Mirror ─────────────────────────────────────────────────
-
-    suspend fun syncPrivatePreferences(overridesJson: String, totalCount: Int, minorSafeMode: Boolean): Result<Unit> = runCatching {
-        val uid = requireUserId()
-        val ref = db.collection("users").document(uid).collection("private").document("settings")
-        val existing = ref.get().await()
-        val data = cleanMap(
-            mapOf(
-                "preferencesJson" to overridesJson.take(240_000),
-                "preferencesCount" to totalCount.coerceIn(0, 5000),
-                "minorSafeMode" to minorSafeMode,
-                "privacyAccepted" to true,
-                "createdAt" to if (existing.exists()) existing.getTimestamp("createdAt") else FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
+    suspend fun createLocalProfile(
+        displayName: String,
+        rawUsername: String,
+        bio: String,
+        visibility: ProfileVisibility,
+        allowMessageRequests: MessagePermission
+    ): Result<DirectUserProfile> {
+        val newId = "local_${UUID.randomUUID().toString().take(12)}"
+        return saveProfile(
+            profileId = newId,
+            displayName = displayName,
+            rawUsername = rawUsername,
+            bio = bio,
+            avatarFilePath = "",
+            avatarPresetIndex = (0..5).random(),
+            visibility = visibility,
+            discoverable = true,
+            allowMessageRequests = allowMessageRequests,
+            readReceiptsEnabled = true,
+            minorSafeMode = true
         )
-        ref.set(data).await()
-        Unit
-    }.onFailure {
-        DirectErrorHandler.handleFirestoreError(it, OperationType.WRITE, "users/private/settings")
     }
 
-    // ─── Safety Collections (Blocks / Restricted / Connections / Bookmarks / Sessions / Events) ─
+    suspend fun deleteSecondaryProfile(profileId: String): Result<Unit> = runCatching {
+        require(profileId != PRIMARY_PROFILE_ID) { "Cannot delete the primary MetaTools profile." }
+        dao.deleteSecondaryProfile(profileId)
+    }.onFailure { recordDbError(it, OperationType.DELETE, "local_direct_profiles/$profileId") }
 
-    fun observeBlocks(uid: String): Flow<List<DirectBlockEntry>> =
-        db.collection("users").document(uid).collection("blocks")
-            .snapshots()
-            .map { snap -> snap.documents.mapNotNull { it.toObject(DirectBlockEntry::class.java) } }
+    // ─── Conversations ───────────────────────────────────────────────────────────
 
-    suspend fun blockUser(targetUid: String, username: String, displayName: String, reason: String = ""): Result<Unit> = runCatching {
-        val uid = requireUserId()
-        val data = cleanMap(
-            mapOf(
-                "blockedUid" to targetUid,
-                "username" to username.take(30),
-                "displayName" to displayName.take(60),
-                "reason" to reason.take(200),
-                "createdAt" to FieldValue.serverTimestamp()
-            )
+    fun observeConversationsForUser(myUid: String): Flow<List<DirectConversation>> =
+        dao.observeAllConversations().map { rows ->
+            rows.map { it.toModel() }.filter { myUid in it.memberUids }
+        }
+
+    suspend fun getOrCreateDirectConversation(
+        myProfile: DirectUserProfile,
+        peerProfile: DirectUserProfile,
+        isBlocked: Boolean,
+        isConnected: Boolean
+    ): Result<DirectConversation> = runCatching {
+        val cid = buildDirectConversationId(myProfile.id, peerProfile.id)
+        val existing = dao.getConversationById(cid)?.toModel()
+        if (existing != null) {
+            return@runCatching existing
+        }
+
+        val (allowed, initialRequest) = DirectPrivacyEvaluator.canStartConversation(
+            target = peerProfile,
+            isBlocked = isBlocked,
+            isConnected = isConnected
         )
-        db.collection("users").document(uid).collection("blocks").document(targetUid).set(data).await()
-        logSecurityEvent("Account blocked", "Blocked @$username", "WARNING")
-        Unit
-    }.onFailure {
-        DirectErrorHandler.handleFirestoreError(it, OperationType.WRITE, "users/blocks/$targetUid")
-    }
+        if (!allowed) {
+            error("Cannot message @${peerProfile.username}: blocked or messaging disabled by profile privacy.")
+        }
 
-    suspend fun unblockUser(targetUid: String): Result<Unit> = runCatching {
-        val uid = requireUserId()
-        db.collection("users").document(uid).collection("blocks").document(targetUid).delete().await()
-        Unit
-    }.onFailure {
-        DirectErrorHandler.handleFirestoreError(it, OperationType.DELETE, "users/blocks/$targetUid")
-    }
-
-    fun observeRestricted(uid: String): Flow<List<DirectRestrictedEntry>> =
-        db.collection("users").document(uid).collection("restricted")
-            .snapshots()
-            .map { snap -> snap.documents.mapNotNull { it.toObject(DirectRestrictedEntry::class.java) } }
-
-    suspend fun restrictUser(targetUid: String, username: String, displayName: String): Result<Unit> = runCatching {
-        val uid = requireUserId()
-        val data = cleanMap(
-            mapOf(
-                "restrictedUid" to targetUid,
-                "username" to username.take(30),
-                "displayName" to displayName.take(60),
-                "createdAt" to FieldValue.serverTimestamp()
-            )
+        val members = listOf(myProfile.id, peerProfile.id).distinct().sorted()
+        val now = System.currentTimeMillis()
+        val created = DirectConversation(
+            id = cid,
+            type = ConversationType.DIRECT.name,
+            memberUids = members,
+            memberNames = mapOf(myProfile.id to myProfile.displayName, peerProfile.id to peerProfile.displayName),
+            memberUsernames = mapOf(myProfile.id to myProfile.username, peerProfile.id to peerProfile.username),
+            memberAvatars = mapOf(myProfile.id to myProfile.avatarFilePath, peerProfile.id to peerProfile.avatarFilePath),
+            requestState = initialRequest.name,
+            initiatorUid = myProfile.id,
+            unreadCounts = members.associateWith { 0L },
+            createdAtMs = now,
+            updatedAtMs = now
         )
-        db.collection("users").document(uid).collection("restricted").document(targetUid).set(data).await()
-        Unit
-    }.onFailure {
-        DirectErrorHandler.handleFirestoreError(it, OperationType.WRITE, "users/restricted/$targetUid")
+        dao.upsertConversation(LocalConversationEntity.fromModel(created))
+        created
+    }.onFailure { recordDbError(it, OperationType.WRITE, "local_conversations") }
+
+    suspend fun updateConversationDraft(conversationId: String, draft: String) {
+        runCatching {
+            dao.updateDraft(conversationId, draft.take(4000), System.currentTimeMillis())
+        }
     }
 
-    suspend fun unrestrictUser(targetUid: String): Result<Unit> = runCatching {
-        val uid = requireUserId()
-        db.collection("users").document(uid).collection("restricted").document(targetUid).delete().await()
-        Unit
-    }.onFailure {
-        DirectErrorHandler.handleFirestoreError(it, OperationType.DELETE, "users/restricted/$targetUid")
-    }
+    suspend fun updateConversationRequestState(conversationId: String, state: RequestState): Result<Unit> = runCatching {
+        val conv = dao.getConversationById(conversationId)?.toModel() ?: error("Conversation not found.")
+        dao.upsertConversation(LocalConversationEntity.fromModel(conv.copy(requestState = state.name, updatedAtMs = System.currentTimeMillis())))
+    }.onFailure { recordDbError(it, OperationType.UPDATE, "local_conversations/$conversationId") }
 
-    fun observeConnections(uid: String): Flow<List<DirectConnectionEntry>> =
-        db.collection("users").document(uid).collection("connections")
-            .snapshots()
-            .map { snap -> snap.documents.mapNotNull { it.toObject(DirectConnectionEntry::class.java) } }
+    suspend fun toggleConversationFlag(myUid: String, conversationId: String, field: String): Result<Unit> = runCatching {
+        val conv = dao.getConversationById(conversationId)?.toModel() ?: error("Conversation not found.")
+        val updated = when (field) {
+            "mutedByUids" -> conv.copy(mutedByUids = toggleUid(conv.mutedByUids, myUid))
+            "pinnedByUids" -> conv.copy(pinnedByUids = toggleUid(conv.pinnedByUids, myUid))
+            "archivedByUids" -> conv.copy(archivedByUids = toggleUid(conv.archivedByUids, myUid))
+            else -> error("Unknown flag")
+        }.copy(updatedAtMs = System.currentTimeMillis())
+        dao.upsertConversation(LocalConversationEntity.fromModel(updated))
+    }.onFailure { recordDbError(it, OperationType.UPDATE, "local_conversations/$conversationId") }
 
-    suspend fun setConnection(targetUid: String, username: String, displayName: String, status: String): Result<Unit> = runCatching {
-        val uid = requireUserId()
-        db.collection("users").document(uid).collection("connections").document(targetUid)
-            .set(
-                mapOf(
-                    "targetUid" to targetUid,
-                    "username" to username.take(30),
-                    "displayName" to displayName.take(60),
-                    "status" to status,
-                    "updatedAt" to FieldValue.serverTimestamp()
+    suspend fun setUnreadCount(conversationId: String, targetUid: String, count: Long): Result<Unit> = runCatching {
+        val conv = dao.getConversationById(conversationId)?.toModel() ?: error("Conversation not found.")
+        val next = conv.unreadCounts.toMutableMap().apply { put(targetUid, count.coerceAtLeast(0L)) }
+        dao.upsertConversation(LocalConversationEntity.fromModel(conv.copy(unreadCounts = next, updatedAtMs = System.currentTimeMillis())))
+    }.onFailure { recordDbError(it, OperationType.UPDATE, "local_conversations/$conversationId") }
+
+    suspend fun clearConversationForMe(myUid: String, conversationId: String): Result<Unit> = runCatching {
+        val conv = dao.getConversationById(conversationId)?.toModel() ?: error("Conversation not found.")
+        val cleared = conv.clearedAtByUid.toMutableMap().apply { put(myUid, System.currentTimeMillis()) }
+        val unread = conv.unreadCounts.toMutableMap().apply { put(myUid, 0L) }
+        dao.upsertConversation(
+            LocalConversationEntity.fromModel(
+                conv.copy(
+                    clearedAtByUid = cleared,
+                    unreadCounts = unread,
+                    lastMessagePreview = "",
+                    updatedAtMs = System.currentTimeMillis()
                 )
-            ).await()
-        Unit
-    }.onFailure {
-        DirectErrorHandler.handleFirestoreError(it, OperationType.WRITE, "users/connections/$targetUid")
+            )
+        )
+    }.onFailure { recordDbError(it, OperationType.UPDATE, "local_conversations/$conversationId") }
+
+    suspend fun deleteConversationPermanently(conversationId: String): Result<Unit> = runCatching {
+        val msgs = dao.getMessagesForConversation(conversationId)
+        db.withTransaction {
+            dao.deleteMessagesByConversation(conversationId)
+            dao.deleteConversationById(conversationId)
+        }
+        msgs.forEach {
+            DirectMediaManager.deleteFileSafely(it.mediaLocalPath)
+            DirectMediaManager.deleteFileSafely(it.mediaThumbLocalPath)
+        }
+    }.onFailure { recordDbError(it, OperationType.DELETE, "local_conversations/$conversationId") }
+
+    // ─── Messages ────────────────────────────────────────────────────────────────
+
+    fun observeMessages(conversationId: String, limit: Int): Flow<List<DirectMessage>> =
+        if (conversationId.isBlank()) emptyFlow()
+        else dao.observeMessages(conversationId, limit).map { rows -> rows.map { it.toModel() } }
+
+    suspend fun searchAllMessages(query: String): List<DirectMessage> {
+        if (query.isBlank()) return emptyList()
+        return dao.searchAllMessages(query.trim()).map { it.toModel() }
     }
 
-    fun observeBookmarks(uid: String): Flow<List<DirectBookmarkEntry>> =
-        db.collection("users").document(uid).collection("bookmarks")
-            .snapshots()
-            .map { snap ->
-                snap.documents.mapNotNull { it.toObject(DirectBookmarkEntry::class.java) }
-                    .sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
+    suspend fun sendMessage(
+        myUid: String,
+        conversation: DirectConversation,
+        type: MessageType,
+        text: String,
+        mediaPayload: LocalMediaPayload? = null,
+        mediaQuality: MediaQuality = MediaQuality.HD,
+        mediaDurationMs: Long = 0L,
+        replyToMessage: DirectMessage? = null,
+        forwardedFrom: String = "",
+        clientTempId: String = "msg_${UUID.randomUUID()}"
+    ): Result<DirectMessage> = runCatching {
+        val now = System.currentTimeMillis()
+        val safeText = text.trim().take(4000)
+        val peerUid = conversation.peerUid(myUid)
+
+        val msg = DirectMessage(
+            id = clientTempId,
+            conversationId = conversation.id,
+            memberUids = conversation.memberUids,
+            senderUid = myUid,
+            clientTempId = clientTempId,
+            type = type.name,
+            text = safeText,
+            mediaQuality = mediaQuality.name,
+            mediaMimeType = mediaPayload?.mimeType.orEmpty(),
+            mediaFileName = mediaPayload?.fileName?.take(160).orEmpty(),
+            mediaSizeBytes = mediaPayload?.sizeBytes ?: 0L,
+            mediaDurationMs = if (mediaDurationMs > 0L) mediaDurationMs else (mediaPayload?.durationMs ?: 0L),
+            mediaLocalPath = mediaPayload?.localFilePath.orEmpty(),
+            mediaThumbLocalPath = mediaPayload?.thumbFilePath.orEmpty(),
+            mediaStorageNote = mediaPayload?.storageNote.orEmpty(),
+            replyToMessageId = replyToMessage?.id.orEmpty(),
+            replyToPreview = replyToMessage?.let { (it.text.ifBlank { it.type }).take(240) }.orEmpty(),
+            forwardedFrom = forwardedFrom.take(80),
+            status = MessageStatus.SAVED.name,
+            readByUids = listOf(myUid),
+            createdAtMs = now,
+            updatedAtMs = now
+        )
+
+        val preview = when (type) {
+            MessageType.PHOTO -> if (safeText.isNotBlank()) "Photo: $safeText" else "Photo"
+            MessageType.VIDEO -> if (safeText.isNotBlank()) "Video: $safeText" else "Video"
+            MessageType.VOICE -> "Voice message"
+            else -> safeText
+        }.take(240)
+
+        db.withTransaction {
+            val freshConv = dao.getConversationById(conversation.id)?.toModel() ?: conversation
+            val nextUnread = freshConv.unreadCounts.toMutableMap().apply {
+                put(myUid, 0L)
+                if (peerUid != myUid) put(peerUid, (this[peerUid] ?: 0L) + 1L)
             }
-
-    suspend fun bookmarkMessage(conversationId: String, message: DirectMessage, senderName: String): Result<Unit> = runCatching {
-        val uid = requireUserId()
-        val id = "${conversationId}_${message.id}".take(120)
-        db.collection("users").document(uid).collection("bookmarks").document(id)
-            .set(
-                mapOf(
-                    "conversationId" to conversationId,
-                    "messageId" to message.id,
-                    "senderName" to senderName.take(60),
-                    "preview" to (message.text.ifBlank { message.type }).take(300),
-                    "messageType" to message.type,
-                    "createdAt" to FieldValue.serverTimestamp()
+            dao.upsertMessage(LocalMessageEntity.fromModel(msg))
+            dao.upsertConversation(
+                LocalConversationEntity.fromModel(
+                    freshConv.copy(
+                        lastMessageId = msg.id,
+                        lastMessagePreview = preview,
+                        lastMessageSenderUid = myUid,
+                        lastMessageType = type.name,
+                        lastMessageAtMs = now,
+                        draftText = "",
+                        unreadCounts = nextUnread,
+                        updatedAtMs = now
+                    )
                 )
-            ).await()
-        Unit
-    }.onFailure {
-        DirectErrorHandler.handleFirestoreError(it, OperationType.CREATE, "users/bookmarks")
+            )
+        }
+        msg
+    }.onFailure { recordDbError(it, OperationType.CREATE, "local_messages/${conversation.id}") }
+
+    suspend fun editMessageText(messageId: String, newText: String): Result<Unit> = runCatching {
+        val msg = dao.getMessageById(messageId)?.toModel() ?: error("Message not found.")
+        val updated = msg.copy(text = newText.trim().take(4000), edited = true, updatedAtMs = System.currentTimeMillis())
+        dao.upsertMessage(LocalMessageEntity.fromModel(updated))
+    }.onFailure { recordDbError(it, OperationType.UPDATE, "local_messages/$messageId") }
+
+    suspend fun deleteMessageForMe(myUid: String, messageId: String): Result<Unit> = runCatching {
+        val msg = dao.getMessageById(messageId)?.toModel() ?: error("Message not found.")
+        val updated = msg.copy(
+            deletedForMe = true,
+            deletedForUids = (msg.deletedForUids + myUid).distinct(),
+            status = MessageStatus.DELETED.name,
+            updatedAtMs = System.currentTimeMillis()
+        )
+        dao.upsertMessage(LocalMessageEntity.fromModel(updated))
+    }.onFailure { recordDbError(it, OperationType.DELETE, "local_messages/$messageId") }
+
+    suspend fun deleteMessageContentLocally(messageId: String): Result<Unit> = runCatching {
+        val msg = dao.getMessageById(messageId)?.toModel() ?: error("Message not found.")
+        DirectMediaManager.deleteFileSafely(msg.mediaLocalPath)
+        DirectMediaManager.deleteFileSafely(msg.mediaThumbLocalPath)
+        val updated = msg.copy(
+            text = "",
+            mediaLocalPath = "",
+            mediaThumbLocalPath = "",
+            deletedForMe = true,
+            status = MessageStatus.DELETED.name,
+            updatedAtMs = System.currentTimeMillis()
+        )
+        dao.upsertMessage(LocalMessageEntity.fromModel(updated))
+    }.onFailure { recordDbError(it, OperationType.DELETE, "local_messages/$messageId") }
+
+    suspend fun toggleReaction(myUid: String, messageId: String, emoji: String): Result<Unit> = runCatching {
+        val msg = dao.getMessageById(messageId)?.toModel() ?: error("Message not found.")
+        val next = msg.reactions.toMutableMap()
+        if (next[myUid] == emoji) next.remove(myUid) else next[myUid] = emoji
+        dao.upsertMessage(LocalMessageEntity.fromModel(msg.copy(reactions = next, updatedAtMs = System.currentTimeMillis())))
+    }.onFailure { recordDbError(it, OperationType.UPDATE, "local_messages/$messageId") }
+
+    suspend fun togglePinMessage(messageId: String): Result<Unit> = runCatching {
+        val msg = dao.getMessageById(messageId)?.toModel() ?: error("Message not found.")
+        dao.upsertMessage(LocalMessageEntity.fromModel(msg.copy(pinned = !msg.pinned, updatedAtMs = System.currentTimeMillis())))
+    }.onFailure { recordDbError(it, OperationType.UPDATE, "local_messages/$messageId") }
+
+    suspend fun markMessageRead(myUid: String, messageId: String): Result<Unit> = runCatching {
+        val msg = dao.getMessageById(messageId)?.toModel() ?: return@runCatching
+        if (myUid in msg.readByUids) return@runCatching
+        val updated = msg.copy(
+            readByUids = (msg.readByUids + myUid).distinct(),
+            status = if (msg.status == MessageStatus.DELETED.name) msg.status else MessageStatus.READ.name,
+            updatedAtMs = System.currentTimeMillis()
+        )
+        dao.upsertMessage(LocalMessageEntity.fromModel(updated))
     }
 
-    suspend fun registerCurrentSession(sessionId: String): Result<Unit> = runCatching {
-        val uid = requireUserId()
-        val ref = db.collection("users").document(uid).collection("sessions").document(sessionId)
-        val snap = ref.get().await()
-        val label = "${Build.MANUFACTURER} ${Build.MODEL}".trim().take(80).ifBlank { "Android Device" }
-        val payload = cleanMap(
-            mapOf(
-                "deviceLabel" to label,
-                "appVersion" to "3.42.76",
-                "revoked" to false,
-                "lastActiveAt" to FieldValue.serverTimestamp(),
-                "createdAt" to if (snap.exists()) snap.getTimestamp("createdAt") else FieldValue.serverTimestamp()
+    suspend fun exportConversationTranscript(myUid: String, conversation: DirectConversation): Result<File> = runCatching {
+        val msgs = dao.getMessagesForConversation(conversation.id).map { it.toModel() }
+        val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+        val body = buildString {
+            appendLine("MetaTools Direct — Local Conversation Export")
+            appendLine("Peer: ${conversation.peerDisplayName(myUid)} (@${conversation.peerUsername(myUid)})")
+            appendLine("Messages: ${msgs.size}")
+            appendLine("Note: Stored locally on this installation only.")
+            appendLine("---")
+            msgs.filter { myUid !in it.deletedForUids }.forEach { m ->
+                val who = if (m.senderUid == myUid) "You" else conversation.peerDisplayName(myUid)
+                val ts = fmt.format(Date(m.createdAtMs))
+                val content = when (MessageType.fromRaw(m.type)) {
+                    MessageType.TEXT -> m.text
+                    else -> "[${m.type}] ${m.mediaFileName} ${m.text}".trim()
+                }
+                appendLine("[$ts] $who: $content")
+            }
+        }
+        val safeName = conversation.peerUsername(myUid).ifBlank { "chat" }.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        val file = File(DirectMediaManager.cacheMediaDir(appContext), "direct_export_${safeName}.txt")
+        file.writeText(body)
+        file
+    }.onFailure { recordDbError(it, OperationType.BACKUP, "exportConversationTranscript") }
+
+    // ─── Blocks, Restricted, Connections, Favorites, Recents, Bookmarks, Reports ─
+
+    fun observeBlocks(ownerUid: String): Flow<List<DirectBlockEntry>> =
+        dao.observeBlocks(ownerUid).map { list -> list.map { it.toModel() } }
+
+    suspend fun blockUser(ownerUid: String, targetUid: String, username: String, displayName: String, reason: String = ""): Result<Unit> = runCatching {
+        dao.upsertBlock(
+            LocalBlockEntity(
+                keyId = "${ownerUid}_${targetUid}",
+                ownerUid = ownerUid,
+                blockedUid = targetUid,
+                username = username.take(30),
+                displayName = displayName.take(60),
+                reason = reason.take(200),
+                createdAtMs = System.currentTimeMillis()
             )
         )
-        ref.set(payload).await()
-        Unit
-    }.onFailure {
-        DirectErrorHandler.handleFirestoreError(it, OperationType.WRITE, "users/sessions/$sessionId")
+        logSecurityEvent(ownerUid, "Profile blocked locally", "Blocked @$username on this device.", "WARNING")
     }
 
-    fun observeSessions(uid: String): Flow<List<DirectDeviceSession>> =
-        db.collection("users").document(uid).collection("sessions")
-            .snapshots()
-            .map { snap -> snap.documents.mapNotNull { it.toObject(DirectDeviceSession::class.java) } }
-
-    suspend fun revokeSession(sessionId: String): Result<Unit> = runCatching {
-        val uid = requireUserId()
-        db.collection("users").document(uid).collection("sessions").document(sessionId)
-            .update("revoked", true, "lastActiveAt", FieldValue.serverTimestamp()).await()
-        logSecurityEvent("Session revoked", "Marked session $sessionId as revoked.", "INFO")
-        Unit
-    }.onFailure {
-        DirectErrorHandler.handleFirestoreError(it, OperationType.UPDATE, "users/sessions/$sessionId")
+    suspend fun unblockUser(ownerUid: String, targetUid: String): Result<Unit> = runCatching {
+        dao.deleteBlock(ownerUid, targetUid)
+        logSecurityEvent(ownerUid, "Profile unblocked", "Removed local block.", "INFO")
     }
 
-    fun observeSecurityEvents(uid: String): Flow<List<DirectSecurityEvent>> =
-        db.collection("users").document(uid).collection("securityEvents")
-            .snapshots()
-            .map { snap ->
-                snap.documents.mapNotNull { it.toObject(DirectSecurityEvent::class.java) }
-                    .sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
-            }
+    fun observeRestricted(ownerUid: String): Flow<List<DirectRestrictedEntry>> =
+        dao.observeRestricted(ownerUid).map { list -> list.map { it.toModel() } }
 
-    suspend fun logSecurityEvent(title: String, detail: String, severity: String = "INFO"): Result<Unit> = runCatching {
-        val uid = requireUserId()
-        db.collection("users").document(uid).collection("securityEvents").document()
-            .set(
-                mapOf(
-                    "title" to title.take(100),
-                    "detail" to detail.take(300),
-                    "severity" to severity,
-                    "createdAt" to FieldValue.serverTimestamp()
+    suspend fun restrictUser(ownerUid: String, targetUid: String, username: String, displayName: String): Result<Unit> = runCatching {
+        dao.upsertRestricted(
+            LocalRestrictedEntity(
+                keyId = "${ownerUid}_${targetUid}",
+                ownerUid = ownerUid,
+                restrictedUid = targetUid,
+                username = username.take(30),
+                displayName = displayName.take(60),
+                createdAtMs = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun unrestrictUser(ownerUid: String, targetUid: String): Result<Unit> = runCatching {
+        dao.deleteRestricted(ownerUid, targetUid)
+    }
+
+    fun observeConnections(ownerUid: String): Flow<List<DirectConnectionEntry>> =
+        dao.observeConnections(ownerUid).map { list -> list.map { it.toModel() } }
+
+    suspend fun setConnection(ownerUid: String, targetUid: String, username: String, displayName: String, status: String): Result<Unit> = runCatching {
+        dao.upsertConnection(
+            LocalConnectionEntity(
+                keyId = "${ownerUid}_${targetUid}",
+                ownerUid = ownerUid,
+                targetUid = targetUid,
+                username = username.take(30),
+                displayName = displayName.take(60),
+                status = status,
+                updatedAtMs = System.currentTimeMillis()
+            )
+        )
+    }
+
+    fun observeFavorites(ownerUid: String): Flow<List<DirectFavoriteProfileEntry>> =
+        dao.observeFavorites(ownerUid).map { list -> list.map { it.toModel() } }
+
+    suspend fun toggleFavoriteProfile(ownerUid: String, profileId: String, currentlyFav: Boolean) {
+        if (currentlyFav) dao.deleteFavorite(ownerUid, profileId)
+        else dao.upsertFavorite(
+            LocalFavoriteProfileEntity(
+                keyId = "${ownerUid}_${profileId}",
+                ownerUid = ownerUid,
+                profileId = profileId,
+                createdAtMs = System.currentTimeMillis()
+            )
+        )
+    }
+
+    fun observeRecents(ownerUid: String): Flow<List<DirectRecentProfileEntry>> =
+        dao.observeRecents(ownerUid).map { list -> list.map { it.toModel() } }
+
+    suspend fun recordViewedProfile(ownerUid: String, profileId: String) {
+        if (ownerUid == profileId) return
+        runCatching {
+            dao.upsertRecent(
+                LocalRecentProfileEntity(
+                    keyId = "${ownerUid}_${profileId}",
+                    ownerUid = ownerUid,
+                    profileId = profileId,
+                    viewedAtMs = System.currentTimeMillis()
                 )
-            ).await()
-        Unit
-    }.onFailure {
-        DirectErrorHandler.handleFirestoreError(it, OperationType.CREATE, "users/securityEvents")
+            )
+        }
     }
 
-    suspend fun submitReport(
+    fun observeBookmarks(ownerUid: String): Flow<List<DirectBookmarkEntry>> =
+        dao.observeBookmarks(ownerUid).map { list -> list.map { it.toModel() } }
+
+    suspend fun bookmarkMessage(ownerUid: String, conversationId: String, message: DirectMessage, senderName: String): Result<Unit> = runCatching {
+        dao.upsertBookmark(
+            LocalBookmarkEntity(
+                id = "${ownerUid}_${conversationId}_${message.id}".take(140),
+                ownerUid = ownerUid,
+                conversationId = conversationId,
+                messageId = message.id,
+                senderName = senderName.take(60),
+                preview = (message.text.ifBlank { message.type }).take(300),
+                messageType = message.type,
+                createdAtMs = System.currentTimeMillis()
+            )
+        )
+    }
+
+    fun observeReports(): Flow<List<DirectReportRecord>> =
+        dao.observeReports().map { list -> list.map { it.toModel() } }
+
+    suspend fun submitLocalReport(
+        reporterUid: String,
         reportedUid: String,
+        reportedName: String,
         reason: DirectReportReason,
         details: String,
         conversationId: String = "",
         messageId: String = ""
     ): Result<Unit> = runCatching {
-        val uid = requireUserId()
-        val data = cleanMap(
-            mapOf(
-                "reporterUid" to uid,
-                "reportedUid" to reportedUid,
-                "conversationId" to conversationId.takeIf { it.isNotBlank() },
-                "messageId" to messageId.takeIf { it.isNotBlank() },
-                "reason" to reason.name,
-                "details" to details.trim().take(1000),
-                "createdAt" to FieldValue.serverTimestamp()
+        dao.upsertReport(
+            LocalReportEntity(
+                id = "rep_${UUID.randomUUID()}",
+                reporterUid = reporterUid,
+                reportedUid = reportedUid,
+                reportedName = reportedName.take(60),
+                conversationId = conversationId,
+                messageId = messageId,
+                reason = reason.name,
+                details = details.trim().take(1000),
+                createdAtMs = System.currentTimeMillis()
             )
         )
-        db.collection("reports").document().set(data).await()
-        logSecurityEvent("Report submitted", "Reported user for ${reason.label}", "INFO")
-        Unit
-    }.onFailure {
-        DirectErrorHandler.handleFirestoreError(it, OperationType.CREATE, "reports")
+        logSecurityEvent(reporterUid, "Local report recorded", "Logged ${reason.label} for $reportedName (stored on device).", "INFO")
     }
 
-    // ─── Presence ────────────────────────────────────────────────────────────────
+    fun observeSecurityEvents(ownerUid: String): Flow<List<DirectSecurityEvent>> =
+        dao.observeSecurityEvents(ownerUid).map { list -> list.map { it.toModel() } }
 
-    suspend fun updateGlobalPresence(online: Boolean, visible: Boolean, activity: String = "Active"): Result<Unit> = runCatching {
-        val uid = requireUserId()
-        db.collection("presence").document(uid).set(
-            mapOf(
-                "online" to online,
-                "visible" to visible,
-                "activity" to activity.take(40),
-                "lastSeenAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
+    suspend fun logSecurityEvent(ownerUid: String, title: String, detail: String, severity: String = "INFO") {
+        runCatching {
+            dao.upsertSecurityEvent(
+                LocalSecurityEventEntity(
+                    id = "sec_${UUID.randomUUID()}",
+                    ownerUid = ownerUid,
+                    title = title.take(100),
+                    detail = detail.take(300),
+                    severity = severity,
+                    createdAtMs = System.currentTimeMillis()
+                )
             )
-        ).await()
-        Unit
-    }.onFailure {
-        DirectErrorHandler.handleFirestoreError(it, OperationType.WRITE, "presence/current")
-    }
-
-    fun observeVisiblePresence(): Flow<Map<String, DirectGlobalPresence>> =
-        db.collection("presence")
-            .whereEqualTo("visible", true)
-            .snapshots()
-            .map { snap ->
-                snap.documents.mapNotNull { doc ->
-                    doc.toObject(DirectGlobalPresence::class.java)?.let { doc.id to it }
-                }.toMap()
-            }
-
-    suspend fun updateChatActivity(conversationId: String, memberUids: List<String>, activity: DirectActivityType): Result<Unit> = runCatching {
-        val uid = requireUserId()
-        db.collection("conversations").document(conversationId)
-            .collection("presence").document(uid)
-            .set(
-                mapOf(
-                    "memberUids" to memberUids,
-                    "uid" to uid,
-                    "activity" to activity.name,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-        Unit
-    }.onFailure {
-        DirectErrorHandler.handleFirestoreError(it, OperationType.WRITE, "conversations/$conversationId/presence")
-    }
-
-    fun observeChatPresence(conversationId: String, myUid: String): Flow<List<DirectConversationPresence>> =
-        if (conversationId.isBlank()) emptyFlow()
-        else db.collection("conversations").document(conversationId)
-            .collection("presence")
-            .whereArrayContains("memberUids", myUid)
-            .snapshots()
-            .map { snap ->
-                snap.documents.mapNotNull {
-                    it.toObject(DirectConversationPresence::class.java)
-                }.filter { it.uid != myUid }
-            }
-
-    // ─── Conversations ───────────────────────────────────────────────────────────
-
-    fun observeConversations(uid: String): Flow<List<DirectConversation>> =
-        db.collection("conversations")
-            .whereArrayContains("memberUids", uid)
-            .snapshots()
-            .map { snap ->
-                snap.documents.mapNotNull { doc ->
-                    doc.toObject(DirectConversation::class.java)
-                }.sortedByDescending { conv ->
-                    val ts = conv.lastMessageAt ?: conv.updatedAt ?: conv.createdAt
-                    ts?.toDate()?.time ?: 0L
-                }
-            }
-
-    suspend fun getOrCreateDirectConversation(
-        myProfile: DirectUserProfile,
-        peerProfile: DirectUserProfile,
-        isConnected: Boolean
-    ): Result<DirectConversation> = runCatching {
-        val uid = requireUserId()
-        val cid = buildDirectConversationId(uid, peerProfile.id)
-        val ref = db.collection("conversations").document(cid)
-        val existing = ref.get().await()
-        if (existing.exists()) {
-            return@runCatching existing.toObject(DirectConversation::class.java)
-                ?: error("Unable to open conversation.")
         }
-        val initialRequest = when (MessagePermission.fromRaw(peerProfile.allowMessageRequests)) {
-            MessagePermission.EVERYONE -> RequestState.ACCEPTED
-            MessagePermission.CONNECTIONS_ONLY -> if (isConnected) RequestState.ACCEPTED else RequestState.PENDING
-            MessagePermission.NOBODY -> RequestState.PENDING
-        }
-        val members = listOf(uid, peerProfile.id).sorted()
-        val names = mapOf(
-            uid to myProfile.displayName.ifBlank { "MetaTools User" },
-            peerProfile.id to peerProfile.displayName.ifBlank { "MetaTools User" }
-        )
-        val usernames = mapOf(
-            uid to myProfile.username,
-            peerProfile.id to peerProfile.username
-        )
-        val avatars = mapOf(
-            uid to myProfile.avatarBase64.take(20_000),
-            peerProfile.id to peerProfile.avatarBase64.take(20_000)
-        )
-        val payload = mapOf(
-            "type" to ConversationType.DIRECT.name,
-            "memberUids" to members,
-            "memberNames" to names,
-            "memberUsernames" to usernames,
-            "memberAvatars" to avatars,
-            "requestState" to initialRequest.name,
-            "initiatorUid" to uid,
-            "unreadCounts" to mapOf(uid to 0L, peerProfile.id to 0L),
-            "mutedByUids" to emptyList<String>(),
-            "pinnedByUids" to emptyList<String>(),
-            "archivedByUids" to emptyList<String>(),
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
-        )
-        ref.set(payload).await()
-        DirectConversation(
-            id = cid,
-            type = ConversationType.DIRECT.name,
-            memberUids = members,
-            memberNames = names,
-            memberUsernames = usernames,
-            memberAvatars = avatars,
-            requestState = initialRequest.name,
-            initiatorUid = uid
-        )
-    }.onFailure {
-        DirectErrorHandler.handleFirestoreError(it, OperationType.WRITE, "conversations")
     }
 
-    suspend fun updateConversationRequestState(conversationId: String, state: RequestState): Result<Unit> = runCatching {
-        db.collection("conversations").document(conversationId)
-            .update("requestState", state.name, "updatedAt", FieldValue.serverTimestamp()).await()
-        Unit
-    }.onFailure {
-        DirectErrorHandler.handleFirestoreError(it, OperationType.UPDATE, "conversations/$conversationId")
+    // ─── Diagnostics & Local Backup/Restore ──────────────────────────────────────
+
+    suspend fun collectDiagnostics(activeProfileId: String): DirectDiagnosticsSnapshot =
+        DirectDiagnosticsEngine.collectSnapshot(appContext, db, activeProfileId)
+
+    suspend fun cleanOrphanMedia(): Pair<Int, Long> =
+        DirectDiagnosticsEngine.cleanOrphanMediaFiles(appContext, db)
+
+    suspend fun clearErrorLogs() {
+        DirectErrorHandler.clearRecentErrors()
+        dao.clearErrorLogs()
     }
 
-    suspend fun toggleConversationListFlag(conversation: DirectConversation, field: String): Result<Unit> = runCatching {
-        val uid = requireUserId()
-        val currentList = when (field) {
-            "mutedByUids" -> conversation.mutedByUids
-            "pinnedByUids" -> conversation.pinnedByUids
-            "archivedByUids" -> conversation.archivedByUids
-            else -> error("Invalid conversation flag")
-        }
-        val next = if (uid in currentList) currentList - uid else currentList + uid
-        db.collection("conversations").document(conversation.id)
-            .update(field, next, "updatedAt", FieldValue.serverTimestamp()).await()
-        Unit
-    }.onFailure {
-        DirectErrorHandler.handleFirestoreError(it, OperationType.UPDATE, "conversations/${conversation.id}")
-    }
+    suspend fun exportDirectBackup(includeMedia: Boolean): Result<File> =
+        DirectBackupEngine.exportBackup(appContext, db, includeMedia)
 
-    suspend fun setUnreadCount(conversation: DirectConversation, targetUid: String, count: Long): Result<Unit> = runCatching {
-        val updated = conversation.unreadCounts.toMutableMap().apply { put(targetUid, count.coerceAtLeast(0L)) }
-        db.collection("conversations").document(conversation.id)
-            .update("unreadCounts", updated, "updatedAt", FieldValue.serverTimestamp()).await()
-        Unit
-    }.onFailure {
-        DirectErrorHandler.handleFirestoreError(it, OperationType.UPDATE, "conversations/${conversation.id}")
-    }
+    suspend fun inspectDirectBackup(file: File): Result<DirectBackupPreview> =
+        DirectBackupEngine.inspectBackupFile(appContext, db, file)
 
-    suspend fun clearConversationForMe(conversation: DirectConversation): Result<Unit> = runCatching {
-        val uid = requireUserId()
-        val map = conversation.clearedAtByUid.toMutableMap().apply { put(uid, System.currentTimeMillis()) }
-        db.collection("conversations").document(conversation.id)
-            .update("clearedAtByUid", map, "updatedAt", FieldValue.serverTimestamp()).await()
-        Unit
-    }.onFailure {
-        DirectErrorHandler.handleFirestoreError(it, OperationType.UPDATE, "conversations/${conversation.id}")
-    }
+    suspend fun restoreDirectBackup(file: File, conflictMode: BackupConflictMode): Result<String> =
+        DirectBackupEngine.restoreBackup(appContext, db, file, conflictMode)
 
-    // ─── Messages ────────────────────────────────────────────────────────────────
-
-    fun observeMessages(conversationId: String, myUid: String, limit: Int): Flow<List<DirectMessage>> =
-        if (conversationId.isBlank()) emptyFlow()
-        else db.collection("conversations").document(conversationId)
-            .collection("messages")
-            .whereArrayContains("memberUids", myUid)
-            .limit(limit.toLong())
-            .snapshots()
-            .map { snap ->
-                snap.documents.mapNotNull { doc ->
-                    doc.toObject(DirectMessage::class.java)?.let { msg ->
-                        if (msg.createdAt == null) {
-                            msg.copy(createdAt = doc.getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE))
-                        } else msg
-                    }
-                }.sortedBy { it.createdAt?.toDate()?.time ?: Long.MAX_VALUE }
-            }
-
-    suspend fun sendMessage(
-        conversation: DirectConversation,
-        type: MessageType,
-        text: String,
-        mediaPayload: EncodedMediaPayload? = null,
-        mediaQuality: MediaQuality = MediaQuality.HD,
-        mediaDurationMs: Long = 0L,
-        replyToMessage: DirectMessage? = null,
-        forwardedFrom: String = "",
-        clientTempId: String = UUID.randomUUID().toString()
-    ): Result<DirectMessage> = runCatching {
-        val uid = requireUserId()
-        val peerUid = conversation.peerUid(uid)
-        val msgRef = db.collection("conversations").document(conversation.id)
-            .collection("messages").document(clientTempId)
-
-        val safeText = text.trim().take(4000)
-        val payload = cleanMap(
-            mapOf(
-                "conversationId" to conversation.id,
-                "memberUids" to conversation.memberUids,
-                "senderUid" to uid,
-                "clientTempId" to clientTempId.take(80),
-                "type" to type.name,
-                "text" to safeText,
-                "mediaQuality" to mediaQuality.name,
-                "mediaMimeType" to mediaPayload?.mimeType,
-                "mediaFileName" to mediaPayload?.fileName?.take(160),
-                "mediaSizeBytes" to mediaPayload?.sizeBytes,
-                "mediaDurationMs" to mediaDurationMs.takeIf { it > 0L },
-                "mediaBase64" to mediaPayload?.mediaBase64?.takeIf { it.isNotBlank() },
-                "mediaThumbBase64" to mediaPayload?.thumbBase64?.takeIf { it.isNotBlank() },
-                "mediaStorageNote" to mediaPayload?.storageNote?.takeIf { it.isNotBlank() },
-                "replyToMessageId" to replyToMessage?.id?.takeIf { it.isNotBlank() },
-                "replyToPreview" to replyToMessage?.let { (it.text.ifBlank { it.type }).take(240) },
-                "forwardedFrom" to forwardedFrom.takeIf { it.isNotBlank() },
-                "edited" to false,
-                "deletedForEveryone" to false,
-                "deletedForUids" to emptyList<String>(),
-                "pinned" to false,
-                "reactions" to emptyMap<String, String>(),
-                "status" to MessageStatus.SENT.name,
-                "deliveredToUids" to listOf(uid),
-                "readByUids" to listOf(uid),
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-        )
-        msgRef.set(payload, SetOptions.merge()).await()
-
-        val preview = when (type) {
-            MessageType.PHOTO -> if (safeText.isNotBlank()) "📷 $safeText" else "📷 Photo"
-            MessageType.VIDEO -> if (safeText.isNotBlank()) "🎥 $safeText" else "🎥 Video"
-            MessageType.VOICE -> "🎤 Voice message"
-            else -> safeText
-        }.take(300)
-
-        val nextUnread = conversation.unreadCounts.toMutableMap().apply {
-            put(uid, 0L)
-            if (peerUid != uid) put(peerUid, (this[peerUid] ?: 0L) + 1L)
-        }
-        db.collection("conversations").document(conversation.id).update(
-            mapOf(
-                "lastMessageId" to msgRef.id,
-                "lastMessagePreview" to preview,
-                "lastMessageSenderUid" to uid,
-                "lastMessageType" to type.name,
-                "lastMessageAt" to FieldValue.serverTimestamp(),
-                "unreadCounts" to nextUnread,
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-        ).await()
-
-        DirectMessage(
-            id = msgRef.id,
-            conversationId = conversation.id,
-            memberUids = conversation.memberUids,
-            senderUid = uid,
-            clientTempId = clientTempId,
-            type = type.name,
-            text = safeText,
-            mediaQuality = mediaQuality.name,
-            status = MessageStatus.SENT.name
-        )
-    }.onFailure {
-        DirectErrorHandler.handleFirestoreError(it, OperationType.CREATE, "conversations/${conversation.id}/messages")
-    }
-
-    suspend fun editMessageText(conversationId: String, messageId: String, newText: String): Result<Unit> = runCatching {
-        db.collection("conversations").document(conversationId)
-            .collection("messages").document(messageId)
-            .update(
-                mapOf(
-                    "text" to newText.trim().take(4000),
-                    "edited" to true,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-        Unit
-    }.onFailure {
-        DirectErrorHandler.handleFirestoreError(it, OperationType.UPDATE, "conversations/$conversationId/messages/$messageId")
-    }
-
-    suspend fun deleteMessageForEveryone(conversationId: String, messageId: String): Result<Unit> = runCatching {
-        db.collection("conversations").document(conversationId)
-            .collection("messages").document(messageId)
-            .update(
-                mapOf(
-                    "deletedForEveryone" to true,
-                    "text" to "",
-                    "mediaBase64" to "",
-                    "mediaThumbBase64" to "",
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-        Unit
-    }.onFailure {
-        DirectErrorHandler.handleFirestoreError(it, OperationType.UPDATE, "conversations/$conversationId/messages/$messageId")
-    }
-
-    suspend fun deleteMessageForMe(conversationId: String, message: DirectMessage): Result<Unit> = runCatching {
-        val uid = requireUserId()
-        val updated = (message.deletedForUids + uid).distinct()
-        db.collection("conversations").document(conversationId)
-            .collection("messages").document(message.id)
-            .update(
-                mapOf(
-                    "deletedForUids" to updated,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-        Unit
-    }.onFailure {
-        DirectErrorHandler.handleFirestoreError(it, OperationType.UPDATE, "conversations/$conversationId/messages/${message.id}")
-    }
-
-    suspend fun toggleReaction(conversationId: String, message: DirectMessage, emoji: String): Result<Unit> = runCatching {
-        val uid = requireUserId()
-        val next = message.reactions.toMutableMap()
-        if (next[uid] == emoji) next.remove(uid) else next[uid] = emoji
-        db.collection("conversations").document(conversationId)
-            .collection("messages").document(message.id)
-            .update(
-                mapOf(
-                    "reactions" to next,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-        Unit
-    }.onFailure {
-        DirectErrorHandler.handleFirestoreError(it, OperationType.UPDATE, "conversations/$conversationId/messages/${message.id}")
-    }
-
-    suspend fun togglePinMessage(conversationId: String, message: DirectMessage): Result<Unit> = runCatching {
-        db.collection("conversations").document(conversationId)
-            .collection("messages").document(message.id)
-            .update(
-                mapOf(
-                    "pinned" to !message.pinned,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-        Unit
-    }.onFailure {
-        DirectErrorHandler.handleFirestoreError(it, OperationType.UPDATE, "conversations/$conversationId/messages/${message.id}")
-    }
-
-    suspend fun markMessageRead(conversationId: String, message: DirectMessage): Result<Unit> = runCatching {
-        val uid = requireUserId()
-        if (uid in message.readByUids) return@runCatching
-        val delivered = (message.deliveredToUids + uid).distinct()
-        val read = (message.readByUids + uid).distinct()
-        db.collection("conversations").document(conversationId)
-            .collection("messages").document(message.id)
-            .update(
-                mapOf(
-                    "status" to MessageStatus.READ.name,
-                    "deliveredToUids" to delivered,
-                    "readByUids" to read,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-        Unit
-    }.onFailure {
-        DirectErrorHandler.handleFirestoreError(it, OperationType.UPDATE, "conversations/$conversationId/messages/${message.id}")
-    }
+    private fun toggleUid(list: List<String>, uid: String): List<String> =
+        if (uid in list) list - uid else list + uid
 }

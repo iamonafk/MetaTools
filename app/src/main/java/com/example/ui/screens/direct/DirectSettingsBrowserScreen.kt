@@ -1,7 +1,6 @@
 package com.example.ui.screens.direct
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,7 +22,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.DropdownMenu
@@ -61,7 +59,6 @@ fun DirectSettingsBrowserScreen(
     onDismissBanner: () -> Unit,
     onBackClick: () -> Unit,
     onUpdateValue: (String, String) -> Unit,
-    onSyncCloud: () -> Unit,
     onResetDefaults: () -> Unit
 ) {
     val theme = LocalMetaTheme.current
@@ -98,10 +95,7 @@ fun DirectSettingsBrowserScreen(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text("Direct Settings", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Text("${filtered.size} of ${DirectPreferencesRegistry.totalCount} controls", color = theme.textSecondary, fontSize = 11.sp)
-            }
-            IconButton(onClick = onSyncCloud, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Default.CloudUpload, "Sync to cloud", tint = theme.accent)
+                Text("${filtered.size} of ${DirectPreferencesRegistry.totalCount} local controls (DataStore)", color = theme.textSecondary, fontSize = 11.sp)
             }
             IconButton(onClick = onResetDefaults, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Default.RestartAlt, "Reset defaults", tint = theme.textSecondary)
@@ -113,7 +107,7 @@ fun DirectSettingsBrowserScreen(
         OutlinedTextField(
             value = search,
             onValueChange = { search = it },
-            placeholder = { Text("Search ${DirectPreferencesRegistry.totalCount} Direct settings…") },
+            placeholder = { Text("Search ${DirectPreferencesRegistry.totalCount} local Direct settings…") },
             leadingIcon = { Icon(Icons.Default.Search, null) },
             singleLine = true,
             modifier = Modifier
@@ -143,6 +137,26 @@ fun DirectSettingsBrowserScreen(
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            item(key = "local_notice") {
+                LocalOnlyModePill("All Direct settings are stored locally via Android DataStore. No cloud sync.")
+            }
+
+            if (selectedCategory == "Help") {
+                item(key = "help_guide") {
+                    PresetSurfaceCard(padding = 14.dp, accentBorder = true) {
+                        Text("About Local Direct Messaging", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            "MetaTools Direct operates strictly on this device installation using Room database, Android DataStore, and app-private file storage. " +
+                                "Messages, profiles, media, and notifications do not leave this device, and cross-device delivery or remote profile discovery is not available.",
+                            color = theme.textSecondary,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp
+                        )
+                    }
+                }
+            }
+
             items(filtered, key = { it.id }) { item ->
                 val currentValue = values[item.id] ?: item.defaultValue
                 PresetSurfaceCard(padding = 12.dp) {

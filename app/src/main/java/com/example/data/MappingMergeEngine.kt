@@ -1028,7 +1028,7 @@ object MappingMergeEngine {
     fun exportMergeReportText(preview: MergePreviewReport): String {
         val df = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
         return buildString {
-            appendLine("MetaTools v3.42.76 — Mapping Merge Preview Report")
+            appendLine("MetaTools v3.55.81 — Mapping Merge Preview Report")
             appendLine("Generated: ${df.format(Date())}")
             appendLine("Active Base: ${preview.baseSourceName} (${preview.baseUniversalCount} flags / ${preview.baseSubFlagCount} subs)")
             appendLine("Incoming File: ${preview.incomingSourceName} (${preview.incomingFormat.label})")

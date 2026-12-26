@@ -68,7 +68,6 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         com.example.data.perf.DisplayRefreshController.applyOptimalRefreshRate(this)
         com.example.data.theme.AppUiPresetController.ensureInitialized(this)
-        com.example.data.direct.DirectFirebaseBootstrap.ensureInitialized(applicationContext)
         handleDirectDeepLink(intent)
 
         setContent {
@@ -147,12 +146,8 @@ fun MainScreen(
     var profileSearchActive by remember { mutableStateOf(false) }
     var profileSearchQuery by remember { mutableStateOf("") }
 
-    // Clear unrelated inline search contexts when switching tabs
+    // Clear unrelated inline search contexts when switching tabs (preserve Tools hub search state)
     LaunchedEffect(currentTab) {
-        if (currentTab != AppTab.TOOLS) {
-            toolsSearchActive = false
-            toolsSearchQuery = ""
-        }
         if (currentTab != AppTab.PROFILE) {
             profileSearchActive = false
             profileSearchQuery = ""

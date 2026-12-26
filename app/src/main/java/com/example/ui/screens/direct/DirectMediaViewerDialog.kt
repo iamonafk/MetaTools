@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -39,6 +41,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.data.direct.DirectMediaManager
 import com.example.model.DirectMessage
 import com.example.model.MessageType
+import java.io.File
 
 @Composable
 fun DirectMediaViewerDialog(
@@ -46,10 +49,18 @@ fun DirectMediaViewerDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val bitmap = remember(message.mediaBase64, message.mediaThumbBase64) {
-        if (message.type == MessageType.PHOTO.name) {
-            DirectMediaManager.decodeBase64Bitmap(message.mediaBase64.ifBlank { message.mediaThumbBase64 })
-        } else null
+    val hasLocalFile = remember(message.mediaLocalPath) {
+        message.mediaLocalPath.isNotBlank() && File(message.mediaLocalPath).exists()
+    }
+    val bitmap = remember(message.mediaLocalPath, message.mediaThumbLocalPath) {
+        when (MessageType.fromRaw(message.type)) {
+            MessageType.PHOTO -> DirectMediaManager.decodeFileBitmap(
+                message.mediaLocalPath.ifBlank { message.mediaThumbLocalPath },
+                maxDim = 1920
+            )
+            MessageType.VIDEO -> DirectMediaManager.decodeFileBitmap(message.mediaThumbLocalPath, maxDim = 960)
+            else -> null
+        }
     }
 
     Dialog(
@@ -61,10 +72,10 @@ fun DirectMediaViewerDialog(
                 .fillMaxSize()
                 .background(Color.Black)
         ) {
-            if (bitmap != null) {
+            if (message.type == MessageType.PHOTO.name && bitmap != null) {
                 Image(
                     bitmap = bitmap.asImageBitmap(),
-                    contentDescription = message.mediaFileName.ifBlank { "Shared photo" },
+                    contentDescription = message.mediaFileName.ifBlank { "Local photo" },
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxSize()
@@ -77,27 +88,54 @@ fun DirectMediaViewerDialog(
                         .padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Icon(Icons.Default.Videocam, null, tint = Color.White, modifier = Modifier.size(56.dp))
-                    Spacer(modifier = Modifier.height(12.dp))
+                    if (bitmap != null) {
+                        Image(
+                            bitmap = bitmap.asImageBitmap(),
+                            contentDescription = message.mediaFileName.ifBlank { "Video preview" },
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(220.dp)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                    } else {
+                        Icon(Icons.Default.Videocam, null, tint = Color.White, modifier = Modifier.size(56.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
                     Text(
-                        text = message.mediaFileName.ifBlank { "Shared Video" },
+                        text = message.mediaFileName.ifBlank { "Local Media" },
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = message.mediaStorageNote.ifBlank {
-                            "Video metadata delivered. Connect Firebase Storage in Console for full multi-MB cross-device streaming."
+                        text = if (hasLocalFile) {
+                            message.mediaStorageNote.ifBlank { "Stored privately on this device." }
+                        } else {
+                            "Local file is no longer present in app-private storage."
                         },
                         color = Color(0xFFD1D5DB),
                         fontSize = 13.sp,
                         textAlign = TextAlign.Center
                     )
+                    if (hasLocalFile && message.type == MessageType.VIDEO.name) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Button(onClick = {
+                            DirectMediaManager.openLocalVideoExternal(
+                                context,
+                                message.mediaLocalPath,
+                                message.mediaMimeType
+                            )
+                        }) {
+                            Icon(Icons.Default.PlayArrow, null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Play Video")
+                        }
+                    }
                 }
             }
 
-            // Top Bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -122,19 +160,18 @@ fun DirectMediaViewerDialog(
                         fontSize = 11.sp
                     )
                 }
-                if (message.mediaBase64.isNotBlank()) {
+                if (hasLocalFile) {
                     IconButton(
                         onClick = {
-                            DirectMediaManager.shareMediaBase64(
+                            DirectMediaManager.shareLocalFile(
                                 context,
-                                message.mediaFileName,
-                                message.mediaMimeType,
-                                message.mediaBase64
+                                message.mediaLocalPath,
+                                message.mediaMimeType
                             )
                         },
                         modifier = Modifier.size(48.dp)
                     ) {
-                        Icon(Icons.Default.Share, contentDescription = "Share media", tint = Color.White)
+                        Icon(Icons.Default.Share, contentDescription = "Share local file", tint = Color.White)
                     }
                 }
             }
@@ -151,7 +188,6 @@ fun DirectMediaViewerDialog(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.Center
                     ) {
-                        Spacer(modifier = Modifier.width(4.dp))
                         Text(message.text, color = Color.White, fontSize = 13.sp)
                     }
                 }
