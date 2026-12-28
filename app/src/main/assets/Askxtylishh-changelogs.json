@@ -1,0 +1,2516 @@
+{
+  "schemaVersion": 1,
+  "sourceName": "Askxtylishh-changelogs.json",
+  "title": "INSTAGRAM COMPLETE CHANGELOG",
+  "categoryCount": 32,
+  "suggestionCount": 391,
+  "duplicateCount": 2,
+  "categories": [
+    {
+      "name": "PROFILE & AVATARS",
+      "suggestions": [
+        {
+          "id": "profile_avatars_001",
+          "title": "Redesigned Profile header and layout.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "profile_avatars_002",
+          "title": "Prominent display name.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "profile_avatars_003",
+          "title": "Username moved into the main header.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "profile_avatars_004",
+          "title": "Improved profile picture viewing experience.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "profile_avatars_005",
+          "title": "Clear expanded profile picture background.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "profile_avatars_006",
+          "title": "Profile animations and transitions.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "profile_avatars_007",
+          "title": "Reels tab reordering.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "profile_avatars_008",
+          "title": "Music Highlights on Profile.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "profile_avatars_009",
+          "title": "Improved Profile Insights.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "profile_avatars_010",
+          "title": "Interactive profile items and replies.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "profile_avatars_011",
+          "title": "New group profile details UI.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "profile_avatars_012",
+          "title": "AI Glasses settings and bookmark entry.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "profile_avatars_013",
+          "title": "Improved profile overflow menu.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "profile_avatars_014",
+          "title": "New profile creation entry points.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "profile_avatars_015",
+          "title": "Avatar sticker tray redesign.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "profile_avatars_016",
+          "title": "Avatar sticker pill after Recent stickers.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "profile_avatars_017",
+          "title": "Improved avatar reactions.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "profile_avatars_018",
+          "title": "Profile picture background customization.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "profile_avatars_019",
+          "title": "Bulk follower removal.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "profile_avatars_020",
+          "title": "Improved Profile navigation and icons.",
+          "description": "",
+          "isDuplicateInSource": false
+        }
+      ]
+    },
+    {
+      "name": "NOTES & MUSIC",
+      "suggestions": [
+        {
+          "id": "notes_music_001",
+          "title": "GIF support in Notes.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "notes_music_002",
+          "title": "Redesigned immersive Notes viewer.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "notes_music_003",
+          "title": "New Notes theme designs.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "notes_music_004",
+          "title": "Enlarged Notes theme badge.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "notes_music_005",
+          "title": "Custom Notes fonts.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "notes_music_006",
+          "title": "New seasonal Notes typefaces.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "notes_music_007",
+          "title": "Pasta Monday and Dreamer Story fonts.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "notes_music_008",
+          "title": "Improved Notes music experience.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "notes_music_009",
+          "title": "Music album artwork support.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "notes_music_010",
+          "title": "Spotify search in Notes.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "notes_music_011",
+          "title": "Music attachment autoplay.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "notes_music_012",
+          "title": "New lyrics presentation.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "notes_music_013",
+          "title": "Enhanced lyrics highlighting.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "notes_music_014",
+          "title": "Notes reply animations.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "notes_music_015",
+          "title": "Improved Notes comments.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "notes_music_016",
+          "title": "Interactive Notes replies.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "notes_music_017",
+          "title": "New Notes composer options.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "notes_music_018",
+          "title": "Improved self-Notes experience.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "notes_music_019",
+          "title": "New Notes stickers and effects.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "notes_music_020",
+          "title": "Improved Notes theme customization.",
+          "description": "",
+          "isDuplicateInSource": false
+        }
+      ]
+    },
+    {
+      "name": "CAMERA & INSTANTS",
+      "suggestions": [
+        {
+          "id": "camera_instants_001",
+          "title": "New Doze and Dazzle effects.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "camera_instants_002",
+          "title": "Instants shutter capture sound.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "camera_instants_003",
+          "title": "Volume-button photo capture.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "camera_instants_004",
+          "title": "Shutter slide-to-zoom gesture.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "camera_instants_005",
+          "title": "Double-tap camera switching.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "camera_instants_006",
+          "title": "Dual-camera support.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "camera_instants_007",
+          "title": "Animated emoji reactions.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "camera_instants_008",
+          "title": "Swipe-to-like interactions.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "camera_instants_009",
+          "title": "Improved camera controls.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "camera_instants_010",
+          "title": "New Instants creation entry point.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "camera_instants_011",
+          "title": "Profile creation sheet integration.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "camera_instants_012",
+          "title": "Improved camera gestures.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "camera_instants_013",
+          "title": "New camera effects.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "camera_instants_014",
+          "title": "Improved photo capture experience.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "camera_instants_015",
+          "title": "Enhanced camera interface.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "camera_instants_016",
+          "title": "Additional creative camera options.",
+          "description": "",
+          "isDuplicateInSource": false
+        }
+      ]
+    },
+    {
+      "name": "DIRECT & MESSAGING",
+      "suggestions": [
+        {
+          "id": "direct_messaging_001",
+          "title": "Redesigned DM composer.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "direct_messaging_002",
+          "title": "Centered conversation header.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "direct_messaging_003",
+          "title": "New one-to-one chat header layout.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "direct_messaging_004",
+          "title": "New group chat header layout.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "direct_messaging_005",
+          "title": "Centered header accessory rail.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "direct_messaging_006",
+          "title": "Improved header transitions.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "direct_messaging_007",
+          "title": "Header content repositioning.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "direct_messaging_008",
+          "title": "Modern floating navigation.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "direct_messaging_009",
+          "title": "New right-side Camera button.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "direct_messaging_010",
+          "title": "External Plus button in composer.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "direct_messaging_011",
+          "title": "Improved composer text contrast.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "direct_messaging_012",
+          "title": "Updated message long-press menu.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "direct_messaging_013",
+          "title": "Bounded message menu layout.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "direct_messaging_014",
+          "title": "New typing indicator.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "direct_messaging_015",
+          "title": "Aura Typing Indicator for Instagram Plus.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "direct_messaging_016",
+          "title": "Live Chat Theme Songs.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "direct_messaging_017",
+          "title": "GIF and voice message replies.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "direct_messaging_018",
+          "title": "Camera replies to messages.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "direct_messaging_019",
+          "title": "Improved message reactions.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "direct_messaging_020",
+          "title": "Media upload progress indicators.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "direct_messaging_021",
+          "title": "Cancel and retry upload options.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "direct_messaging_022",
+          "title": "New message sharing options.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "direct_messaging_023",
+          "title": "Improved Inbox navigation.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "direct_messaging_024",
+          "title": "New chat profile animations.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "direct_messaging_025",
+          "title": "Enhanced group conversations.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "direct_messaging_026",
+          "title": "Improved chat loading.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "direct_messaging_027",
+          "title": "Message menu refinements.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "direct_messaging_028",
+          "title": "Improved emoji rendering in replies.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "direct_messaging_029",
+          "title": "Additional messaging interactions.",
+          "description": "",
+          "isDuplicateInSource": false
+        }
+      ]
+    },
+    {
+      "name": "REELS & VIDEO",
+      "suggestions": [
+        {
+          "id": "reels_video_001",
+          "title": "Reels Picture-in-Picture support.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "reels_video_002",
+          "title": "Reels playback speed controls.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "reels_video_003",
+          "title": "Timestamp comments.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "reels_video_004",
+          "title": "Long-form video support.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "reels_video_005",
+          "title": "AI-powered Reels editing.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "reels_video_006",
+          "title": "Improved Remix experience.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "reels_video_007",
+          "title": "Friends content in Reels.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "reels_video_008",
+          "title": "Series discovery in Explore.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "reels_video_009",
+          "title": "Dedicated Live tab in Reels.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "reels_video_010",
+          "title": "Improved Reels navigation.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "reels_video_011",
+          "title": "Enhanced video playback.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "reels_video_012",
+          "title": "Improved Reels loading.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "reels_video_013",
+          "title": "Background video prefetching.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "reels_video_014",
+          "title": "Double-tap navigation gestures.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "reels_video_015",
+          "title": "Fast-forward and rewind interactions.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "reels_video_016",
+          "title": "Improved video controls.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "reels_video_017",
+          "title": "Reels sharing enhancements.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "reels_video_018",
+          "title": "New Reels content discovery.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "reels_video_019",
+          "title": "Reels profile tab improvements.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "reels_video_020",
+          "title": "Improved carousel interactions.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "reels_video_021",
+          "title": "Reels upload enhancements.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "reels_video_022",
+          "title": "Additional video creation options.",
+          "description": "",
+          "isDuplicateInSource": false
+        }
+      ]
+    },
+    {
+      "name": "STORIES & CREATION",
+      "suggestions": [
+        {
+          "id": "stories_creation_001",
+          "title": "Redesigned Stories stickers.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "stories_creation_002",
+          "title": "New Countdown and Poll stickers.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "stories_creation_003",
+          "title": "Transparent photo and video stickers.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "stories_creation_004",
+          "title": "Mention stickers with avatars.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "stories_creation_005",
+          "title": "Redesigned Story viewer.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "stories_creation_006",
+          "title": "Story sharing from context menu.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "stories_creation_007",
+          "title": "Improved Story reshare backgrounds.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "stories_creation_008",
+          "title": "Background picker for reshares.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "stories_creation_009",
+          "title": "Blurred Story backgrounds.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "stories_creation_010",
+          "title": "New Story fonts.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "stories_creation_011",
+          "title": "New seasonal typefaces.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "stories_creation_012",
+          "title": "Longer Stories support.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "stories_creation_013",
+          "title": "Improved Story upload progress.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "stories_creation_014",
+          "title": "Story upload percentage indicator.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "stories_creation_015",
+          "title": "New Story reply previews.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "stories_creation_016",
+          "title": "Improved Story music selection.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "stories_creation_017",
+          "title": "Story music cancel option.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "stories_creation_018",
+          "title": "Enhanced Story editing tools.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "stories_creation_019",
+          "title": "Improved Story transitions.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "stories_creation_020",
+          "title": "New interactive stickers.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "stories_creation_021",
+          "title": "Story background customization.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "stories_creation_022",
+          "title": "Improved Story camera interface.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "stories_creation_023",
+          "title": "New Story sharing interactions.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "stories_creation_024",
+          "title": "Additional Story viewer actions.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "stories_creation_025",
+          "title": "Improved Story media rendering.",
+          "description": "",
+          "isDuplicateInSource": false
+        }
+      ]
+    },
+    {
+      "name": "EXPLORE & SEARCH",
+      "suggestions": [
+        {
+          "id": "explore_search_001",
+          "title": "Instagram Live in Explore.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "explore_search_002",
+          "title": "Sports entry point in Explore.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "explore_search_003",
+          "title": "Explore Series pill.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "explore_search_004",
+          "title": "Improved Explore navigation.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "explore_search_005",
+          "title": "Explore save button.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "explore_search_006",
+          "title": "Search bar in Friending Center.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "explore_search_007",
+          "title": "Search in Followers list.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "explore_search_008",
+          "title": "Search in Following list.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "explore_search_009",
+          "title": "Improved search suggestions.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "explore_search_010",
+          "title": "New search interface.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "explore_search_011",
+          "title": "Updated Follow button design.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "explore_search_012",
+          "title": "Improved content discovery.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "explore_search_013",
+          "title": "New Explore navigation elements.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "explore_search_014",
+          "title": "Better search accessibility.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "explore_search_015",
+          "title": "Improved Explore browsing experience.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "explore_search_016",
+          "title": "Additional content discovery options.",
+          "description": "",
+          "isDuplicateInSource": false
+        }
+      ]
+    },
+    {
+      "name": "FEED & POSTS",
+      "suggestions": [
+        {
+          "id": "feed_posts_001",
+          "title": "Redesigned Feed navigation.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "feed_posts_002",
+          "title": "Improved Feed browsing.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "feed_posts_003",
+          "title": "Long-press Feed interactions.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "feed_posts_004",
+          "title": "Improved post sharing.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "feed_posts_005",
+          "title": "New post context menu options.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "feed_posts_006",
+          "title": "Enhanced carousel experience.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "feed_posts_007",
+          "title": "Improved post captions.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "feed_posts_008",
+          "title": "Better inline comment presentation.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "feed_posts_009",
+          "title": "Improved Feed video playback.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "feed_posts_010",
+          "title": "Additional post interactions.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "feed_posts_011",
+          "title": "Improved media previews.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "feed_posts_012",
+          "title": "New content discovery controls.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "feed_posts_013",
+          "title": "Refined Feed navigation icons.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "feed_posts_014",
+          "title": "Better Feed loading experience.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "feed_posts_015",
+          "title": "Improved Feed UI consistency.",
+          "description": "",
+          "isDuplicateInSource": false
+        }
+      ]
+    },
+    {
+      "name": "UI & NAVIGATION",
+      "suggestions": [
+        {
+          "id": "ui_navigation_001",
+          "title": "Modern floating navigation elements.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "ui_navigation_002",
+          "title": "Redesigned composer interface.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "ui_navigation_003",
+          "title": "Centered DM header design.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "ui_navigation_004",
+          "title": "Improved Profile header layout.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "ui_navigation_005",
+          "title": "New interface animations.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "ui_navigation_006",
+          "title": "Updated navigation icons.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "ui_navigation_007",
+          "title": "Refined menus and bottom sheets.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "ui_navigation_008",
+          "title": "Improved button layouts.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "ui_navigation_009",
+          "title": "Updated visual components.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "ui_navigation_010",
+          "title": "Enhanced interface transitions.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "ui_navigation_011",
+          "title": "Improved text readability.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "ui_navigation_012",
+          "title": "New contextual menu options.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "ui_navigation_013",
+          "title": "Refined spacing and alignment.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "ui_navigation_014",
+          "title": "Improved screen responsiveness.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "ui_navigation_015",
+          "title": "Additional experimental UI designs.",
+          "description": "",
+          "isDuplicateInSource": false
+        }
+      ]
+    },
+    {
+      "name": "AI & GENAI",
+      "suggestions": [
+        {
+          "id": "ai_genai_001",
+          "title": "AI-powered content editing.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "ai_genai_002",
+          "title": "AI Remix improvements.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "ai_genai_003",
+          "title": "AI Story editing.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "ai_genai_004",
+          "title": "AI creative tools.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "ai_genai_005",
+          "title": "Improved AI entry points.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "ai_genai_006",
+          "title": "AI-related Profile settings.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "ai_genai_007",
+          "title": "Enhanced creative experiences.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "ai_genai_008",
+          "title": "Additional experimental AI interfaces.",
+          "description": "",
+          "isDuplicateInSource": false
+        }
+      ]
+    },
+    {
+      "name": "FRIEND MAP & SOCIAL",
+      "suggestions": [
+        {
+          "id": "friend_map_social_001",
+          "title": "Improved friend discovery.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "friend_map_social_002",
+          "title": "Friend-related entry points.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "friend_map_social_003",
+          "title": "Enhanced social interactions.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "friend_map_social_004",
+          "title": "Improved profile discovery.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "friend_map_social_005",
+          "title": "New group interactions.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "friend_map_social_006",
+          "title": "Additional sharing options.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "friend_map_social_007",
+          "title": "Improved friend content navigation.",
+          "description": "",
+          "isDuplicateInSource": false
+        }
+      ]
+    },
+    {
+      "name": "PRIVACY & TRUST",
+      "suggestions": [
+        {
+          "id": "privacy_trust_001",
+          "title": "Report EU Illegal Content option.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "privacy_trust_002",
+          "title": "Improved reporting entry points.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "privacy_trust_003",
+          "title": "Restricted conversation enhancements.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "privacy_trust_004",
+          "title": "Inbox information banner.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "privacy_trust_005",
+          "title": "Improved privacy-related interfaces.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "privacy_trust_006",
+          "title": "Enhanced account controls.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "privacy_trust_007",
+          "title": "Additional safety and reporting options.",
+          "description": "",
+          "isDuplicateInSource": false
+        }
+      ]
+    },
+    {
+      "name": "MEDIA & UPLOADS",
+      "suggestions": [
+        {
+          "id": "media_uploads_001",
+          "title": "Improved upload progress tracking.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "media_uploads_002",
+          "title": "Upload cancellation support.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "media_uploads_003",
+          "title": "Upload retry functionality.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "media_uploads_004",
+          "title": "Better media processing.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "media_uploads_005",
+          "title": "Improved photo upload handling.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "media_uploads_006",
+          "title": "Enhanced video upload recovery.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "media_uploads_007",
+          "title": "Improved media previews.",
+          "description": "",
+          "isDuplicateInSource": true
+        },
+        {
+          "id": "media_uploads_008",
+          "title": "Additional upload interface refinements.",
+          "description": "",
+          "isDuplicateInSource": false
+        }
+      ]
+    },
+    {
+      "name": "PERFORMANCE & STABILITY",
+      "suggestions": [
+        {
+          "id": "performance_stability_001",
+          "title": "Improved scrolling performance.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "performance_stability_002",
+          "title": "Reduced unnecessary UI rendering.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "performance_stability_003",
+          "title": "Improved media loading.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "performance_stability_004",
+          "title": "Enhanced Reels prefetching.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "performance_stability_005",
+          "title": "Smoother navigation transitions.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "performance_stability_006",
+          "title": "Improved animation consistency.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "performance_stability_007",
+          "title": "Better upload handling.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "performance_stability_008",
+          "title": "Improved interface responsiveness.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "performance_stability_009",
+          "title": "Multiple rendering fixes.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "performance_stability_010",
+          "title": "General stability improvements.",
+          "description": "",
+          "isDuplicateInSource": false
+        }
+      ]
+    },
+    {
+      "name": "BUG FIXES",
+      "suggestions": [
+        {
+          "id": "bug_fixes_001",
+          "title": "Fixed Story black-screen rendering issue.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "bug_fixes_002",
+          "title": "Fixed Reels pause and resume issue.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "bug_fixes_003",
+          "title": "Fixed emoji cropping in replies.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "bug_fixes_004",
+          "title": "Improved Story upload rendering.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "bug_fixes_005",
+          "title": "Improved DM camera orientation handling.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "bug_fixes_006",
+          "title": "Fixed various interface glitches.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "bug_fixes_007",
+          "title": "Improved message menu positioning.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "bug_fixes_008",
+          "title": "Fixed multiple visual inconsistencies.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "bug_fixes_009",
+          "title": "Improved media loading reliability.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "bug_fixes_010",
+          "title": "General minor bug fixes and optimizations.",
+          "description": "",
+          "isDuplicateInSource": false
+        }
+      ]
+    },
+    {
+      "name": "ADS & MONETIZATION",
+      "suggestions": [
+        {
+          "id": "ads_monetization_001",
+          "title": "Improved advertisement placement.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "ads_monetization_002",
+          "title": "Updated sponsored content layouts.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "ads_monetization_003",
+          "title": "New promotional entry points.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "ads_monetization_004",
+          "title": "Enhanced ad interaction controls.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "ads_monetization_005",
+          "title": "Improved branded content visibility.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "ads_monetization_006",
+          "title": "Additional creator monetization options.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "ads_monetization_007",
+          "title": "Refined subscription interfaces.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "ads_monetization_008",
+          "title": "Improved business promotion tools.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "ads_monetization_009",
+          "title": "Updated partnership content labels.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "ads_monetization_010",
+          "title": "Enhanced monetization dashboards.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "ads_monetization_011",
+          "title": "Improved advertising navigation.",
+          "description": "",
+          "isDuplicateInSource": false
+        }
+      ]
+    },
+    {
+      "name": "ANALYTICS & BUSINESS",
+      "suggestions": [
+        {
+          "id": "analytics_business_001",
+          "title": "Improved Profile Insights.",
+          "description": "",
+          "isDuplicateInSource": true
+        },
+        {
+          "id": "analytics_business_002",
+          "title": "Enhanced audience analytics.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "analytics_business_003",
+          "title": "Updated engagement statistics.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "analytics_business_004",
+          "title": "Improved creator performance tracking.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "analytics_business_005",
+          "title": "New business dashboard interactions.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "analytics_business_006",
+          "title": "Enhanced account activity summaries.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "analytics_business_007",
+          "title": "Improved content performance indicators.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "analytics_business_008",
+          "title": "Updated business profile controls.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "analytics_business_009",
+          "title": "Additional creator management options.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "analytics_business_010",
+          "title": "Improved analytics navigation.",
+          "description": "",
+          "isDuplicateInSource": false
+        }
+      ]
+    },
+    {
+      "name": "CREATORS & CREATOR AI",
+      "suggestions": [
+        {
+          "id": "creators_creator_ai_001",
+          "title": "New creator discovery options.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "creators_creator_ai_002",
+          "title": "Enhanced creator profile interfaces.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "creators_creator_ai_003",
+          "title": "AI-powered content suggestions.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "creators_creator_ai_004",
+          "title": "Improved creator editing tools.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "creators_creator_ai_005",
+          "title": "Additional AI creation entry points.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "creators_creator_ai_006",
+          "title": "Enhanced creator collaboration options.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "creators_creator_ai_007",
+          "title": "Improved branded content workflows.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "creators_creator_ai_008",
+          "title": "New content management interactions.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "creators_creator_ai_009",
+          "title": "Better creator discovery experience.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "creators_creator_ai_010",
+          "title": "Additional creator dashboard refinements.",
+          "description": "",
+          "isDuplicateInSource": false
+        }
+      ]
+    },
+    {
+      "name": "CLIPS & VIDEO",
+      "suggestions": [
+        {
+          "id": "clips_video_001",
+          "title": "Improved Clips navigation.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "clips_video_002",
+          "title": "Enhanced video recommendations.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "clips_video_003",
+          "title": "Updated video playback controls.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "clips_video_004",
+          "title": "Improved video loading indicators.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "clips_video_005",
+          "title": "New video interaction options.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "clips_video_006",
+          "title": "Better media preview handling.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "clips_video_007",
+          "title": "Enhanced video creation workflows.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "clips_video_008",
+          "title": "Improved video sharing interface.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "clips_video_009",
+          "title": "Additional playback refinements.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "clips_video_010",
+          "title": "Better video rendering consistency.",
+          "description": "",
+          "isDuplicateInSource": false
+        }
+      ]
+    },
+    {
+      "name": "BLOKS & UI INFRA",
+      "suggestions": [
+        {
+          "id": "bloks_ui_infra_001",
+          "title": "Updated reusable interface components.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "bloks_ui_infra_002",
+          "title": "Improved bottom-sheet rendering.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "bloks_ui_infra_003",
+          "title": "Enhanced navigation transitions.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "bloks_ui_infra_004",
+          "title": "Refined layout consistency.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "bloks_ui_infra_005",
+          "title": "Improved component loading.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "bloks_ui_infra_006",
+          "title": "Better UI state management.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "bloks_ui_infra_007",
+          "title": "Updated icon rendering.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "bloks_ui_infra_008",
+          "title": "Enhanced interface responsiveness.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "bloks_ui_infra_009",
+          "title": "Improved accessibility components.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "bloks_ui_infra_010",
+          "title": "Additional visual refinements.",
+          "description": "",
+          "isDuplicateInSource": false
+        }
+      ]
+    },
+    {
+      "name": "CROSS META EXPERIENCES",
+      "suggestions": [
+        {
+          "id": "cross_meta_experiences_001",
+          "title": "Improved Instagram and Meta integrations.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "cross_meta_experiences_002",
+          "title": "Enhanced connected account interfaces.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "cross_meta_experiences_003",
+          "title": "Additional cross-platform sharing options.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "cross_meta_experiences_004",
+          "title": "Improved account switching.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "cross_meta_experiences_005",
+          "title": "Updated Meta service entry points.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "cross_meta_experiences_006",
+          "title": "Better connected experience navigation.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "cross_meta_experiences_007",
+          "title": "Enhanced content sharing workflows.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "cross_meta_experiences_008",
+          "title": "Improved account synchronization interfaces.",
+          "description": "",
+          "isDuplicateInSource": false
+        }
+      ]
+    },
+    {
+      "name": "FRIEND MAP & SOCIAL DISCOVERY",
+      "suggestions": [
+        {
+          "id": "friend_map_social_discovery_001",
+          "title": "Improved Friend Map navigation.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "friend_map_social_discovery_002",
+          "title": "Enhanced location-sharing interfaces.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "friend_map_social_discovery_003",
+          "title": "Updated friend discovery options.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "friend_map_social_discovery_004",
+          "title": "Improved map interaction controls.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "friend_map_social_discovery_005",
+          "title": "Additional social discovery entry points.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "friend_map_social_discovery_006",
+          "title": "Better friend activity presentation.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "friend_map_social_discovery_007",
+          "title": "Enhanced location-related content.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "friend_map_social_discovery_008",
+          "title": "Improved map loading experience.",
+          "description": "",
+          "isDuplicateInSource": false
+        }
+      ]
+    },
+    {
+      "name": "GENAI & AI EXPERIENCES",
+      "suggestions": [
+        {
+          "id": "genai_ai_experiences_001",
+          "title": "Enhanced AI assistant entry points.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "genai_ai_experiences_002",
+          "title": "Improved AI-generated content interfaces.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "genai_ai_experiences_003",
+          "title": "Additional AI editing controls.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "genai_ai_experiences_004",
+          "title": "Enhanced AI response presentation.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "genai_ai_experiences_005",
+          "title": "Improved AI content discovery.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "genai_ai_experiences_006",
+          "title": "New experimental AI interactions.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "genai_ai_experiences_007",
+          "title": "Refined AI creation workflows.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "genai_ai_experiences_008",
+          "title": "Better AI interface consistency.",
+          "description": "",
+          "isDuplicateInSource": false
+        }
+      ]
+    },
+    {
+      "name": "HIGH RES & MEDIA SOLUTIONS",
+      "suggestions": [
+        {
+          "id": "high_res_media_solutions_001",
+          "title": "Improved high-resolution media handling.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "high_res_media_solutions_002",
+          "title": "Enhanced image processing.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "high_res_media_solutions_003",
+          "title": "Better photo preview quality.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "high_res_media_solutions_004",
+          "title": "Improved video processing.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "high_res_media_solutions_005",
+          "title": "Updated media upload controls.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "high_res_media_solutions_006",
+          "title": "Enhanced media compression handling.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "high_res_media_solutions_007",
+          "title": "Improved gallery integration.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "high_res_media_solutions_008",
+          "title": "Better media selection experience.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "high_res_media_solutions_009",
+          "title": "Additional image rendering refinements.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "high_res_media_solutions_010",
+          "title": "Improved upload recovery.",
+          "description": "",
+          "isDuplicateInSource": false
+        }
+      ]
+    },
+    {
+      "name": "INSTAGRAM DIRECT & RTC",
+      "suggestions": [
+        {
+          "id": "instagram_direct_rtc_001",
+          "title": "Enhanced conversation navigation.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "instagram_direct_rtc_002",
+          "title": "Improved message delivery indicators.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "instagram_direct_rtc_003",
+          "title": "Additional reaction interactions.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "instagram_direct_rtc_004",
+          "title": "Refined voice message controls.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "instagram_direct_rtc_005",
+          "title": "Improved call interface layouts.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "instagram_direct_rtc_006",
+          "title": "Enhanced video-call navigation.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "instagram_direct_rtc_007",
+          "title": "Better call connection indicators.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "instagram_direct_rtc_008",
+          "title": "Improved group conversation controls.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "instagram_direct_rtc_009",
+          "title": "Updated chat media previews.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "instagram_direct_rtc_010",
+          "title": "Additional messaging interface refinements.",
+          "description": "",
+          "isDuplicateInSource": false
+        }
+      ]
+    },
+    {
+      "name": "NOTIFICATIONS & REALTIME",
+      "suggestions": [
+        {
+          "id": "notifications_realtime_001",
+          "title": "Redesigned notification interactions.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "notifications_realtime_002",
+          "title": "Improved notification grouping.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "notifications_realtime_003",
+          "title": "Enhanced activity indicators.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "notifications_realtime_004",
+          "title": "Updated notification previews.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "notifications_realtime_005",
+          "title": "Improved real-time status updates.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "notifications_realtime_006",
+          "title": "Better notification navigation.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "notifications_realtime_007",
+          "title": "Refined message alerts.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "notifications_realtime_008",
+          "title": "Enhanced activity synchronization.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "notifications_realtime_009",
+          "title": "Additional notification settings.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "notifications_realtime_010",
+          "title": "Improved notification loading.",
+          "description": "",
+          "isDuplicateInSource": false
+        }
+      ]
+    },
+    {
+      "name": "SEARCH & DISCOVERY",
+      "suggestions": [
+        {
+          "id": "search_discovery_001",
+          "title": "Improved search result presentation.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "search_discovery_002",
+          "title": "Enhanced search suggestions.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "search_discovery_003",
+          "title": "Updated category navigation.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "search_discovery_004",
+          "title": "Better account discovery.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "search_discovery_005",
+          "title": "Improved content filtering.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "search_discovery_006",
+          "title": "Additional search entry points.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "search_discovery_007",
+          "title": "Enhanced Explore interactions.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "search_discovery_008",
+          "title": "Refined search history presentation.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "search_discovery_009",
+          "title": "Improved discovery recommendations.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "search_discovery_010",
+          "title": "Better search interface consistency.",
+          "description": "",
+          "isDuplicateInSource": false
+        }
+      ]
+    },
+    {
+      "name": "SAVE & COLLECTIONS",
+      "suggestions": [
+        {
+          "id": "save_collections_001",
+          "title": "Redesigned Save bottom sheet.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "save_collections_002",
+          "title": "Checkbox-based collection selection.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "save_collections_003",
+          "title": "Added All Saved row.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "save_collections_004",
+          "title": "Improved Reel preview while saving.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "save_collections_005",
+          "title": "Enhanced collection management.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "save_collections_006",
+          "title": "Improved saved content navigation.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "save_collections_007",
+          "title": "Additional save interactions.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "save_collections_008",
+          "title": "Better collection selection experience.",
+          "description": "",
+          "isDuplicateInSource": false
+        }
+      ]
+    },
+    {
+      "name": "PRIVACY, TRUST & SAFETY",
+      "suggestions": [
+        {
+          "id": "privacy_trust_safety_001",
+          "title": "Improved reporting interfaces.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "privacy_trust_safety_002",
+          "title": "Additional content reporting options.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "privacy_trust_safety_003",
+          "title": "Enhanced restricted conversation controls.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "privacy_trust_safety_004",
+          "title": "Updated privacy settings.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "privacy_trust_safety_005",
+          "title": "Improved account safety information.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "privacy_trust_safety_006",
+          "title": "Better content moderation entry points.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "privacy_trust_safety_007",
+          "title": "Enhanced reporting navigation.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "privacy_trust_safety_008",
+          "title": "Additional privacy-related UI refinements.",
+          "description": "",
+          "isDuplicateInSource": false
+        }
+      ]
+    },
+    {
+      "name": "THREADS & VIBES",
+      "suggestions": [
+        {
+          "id": "threads_vibes_001",
+          "title": "Improved Threads integration.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "threads_vibes_002",
+          "title": "Enhanced cross-app sharing.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "threads_vibes_003",
+          "title": "Updated social content discovery.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "threads_vibes_004",
+          "title": "Improved profile connection interfaces.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "threads_vibes_005",
+          "title": "Additional content interaction options.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "threads_vibes_006",
+          "title": "Refined Threads navigation.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "threads_vibes_007",
+          "title": "Enhanced media presentation.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "threads_vibes_008",
+          "title": "Improved connected social experiences.",
+          "description": "",
+          "isDuplicateInSource": false
+        }
+      ]
+    },
+    {
+      "name": "SYSTEM & INFRASTRUCTURE",
+      "suggestions": [
+        {
+          "id": "system_infrastructure_001",
+          "title": "Improved background processing.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "system_infrastructure_002",
+          "title": "Enhanced application initialization.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "system_infrastructure_003",
+          "title": "Better configuration handling.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "system_infrastructure_004",
+          "title": "Updated feature flag integrations.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "system_infrastructure_005",
+          "title": "Improved rendering performance.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "system_infrastructure_006",
+          "title": "Refined internal navigation.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "system_infrastructure_007",
+          "title": "Enhanced media pipeline handling.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "system_infrastructure_008",
+          "title": "Improved application responsiveness.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "system_infrastructure_009",
+          "title": "Additional infrastructure optimizations.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "system_infrastructure_010",
+          "title": "Better component compatibility.",
+          "description": "",
+          "isDuplicateInSource": false
+        }
+      ]
+    },
+    {
+      "name": "ADDITIONAL BUG FIXES",
+      "suggestions": [
+        {
+          "id": "additional_bug_fixes_001",
+          "title": "Fixed various layout inconsistencies.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "additional_bug_fixes_002",
+          "title": "Improved bottom navigation alignment.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "additional_bug_fixes_003",
+          "title": "Fixed multiple icon display issues.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "additional_bug_fixes_004",
+          "title": "Improved menu positioning.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "additional_bug_fixes_005",
+          "title": "Enhanced text contrast handling.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "additional_bug_fixes_006",
+          "title": "Fixed various media preview glitches.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "additional_bug_fixes_007",
+          "title": "Improved Story viewer rendering.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "additional_bug_fixes_008",
+          "title": "Refined DM composer interactions.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "additional_bug_fixes_009",
+          "title": "Improved Profile header transitions.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "additional_bug_fixes_010",
+          "title": "Enhanced Notes interface stability.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "additional_bug_fixes_011",
+          "title": "Fixed multiple scrolling inconsistencies.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "additional_bug_fixes_012",
+          "title": "Improved loading state presentation.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "additional_bug_fixes_013",
+          "title": "Additional minor crash fixes.",
+          "description": "",
+          "isDuplicateInSource": false
+        },
+        {
+          "id": "additional_bug_fixes_014",
+          "title": "General performance and stability improvements.",
+          "description": "",
+          "isDuplicateInSource": false
+        }
+      ]
+    }
+  ]
+}

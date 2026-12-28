@@ -1,0 +1,489 @@
+INSTAGRAM COMPLETE CHANGELOG
+
+ PROFILE & AVATARS
+
+- Redesigned Profile header and layout.
+- Prominent display name.
+- Username moved into the main header.
+- Improved profile picture viewing experience.
+- Clear expanded profile picture background.
+- Profile animations and transitions.
+- Reels tab reordering.
+- Music Highlights on Profile.
+- Improved Profile Insights.
+- Interactive profile items and replies.
+- New group profile details UI.
+- AI Glasses settings and bookmark entry.
+- Improved profile overflow menu.
+- New profile creation entry points.
+- Avatar sticker tray redesign.
+- Avatar sticker pill after Recent stickers.
+- Improved avatar reactions.
+- Profile picture background customization.
+- Bulk follower removal.
+- Improved Profile navigation and icons.
+
+ NOTES & MUSIC
+
+- GIF support in Notes.
+- Redesigned immersive Notes viewer.
+- New Notes theme designs.
+- Enlarged Notes theme badge.
+- Custom Notes fonts.
+- New seasonal Notes typefaces.
+- Pasta Monday and Dreamer Story fonts.
+- Improved Notes music experience.
+- Music album artwork support.
+- Spotify search in Notes.
+- Music attachment autoplay.
+- New lyrics presentation.
+- Enhanced lyrics highlighting.
+- Notes reply animations.
+- Improved Notes comments.
+- Interactive Notes replies.
+- New Notes composer options.
+- Improved self-Notes experience.
+- New Notes stickers and effects.
+- Improved Notes theme customization.
+
+ CAMERA & INSTANTS
+
+- New Doze and Dazzle effects.
+- Instants shutter capture sound.
+- Volume-button photo capture.
+- Shutter slide-to-zoom gesture.
+- Double-tap camera switching.
+- Dual-camera support.
+- Animated emoji reactions.
+- Swipe-to-like interactions.
+- Improved camera controls.
+- New Instants creation entry point.
+- Profile creation sheet integration.
+- Improved camera gestures.
+- New camera effects.
+- Improved photo capture experience.
+- Enhanced camera interface.
+- Additional creative camera options.
+
+ DIRECT & MESSAGING
+
+- Redesigned DM composer.
+- Centered conversation header.
+- New one-to-one chat header layout.
+- New group chat header layout.
+- Centered header accessory rail.
+- Improved header transitions.
+- Header content repositioning.
+- Modern floating navigation.
+- New right-side Camera button.
+- External Plus button in composer.
+- Improved composer text contrast.
+- Updated message long-press menu.
+- Bounded message menu layout.
+- New typing indicator.
+- Aura Typing Indicator for Instagram Plus.
+- Live Chat Theme Songs.
+- GIF and voice message replies.
+- Camera replies to messages.
+- Improved message reactions.
+- Media upload progress indicators.
+- Cancel and retry upload options.
+- New message sharing options.
+- Improved Inbox navigation.
+- New chat profile animations.
+- Enhanced group conversations.
+- Improved chat loading.
+- Message menu refinements.
+- Improved emoji rendering in replies.
+- Additional messaging interactions.
+
+ REELS & VIDEO
+
+- Reels Picture-in-Picture support.
+- Reels playback speed controls.
+- Timestamp comments.
+- Long-form video support.
+- AI-powered Reels editing.
+- Improved Remix experience.
+- Friends content in Reels.
+- Series discovery in Explore.
+- Dedicated Live tab in Reels.
+- Improved Reels navigation.
+- Enhanced video playback.
+- Improved Reels loading.
+- Background video prefetching.
+- Double-tap navigation gestures.
+- Fast-forward and rewind interactions.
+- Improved video controls.
+- Reels sharing enhancements.
+- New Reels content discovery.
+- Reels profile tab improvements.
+- Improved carousel interactions.
+- Reels upload enhancements.
+- Additional video creation options.
+
+ STORIES & CREATION
+
+- Redesigned Stories stickers.
+- New Countdown and Poll stickers.
+- Transparent photo and video stickers.
+- Mention stickers with avatars.
+- Redesigned Story viewer.
+- Story sharing from context menu.
+- Improved Story reshare backgrounds.
+- Background picker for reshares.
+- Blurred Story backgrounds.
+- New Story fonts.
+- New seasonal typefaces.
+- Longer Stories support.
+- Improved Story upload progress.
+- Story upload percentage indicator.
+- New Story reply previews.
+- Improved Story music selection.
+- Story music cancel option.
+- Enhanced Story editing tools.
+- Improved Story transitions.
+- New interactive stickers.
+- Story background customization.
+- Improved Story camera interface.
+- New Story sharing interactions.
+- Additional Story viewer actions.
+- Improved Story media rendering.
+
+ EXPLORE & SEARCH
+
+- Instagram Live in Explore.
+- Sports entry point in Explore.
+- Explore Series pill.
+- Improved Explore navigation.
+- Explore save button.
+- Search bar in Friending Center.
+- Search in Followers list.
+- Search in Following list.
+- Improved search suggestions.
+- New search interface.
+- Updated Follow button design.
+- Improved content discovery.
+- New Explore navigation elements.
+- Better search accessibility.
+- Improved Explore browsing experience.
+- Additional content discovery options.
+
+ FEED & POSTS
+
+- Redesigned Feed navigation.
+- Improved Feed browsing.
+- Long-press Feed interactions.
+- Improved post sharing.
+- New post context menu options.
+- Enhanced carousel experience.
+- Improved post captions.
+- Better inline comment presentation.
+- Improved Feed video playback.
+- Additional post interactions.
+- Improved media previews.
+- New content discovery controls.
+- Refined Feed navigation icons.
+- Better Feed loading experience.
+- Improved Feed UI consistency.
+
+ UI & NAVIGATION
+
+- Modern floating navigation elements.
+- Redesigned composer interface.
+- Centered DM header design.
+- Improved Profile header layout.
+- New interface animations.
+- Updated navigation icons.
+- Refined menus and bottom sheets.
+- Improved button layouts.
+- Updated visual components.
+- Enhanced interface transitions.
+- Improved text readability.
+- New contextual menu options.
+- Refined spacing and alignment.
+- Improved screen responsiveness.
+- Additional experimental UI designs.
+
+ AI & GENAI
+
+- AI-powered content editing.
+- AI Remix improvements.
+- AI Story editing.
+- AI creative tools.
+- Improved AI entry points.
+- AI-related Profile settings.
+- Enhanced creative experiences.
+- Additional experimental AI interfaces.
+
+ FRIEND MAP & SOCIAL
+
+- Improved friend discovery.
+- Friend-related entry points.
+- Enhanced social interactions.
+- Improved profile discovery.
+- New group interactions.
+- Additional sharing options.
+- Improved friend content navigation.
+
+ PRIVACY & TRUST
+
+- Report EU Illegal Content option.
+- Improved reporting entry points.
+- Restricted conversation enhancements.
+- Inbox information banner.
+- Improved privacy-related interfaces.
+- Enhanced account controls.
+- Additional safety and reporting options.
+
+ MEDIA & UPLOADS
+
+- Improved upload progress tracking.
+- Upload cancellation support.
+- Upload retry functionality.
+- Better media processing.
+- Improved photo upload handling.
+- Enhanced video upload recovery.
+- Improved media previews.
+- Additional upload interface refinements.
+
+ PERFORMANCE & STABILITY
+
+- Improved scrolling performance.
+- Reduced unnecessary UI rendering.
+- Improved media loading.
+- Enhanced Reels prefetching.
+- Smoother navigation transitions.
+- Improved animation consistency.
+- Better upload handling.
+- Improved interface responsiveness.
+- Multiple rendering fixes.
+- General stability improvements.
+
+ BUG FIXES
+
+- Fixed Story black-screen rendering issue.
+- Fixed Reels pause and resume issue.
+- Fixed emoji cropping in replies.
+- Improved Story upload rendering.
+- Improved DM camera orientation handling.
+- Fixed various interface glitches.
+- Improved message menu positioning.
+- Fixed multiple visual inconsistencies.
+- Improved media loading reliability.
+- General minor bug fixes and optimizations.
+
+ ADS & MONETIZATION
+
+- Improved advertisement placement.
+- Updated sponsored content layouts.
+- New promotional entry points.
+- Enhanced ad interaction controls.
+- Improved branded content visibility.
+- Additional creator monetization options.
+- Refined subscription interfaces.
+- Improved business promotion tools.
+- Updated partnership content labels.
+- Enhanced monetization dashboards.
+- Improved advertising navigation.
+
+ ANALYTICS & BUSINESS
+
+- Improved Profile Insights.
+- Enhanced audience analytics.
+- Updated engagement statistics.
+- Improved creator performance tracking.
+- New business dashboard interactions.
+- Enhanced account activity summaries.
+- Improved content performance indicators.
+- Updated business profile controls.
+- Additional creator management options.
+- Improved analytics navigation.
+
+ CREATORS & CREATOR AI
+
+- New creator discovery options.
+- Enhanced creator profile interfaces.
+- AI-powered content suggestions.
+- Improved creator editing tools.
+- Additional AI creation entry points.
+- Enhanced creator collaboration options.
+- Improved branded content workflows.
+- New content management interactions.
+- Better creator discovery experience.
+- Additional creator dashboard refinements.
+
+ CLIPS & VIDEO
+
+- Improved Clips navigation.
+- Enhanced video recommendations.
+- Updated video playback controls.
+- Improved video loading indicators.
+- New video interaction options.
+- Better media preview handling.
+- Enhanced video creation workflows.
+- Improved video sharing interface.
+- Additional playback refinements.
+- Better video rendering consistency.
+
+ BLOKS & UI INFRA
+
+- Updated reusable interface components.
+- Improved bottom-sheet rendering.
+- Enhanced navigation transitions.
+- Refined layout consistency.
+- Improved component loading.
+- Better UI state management.
+- Updated icon rendering.
+- Enhanced interface responsiveness.
+- Improved accessibility components.
+- Additional visual refinements.
+
+ CROSS META EXPERIENCES
+
+- Improved Instagram and Meta integrations.
+- Enhanced connected account interfaces.
+- Additional cross-platform sharing options.
+- Improved account switching.
+- Updated Meta service entry points.
+- Better connected experience navigation.
+- Enhanced content sharing workflows.
+- Improved account synchronization interfaces.
+
+ FRIEND MAP & SOCIAL DISCOVERY
+
+- Improved Friend Map navigation.
+- Enhanced location-sharing interfaces.
+- Updated friend discovery options.
+- Improved map interaction controls.
+- Additional social discovery entry points.
+- Better friend activity presentation.
+- Enhanced location-related content.
+- Improved map loading experience.
+
+ GENAI & AI EXPERIENCES
+
+- Enhanced AI assistant entry points.
+- Improved AI-generated content interfaces.
+- Additional AI editing controls.
+- Enhanced AI response presentation.
+- Improved AI content discovery.
+- New experimental AI interactions.
+- Refined AI creation workflows.
+- Better AI interface consistency.
+
+ HIGH RES & MEDIA SOLUTIONS
+
+- Improved high-resolution media handling.
+- Enhanced image processing.
+- Better photo preview quality.
+- Improved video processing.
+- Updated media upload controls.
+- Enhanced media compression handling.
+- Improved gallery integration.
+- Better media selection experience.
+- Additional image rendering refinements.
+- Improved upload recovery.
+
+ INSTAGRAM DIRECT & RTC
+
+- Enhanced conversation navigation.
+- Improved message delivery indicators.
+- Additional reaction interactions.
+- Refined voice message controls.
+- Improved call interface layouts.
+- Enhanced video-call navigation.
+- Better call connection indicators.
+- Improved group conversation controls.
+- Updated chat media previews.
+- Additional messaging interface refinements.
+
+ NOTIFICATIONS & REALTIME
+
+- Redesigned notification interactions.
+- Improved notification grouping.
+- Enhanced activity indicators.
+- Updated notification previews.
+- Improved real-time status updates.
+- Better notification navigation.
+- Refined message alerts.
+- Enhanced activity synchronization.
+- Additional notification settings.
+- Improved notification loading.
+
+ SEARCH & DISCOVERY
+
+- Improved search result presentation.
+- Enhanced search suggestions.
+- Updated category navigation.
+- Better account discovery.
+- Improved content filtering.
+- Additional search entry points.
+- Enhanced Explore interactions.
+- Refined search history presentation.
+- Improved discovery recommendations.
+- Better search interface consistency.
+
+ SAVE & COLLECTIONS
+
+- Redesigned Save bottom sheet.
+- Checkbox-based collection selection.
+- Added All Saved row.
+- Improved Reel preview while saving.
+- Enhanced collection management.
+- Improved saved content navigation.
+- Additional save interactions.
+- Better collection selection experience.
+
+ PRIVACY, TRUST & SAFETY
+
+- Improved reporting interfaces.
+- Additional content reporting options.
+- Enhanced restricted conversation controls.
+- Updated privacy settings.
+- Improved account safety information.
+- Better content moderation entry points.
+- Enhanced reporting navigation.
+- Additional privacy-related UI refinements.
+
+ THREADS & VIBES
+
+- Improved Threads integration.
+- Enhanced cross-app sharing.
+- Updated social content discovery.
+- Improved profile connection interfaces.
+- Additional content interaction options.
+- Refined Threads navigation.
+- Enhanced media presentation.
+- Improved connected social experiences.
+
+ SYSTEM & INFRASTRUCTURE
+
+- Improved background processing.
+- Enhanced application initialization.
+- Better configuration handling.
+- Updated feature flag integrations.
+- Improved rendering performance.
+- Refined internal navigation.
+- Enhanced media pipeline handling.
+- Improved application responsiveness.
+- Additional infrastructure optimizations.
+- Better component compatibility.
+
+ADDITIONAL BUG FIXES
+
+- Fixed various layout inconsistencies.
+- Improved bottom navigation alignment.
+- Fixed multiple icon display issues.
+- Improved menu positioning.
+- Enhanced text contrast handling.
+- Fixed various media preview glitches.
+- Improved Story viewer rendering.
+- Refined DM composer interactions.
+- Improved Profile header transitions.
+- Enhanced Notes interface stability.
+- Fixed multiple scrolling inconsistencies.
+- Improved loading state presentation.
+- Additional minor crash fixes.
+- General performance and stability improvements.
+

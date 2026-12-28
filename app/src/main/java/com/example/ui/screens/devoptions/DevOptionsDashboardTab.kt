@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.devoptions.DevOptionsDiagnosticsEngine
 import com.example.data.devoptions.DevOptionsRegistry
+import com.example.data.registry.FeatureRegistryEngine
 import com.example.model.DevLogLevel
 import com.example.ui.theme.LocalMetaTheme
 import com.example.viewmodel.DevOptionsViewModel
@@ -97,6 +98,28 @@ fun DevOptionsDashboardTab(
                         }
                     )
                 }
+            }
+        }
+
+        item(key = "feature_registry_summary") {
+            val regStats = remember { FeatureRegistryEngine.computeStats() }
+            DevCard {
+                DevSectionHeader(
+                    title = "Central Feature Registry (5,000 Plan)",
+                    subtitle = "${regStats.totalUniqueRegistered} audited / ${regStats.totalTarget} target • ${regStats.duplicateIdsCount} duplicates"
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Tested: ${regStats.testedCount} • Impl: ${regStats.implementedCount} • Planned: ${regStats.plannedCount} • Unsupported: ${regStats.unsupportedCount} • No Tests: ${regStats.missingTestsCount}",
+                    color = theme.textSecondary,
+                    fontSize = theme.scaledSp(11.5f)
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Linked sub-catalogs (separate): Dev Options ${regStats.linkedSubCatalogs.devOptionsSettings} • Direct ${regStats.linkedSubCatalogs.directLocalControls} • Themes ${regStats.linkedSubCatalogs.themeFeatures} • Tools ${regStats.linkedSubCatalogs.advancedToolsCount}",
+                    color = theme.textTertiary,
+                    fontSize = theme.scaledSp(10.5f)
+                )
             }
         }
 

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CompareArrows
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -117,6 +118,7 @@ import com.example.ui.components.PasteMappingJsonDialog
 import com.example.ui.components.SessionDiffSetupSection
 import com.example.ui.screens.BackupFileMakerScreen
 import com.example.ui.screens.FlagTransferManagerScreen
+import com.example.ui.screens.backupchangelog.BackupChangelogsScreen
 import com.example.ui.screens.tools.AdvancedToolsRouter
 import com.example.ui.screens.tools.formatToolTimestamp
 import com.example.ui.theme.LocalMetaTheme
@@ -139,11 +141,29 @@ fun ToolsScreen(
     val activeToolTab by viewModel.activeToolTab.collectAsStateWithLifecycle()
     val operationProgress by viewModel.operationProgress.collectAsStateWithLifecycle()
     var showCompareAnalyzer by rememberSaveable { mutableStateOf(false) }
+    var showFeatureRegistry by rememberSaveable { mutableStateOf(false) }
+    var showBackupChangelogs by rememberSaveable { mutableStateOf(false) }
     var activeAdvancedToolKey by rememberSaveable { mutableStateOf<String?>(null) }
     val activeAdvancedTool = remember(activeAdvancedToolKey) {
         activeAdvancedToolKey?.let { key -> AdvancedToolId.entries.find { it.key == key } }
     }
     val hubContext = LocalContext.current
+
+    if (showBackupChangelogs) {
+        BackupChangelogsScreen(
+            onBack = { showBackupChangelogs = false },
+            modifier = modifier
+        )
+        return
+    }
+
+    if (showFeatureRegistry) {
+        FeatureRegistryDashboardScreen(
+            onBack = { showFeatureRegistry = false },
+            modifier = modifier
+        )
+        return
+    }
 
     if (activeAdvancedTool != null) {
         AdvancedToolsRouter(
@@ -260,6 +280,8 @@ fun ToolsScreen(
                 AdvancedToolsStore.markToolOpened(hubContext, toolId)
                 activeAdvancedToolKey = toolId.key
             },
+            onOpenFeatureRegistry = { showFeatureRegistry = true },
+            onOpenBackupChangelogs = { showBackupChangelogs = true },
             modifier = modifier
         )
         return
@@ -955,6 +977,8 @@ private fun ToolsCategorizedHub(
     onCloseSearch: () -> Unit,
     onOpenCompareAnalyzer: () -> Unit,
     onOpenAdvancedTool: (AdvancedToolId) -> Unit,
+    onOpenFeatureRegistry: () -> Unit,
+    onOpenBackupChangelogs: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -1099,6 +1123,16 @@ private fun ToolsCategorizedHub(
                         accentBorder = true,
                         testTag = "card_open_backup_merge_tool",
                         onClick = { viewModel.selectToolTab(ActiveToolTab.BACKUP_MERGE_TOOL) }
+                    ),
+                    ToolHubEntry(
+                        id = "backup_changelogs",
+                        title = "Backup Changelogs",
+                        subtitle = "Build formatted Instagram backup release changelogs with ready-made suggestions, templates, and TXT/PDF/MD/HTML/JSON export",
+                        keywords = "backup changelogs release notes askxtylishh instaconfigs pdf txt builder suggestions templates",
+                        icon = Icons.Default.Description,
+                        accentBorder = true,
+                        testTag = "card_open_backup_changelogs",
+                        onClick = onOpenBackupChangelogs
                     )
                 )
             ),
@@ -1136,6 +1170,16 @@ private fun ToolsCategorizedHub(
                         isInfoTint = true,
                         testTag = "tool_open_global_file_manager",
                         onClick = { viewModel.openDiagnostics() }
+                    ),
+                    ToolHubEntry(
+                        id = "central_feature_registry",
+                        title = "Central Feature Registry (5,000 Plan)",
+                        subtitle = "Honest audit dashboard, 18-module allocations, status tracking & JSON/MD/CSV export",
+                        keywords = "registry inventory 5000 audit dashboard status tested planned unsupported",
+                        icon = Icons.Default.Analytics,
+                        isInfoTint = true,
+                        testTag = "tool_open_feature_registry",
+                        onClick = onOpenFeatureRegistry
                     ),
                     ToolHubEntry(
                         id = "settings",
