@@ -266,6 +266,7 @@ class AdvancedToolsTest {
         assertTrue(qr.modules[6][0])
         assertTrue(qr.modules[6][6])
         assertTrue(QrCodeEncoder.encode("").isFailure)
-        assertTrue(QrCodeEncoder.encode("X".repeat(2000)).isFailure)
+        assertTrue(QrCodeEncoder.encode("X".repeat(2000), QrCodeEncoder.EccLevel.M).isSuccess)
+        assertTrue(QrCodeEncoder.encode("X".repeat(3100), QrCodeEncoder.EccLevel.L).isFailure)
     }
 }

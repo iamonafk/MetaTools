@@ -3,6 +3,7 @@ package com.example.ui.screens.tools
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.example.model.AdvancedToolId
+import com.example.ui.screens.qr.AdvancedQrGeneratorScreen
 import com.example.viewmodel.MetaToolsViewModel
 
 @Composable
@@ -10,6 +11,7 @@ fun AdvancedToolsRouter(
     toolId: AdvancedToolId,
     metaToolsViewModel: MetaToolsViewModel,
     onBack: () -> Unit,
+    onOpenQrScanner: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     when (toolId) {
@@ -61,7 +63,7 @@ fun AdvancedToolsRouter(
         AdvancedToolId.TIMESTAMP_CONVERTER -> TimestampConverterScreen(toolId, onBack, modifier)
         AdvancedToolId.COLOR_CODE_CONVERTER -> ColorCodeConverterScreen(toolId, onBack, modifier)
         AdvancedToolId.UNIT_CONVERTER -> UnitConverterScreen(toolId, onBack, modifier)
-        AdvancedToolId.QR_CODE_GENERATOR -> QrCodeGeneratorScreen(toolId, onBack, modifier)
+        AdvancedToolId.QR_CODE_GENERATOR -> AdvancedQrGeneratorScreen(onBack = onBack, onOpenScanner = onOpenQrScanner, modifier = modifier)
 
         // 6. Advanced Android Tools (10)
         AdvancedToolId.APK_INFO_VIEWER -> ApkInfoViewerScreen(toolId, onBack, modifier)

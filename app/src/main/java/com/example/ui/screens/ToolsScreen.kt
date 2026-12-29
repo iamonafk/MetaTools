@@ -46,7 +46,10 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.MergeType
+import com.example.model.PdfDocToolId
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -119,6 +122,9 @@ import com.example.ui.components.SessionDiffSetupSection
 import com.example.ui.screens.BackupFileMakerScreen
 import com.example.ui.screens.FlagTransferManagerScreen
 import com.example.ui.screens.backupchangelog.BackupChangelogsScreen
+import com.example.ui.screens.pdfdoc.PdfDocToolIcon
+import com.example.ui.screens.pdfdoc.PdfDocToolsRouter
+import com.example.ui.screens.qr.QrScannerScreen
 import com.example.ui.screens.tools.AdvancedToolsRouter
 import com.example.ui.screens.tools.formatToolTimestamp
 import com.example.ui.theme.LocalMetaTheme
@@ -143,6 +149,11 @@ fun ToolsScreen(
     var showCompareAnalyzer by rememberSaveable { mutableStateOf(false) }
     var showFeatureRegistry by rememberSaveable { mutableStateOf(false) }
     var showBackupChangelogs by rememberSaveable { mutableStateOf(false) }
+    var showQrScanner by rememberSaveable { mutableStateOf(false) }
+    var activePdfDocToolKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val activePdfDocTool = remember(activePdfDocToolKey) {
+        activePdfDocToolKey?.let { key -> PdfDocToolId.entries.find { it.key == key } }
+    }
     var activeAdvancedToolKey by rememberSaveable { mutableStateOf<String?>(null) }
     val activeAdvancedTool = remember(activeAdvancedToolKey) {
         activeAdvancedToolKey?.let { key -> AdvancedToolId.entries.find { it.key == key } }
@@ -152,6 +163,28 @@ fun ToolsScreen(
     if (showBackupChangelogs) {
         BackupChangelogsScreen(
             onBack = { showBackupChangelogs = false },
+            modifier = modifier
+        )
+        return
+    }
+
+    if (showQrScanner) {
+        QrScannerScreen(
+            onBack = { showQrScanner = false },
+            onOpenGenerator = {
+                showQrScanner = false
+                AdvancedToolsStore.markToolOpened(hubContext, AdvancedToolId.QR_CODE_GENERATOR)
+                activeAdvancedToolKey = AdvancedToolId.QR_CODE_GENERATOR.key
+            },
+            modifier = modifier
+        )
+        return
+    }
+
+    if (activePdfDocTool != null) {
+        PdfDocToolsRouter(
+            toolId = activePdfDocTool,
+            onBack = { activePdfDocToolKey = null },
             modifier = modifier
         )
         return
@@ -170,6 +203,10 @@ fun ToolsScreen(
             toolId = activeAdvancedTool,
             metaToolsViewModel = viewModel,
             onBack = { activeAdvancedToolKey = null },
+            onOpenQrScanner = {
+                activeAdvancedToolKey = null
+                showQrScanner = true
+            },
             modifier = modifier
         )
         return
@@ -282,6 +319,8 @@ fun ToolsScreen(
             },
             onOpenFeatureRegistry = { showFeatureRegistry = true },
             onOpenBackupChangelogs = { showBackupChangelogs = true },
+            onOpenQrScanner = { showQrScanner = true },
+            onOpenPdfDocTool = { toolId -> activePdfDocToolKey = toolId.key },
             modifier = modifier
         )
         return
@@ -979,6 +1018,8 @@ private fun ToolsCategorizedHub(
     onOpenAdvancedTool: (AdvancedToolId) -> Unit,
     onOpenFeatureRegistry: () -> Unit,
     onOpenBackupChangelogs: () -> Unit,
+    onOpenQrScanner: () -> Unit,
+    onOpenPdfDocTool: (PdfDocToolId) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -1182,6 +1223,16 @@ private fun ToolsCategorizedHub(
                         onClick = onOpenFeatureRegistry
                     ),
                     ToolHubEntry(
+                        id = "qr_code_scanner",
+                        title = "QR Code Scanner",
+                        subtitle = "Built-in offline CameraX & gallery scanner with safe URL previews and Multi-QR reconstruction",
+                        keywords = "qr scanner barcode camera gallery multi-qr decode reader offline",
+                        icon = Icons.Default.QrCodeScanner,
+                        accentBorder = true,
+                        testTag = "card_open_qr_scanner",
+                        onClick = onOpenQrScanner
+                    ),
+                    ToolHubEntry(
                         id = "settings",
                         title = "MetaTools Settings",
                         subtitle = "Configure search preferences and file management",
@@ -1191,6 +1242,25 @@ private fun ToolsCategorizedHub(
                         onClick = { viewModel.openSettings() }
                     )
                 )
+            ),
+            ToolHubCategory(
+                id = "pdf_documents",
+                title = "PDF & Documents",
+                subtitle = "25 offline PDF, Word, Excel, OCR, scanner, Markdown & document utilities",
+                icon = Icons.Default.PictureAsPdf,
+                defaultExpanded = true,
+                entries = PdfDocToolId.entries.map { toolId ->
+                    ToolHubEntry(
+                        id = toolId.key,
+                        title = toolId.title,
+                        subtitle = toolId.subtitle,
+                        keywords = "${toolId.key} ${toolId.keywords} ${toolId.group.label} pdf document",
+                        icon = PdfDocToolIcon(toolId),
+                        accentBorder = true,
+                        testTag = "card_open_pdf_${toolId.key}",
+                        onClick = { onOpenPdfDocTool(toolId) }
+                    )
+                }
             )
             )
             )
