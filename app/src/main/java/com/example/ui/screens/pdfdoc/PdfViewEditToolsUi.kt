@@ -96,7 +96,13 @@ import java.util.Locale
 // --- #1 PDF Reader Pro ---
 
 @Composable
-fun PdfReaderProScreen(toolId: PdfDocToolId, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun PdfReaderProScreen(
+    toolId: PdfDocToolId,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    initialPdfUri: android.net.Uri? = null,
+    initialPdfRequestId: Long = 0L
+) {
     val context = LocalContext.current
     val theme = LocalMetaTheme.current
     val scope = rememberCoroutineScope()
@@ -118,28 +124,52 @@ fun PdfReaderProScreen(toolId: PdfDocToolId, onBack: () -> Unit, modifier: Modif
     var status by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            isBusy = true
-            error = null
-            scope.launch {
-                val res = withContext(Dispatchers.IO) {
-                    runCatching {
-                        val name = queryUriDisplayName(context, uri)
-                        val tmp = PdfCoreEngine.copyUriToTempFile(context, uri, "reader_")
-                        val count = PdfCoreEngine.getPageCount(tmp)
-                        val prefs = store.loadPrefs()
-                        val rec = DocFileRecord(uri.toString(), name, "application/pdf", tmp.length())
-                        store.savePrefs(prefs.copy(recentFiles = (listOf(rec) + prefs.recentFiles.filterNot { it.uriString == uri.toString() }).take(40)))
-                        Triple(tmp, name, count)
-                    }
+    fun loadPdfFromUri(uri: android.net.Uri) {
+        isBusy = true
+        error = null
+        status = null
+        searchMatches = emptyList()
+        scope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    PdfCoreEngine.cleanupWorkspaceTempFiles(context)
+                    val name = queryUriDisplayName(context, uri)
+                    val tmp = PdfCoreEngine.copyUriToTempFile(context, uri, "reader_")
+                    val count = PdfCoreEngine.getPageCount(tmp)
+                    if (count <= 0) error("This PDF contains no readable pages.")
+                    val prefs = store.loadPrefs()
+                    val rec = DocFileRecord(uri.toString(), name, "application/pdf", tmp.length())
+                    store.savePrefs(prefs.copy(recentFiles = (listOf(rec) + prefs.recentFiles.filterNot { it.uriString == uri.toString() }).take(40)))
+                    Triple(tmp, name, count)
                 }
-                isBusy = false
-                res.onSuccess { (f, n, c) ->
-                    activeFile = f; docName = n; uriStr = uri.toString(); pageCount = c; pageIndex = 0; rotationDeg = 0; status = "Opened $n ($c pages)."
-                }.onFailure { error = "Could not open PDF: ${it.message}" }
+            }
+            isBusy = false
+            res.onSuccess { (f, n, c) ->
+                activeFile = f
+                docName = n
+                uriStr = uri.toString()
+                pageCount = c
+                pageIndex = 0
+                rotationDeg = 0
+                zoomScale = 1f
+                status = "Opened $n ($c page${if (c == 1) "" else "s"})."
+            }.onFailure {
+                activeFile = null
+                pageCount = 0
+                pageBitmap = null
+                error = com.example.data.pdfdoc.ExternalPdfIntentHandler.classifyPdfLoadError(it)
             }
         }
+    }
+
+    LaunchedEffect(initialPdfUri, initialPdfRequestId) {
+        if (initialPdfUri != null) {
+            loadPdfFromUri(initialPdfUri)
+        }
+    }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) loadPdfFromUri(uri)
     }
 
     LaunchedEffect(activeFile, pageIndex, rotationDeg, nightMode, zoomScale) {
@@ -150,7 +180,9 @@ fun PdfReaderProScreen(toolId: PdfDocToolId, onBack: () -> Unit, modifier: Modif
             runCatching { PdfCoreEngine.renderPageBitmap(f, pageIndex, widthPx, rotationDeg, nightMode) }
         }
         isBusy = false
-        res.onSuccess { pageBitmap = it }.onFailure { error = "Render error: ${it.message}" }
+        res.onSuccess { pageBitmap = it }.onFailure {
+            error = com.example.data.pdfdoc.ExternalPdfIntentHandler.classifyPdfLoadError(it)
+        }
     }
 
     PdfDocToolScaffold(toolId, onBack, modifier, isBusy, statusMessage = status, errorMessage = error, onDismissMessages = { status = null; error = null }) {

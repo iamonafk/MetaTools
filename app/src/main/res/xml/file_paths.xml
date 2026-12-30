@@ -3,4 +3,13 @@
     <cache-path
         name="shared_exports"
         path="shared_exports/" />
+    <cache-path
+        name="qr_shares"
+        path="qr_shares/" />
+    <cache-path
+        name="fm_shares"
+        path="fm_shares/" />
+    <files-path
+        name="fm_workspace"
+        path="file_manager/" />
 </paths>

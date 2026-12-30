@@ -37,7 +37,7 @@ import java.util.zip.ZipOutputStream
  */
 object DirectBackupEngine {
     const val FORMAT_VERSION = 1
-    private const val APP_VERSION = "3.55.81"
+    private const val APP_VERSION = "4.14.97"
     private const val ENTRY_MANIFEST = "manifest.json"
     private const val ENTRY_DB = "database_export.json"
     private const val ENTRY_PREFS = "preferences.json"

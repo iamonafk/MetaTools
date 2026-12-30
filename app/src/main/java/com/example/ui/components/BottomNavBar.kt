@@ -63,28 +63,29 @@ fun StickyBottomNavBar(
     val navBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     if (preset == AppUiPreset.INSTAGRAM) {
-        Surface(
-            modifier = modifier.fillMaxWidth(),
-            color = theme.navigationBg,
-            shadowElevation = 0.dp
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .background(theme.background)
+                .padding(
+                    start = 14.dp,
+                    end = 14.dp,
+                    top = 6.dp,
+                    bottom = navBarPadding + 10.dp
+                )
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .drawBehind {
-                        drawLine(
-                            color = theme.border,
-                            start = Offset(0f, 0f),
-                            end = Offset(size.width, 0f),
-                            strokeWidth = 1.dp.toPx()
-                        )
-                    }
-                    .padding(bottom = navBarPadding)
-                    .height(60.dp)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(spec.navCornerRadius),
+                color = theme.navigationBg,
+                shadowElevation = if (theme.config.accessibility.disableDecorativeShadows) 0.dp else spec.barElevation,
+                border = BorderStroke(1.dp, PresetThemeDecorations.instagramSubtleBorderBrush(0.50f))
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(62.dp)
+                        .padding(horizontal = 8.dp)
                         .selectableGroup(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
@@ -103,6 +104,7 @@ fun StickyBottomNavBar(
                                 .weight(1f)
                                 .testTag(tag)
                                 .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(20.dp))
                                 .clickable { onTabSelected(tab) }
                                 .padding(vertical = 5.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -110,7 +112,7 @@ fun StickyBottomNavBar(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(width = 40.dp, height = 28.dp)
+                                    .size(width = 42.dp, height = 28.dp)
                                     .clip(RoundedCornerShape(14.dp))
                                     .then(
                                         if (isSelected) {
@@ -121,11 +123,13 @@ fun StickyBottomNavBar(
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    painter = painterResource(id = iconRes),
+                                AnimatedNavTabIcon(
+                                    tab = tab,
+                                    iconRes = iconRes,
                                     contentDescription = label,
                                     tint = if (isSelected) Color.White else theme.unselectedItem,
-                                    modifier = Modifier.size(19.dp)
+                                    isSelected = isSelected,
+                                    iconSize = 19.dp
                                 )
                             }
                             Text(
@@ -139,6 +143,145 @@ fun StickyBottomNavBar(
                             )
                         }
                     }
+                }
+            }
+        }
+        return
+    }
+
+    if (preset == AppUiPreset.TWITTER_FLOATING) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .background(theme.background)
+                .padding(
+                    start = 14.dp,
+                    end = 14.dp,
+                    top = 6.dp,
+                    bottom = navBarPadding + 10.dp
+                )
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(spec.navCornerRadius),
+                color = theme.navigationBg,
+                shadowElevation = if (theme.config.accessibility.disableDecorativeShadows) 0.dp else spec.barElevation,
+                border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.28f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(62.dp)
+                        .padding(horizontal = 8.dp)
+                        .selectableGroup(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FloatingNavCapsuleItem(
+                        tab = AppTab.HOME,
+                        label = "Home",
+                        iconRes = R.drawable.ic_home,
+                        isSelected = selectedTab == AppTab.HOME,
+                        onClick = { onTabSelected(AppTab.HOME) },
+                        testTag = "nav_tab_home",
+                        modifier = Modifier.weight(1f)
+                    )
+                    FloatingNavCapsuleItem(
+                        tab = AppTab.FLAGS,
+                        label = "Flags",
+                        iconRes = R.drawable.ic_flags,
+                        isSelected = selectedTab == AppTab.FLAGS,
+                        onClick = { onTabSelected(AppTab.FLAGS) },
+                        testTag = "nav_tab_flags",
+                        modifier = Modifier.weight(1f)
+                    )
+                    FloatingNavCapsuleItem(
+                        tab = AppTab.TOOLS,
+                        label = "Tools",
+                        iconRes = R.drawable.ic_tools,
+                        isSelected = selectedTab == AppTab.TOOLS,
+                        onClick = { onTabSelected(AppTab.TOOLS) },
+                        testTag = "nav_tab_tools",
+                        modifier = Modifier.weight(1f)
+                    )
+                    FloatingNavCapsuleItem(
+                        tab = AppTab.PROFILE,
+                        label = "Profile",
+                        iconRes = R.drawable.ic_profile,
+                        isSelected = selectedTab == AppTab.PROFILE,
+                        onClick = { onTabSelected(AppTab.PROFILE) },
+                        testTag = "nav_tab_profile",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+        return
+    }
+
+    if (preset == AppUiPreset.TWITTER_NON_FLOATING) {
+        Surface(
+            modifier = modifier.fillMaxWidth(),
+            color = theme.navigationBg,
+            shadowElevation = 0.dp
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .drawBehind {
+                        drawLine(
+                            color = theme.border,
+                            start = Offset(0f, 0f),
+                            end = Offset(size.width, 0f),
+                            strokeWidth = 0.8.dp.toPx()
+                        )
+                    }
+                    .padding(bottom = navBarPadding)
+                    .height(58.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FlatAnchoredNavItem(
+                        tab = AppTab.HOME,
+                        label = "Home",
+                        iconRes = R.drawable.ic_home,
+                        isSelected = selectedTab == AppTab.HOME,
+                        onClick = { onTabSelected(AppTab.HOME) },
+                        testTag = "nav_tab_home",
+                        modifier = Modifier.weight(1f)
+                    )
+                    FlatAnchoredNavItem(
+                        tab = AppTab.FLAGS,
+                        label = "Flags",
+                        iconRes = R.drawable.ic_flags,
+                        isSelected = selectedTab == AppTab.FLAGS,
+                        onClick = { onTabSelected(AppTab.FLAGS) },
+                        testTag = "nav_tab_flags",
+                        modifier = Modifier.weight(1f)
+                    )
+                    FlatAnchoredNavItem(
+                        tab = AppTab.TOOLS,
+                        label = "Tools",
+                        iconRes = R.drawable.ic_tools,
+                        isSelected = selectedTab == AppTab.TOOLS,
+                        onClick = { onTabSelected(AppTab.TOOLS) },
+                        testTag = "nav_tab_tools",
+                        modifier = Modifier.weight(1f)
+                    )
+                    FlatAnchoredNavItem(
+                        tab = AppTab.PROFILE,
+                        label = "Profile",
+                        iconRes = R.drawable.ic_profile,
+                        isSelected = selectedTab == AppTab.PROFILE,
+                        onClick = { onTabSelected(AppTab.PROFILE) },
+                        testTag = "nav_tab_profile",
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
         }
@@ -185,11 +328,13 @@ fun StickyBottomNavBar(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Icon(
-                                painter = painterResource(id = iconRes),
+                            AnimatedNavTabIcon(
+                                tab = tab,
+                                iconRes = iconRes,
                                 contentDescription = label,
                                 tint = tint,
-                                modifier = Modifier.size(20.dp)
+                                isSelected = isSelected,
+                                iconSize = 20.dp
                             )
                             Text(
                                 text = label,
@@ -245,6 +390,7 @@ fun StickyBottomNavBar(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     FloatingNavCapsuleItem(
+                        tab = AppTab.HOME,
                         label = "Home",
                         iconRes = R.drawable.ic_home,
                         isSelected = selectedTab == AppTab.HOME,
@@ -253,6 +399,7 @@ fun StickyBottomNavBar(
                         modifier = Modifier.weight(1f)
                     )
                     FloatingNavCapsuleItem(
+                        tab = AppTab.FLAGS,
                         label = "Flags",
                         iconRes = R.drawable.ic_flags,
                         isSelected = selectedTab == AppTab.FLAGS,
@@ -261,6 +408,7 @@ fun StickyBottomNavBar(
                         modifier = Modifier.weight(1f)
                     )
                     FloatingNavCapsuleItem(
+                        tab = AppTab.TOOLS,
                         label = "Tools",
                         iconRes = R.drawable.ic_tools,
                         isSelected = selectedTab == AppTab.TOOLS,
@@ -269,6 +417,7 @@ fun StickyBottomNavBar(
                         modifier = Modifier.weight(1f)
                     )
                     FloatingNavCapsuleItem(
+                        tab = AppTab.PROFILE,
                         label = "Profile",
                         iconRes = R.drawable.ic_profile,
                         isSelected = selectedTab == AppTab.PROFILE,
@@ -311,6 +460,7 @@ fun StickyBottomNavBar(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     FlatAnchoredNavItem(
+                        tab = AppTab.HOME,
                         label = "Home",
                         iconRes = R.drawable.ic_home,
                         isSelected = selectedTab == AppTab.HOME,
@@ -319,6 +469,7 @@ fun StickyBottomNavBar(
                         modifier = Modifier.weight(1f)
                     )
                     FlatAnchoredNavItem(
+                        tab = AppTab.FLAGS,
                         label = "Flags",
                         iconRes = R.drawable.ic_flags,
                         isSelected = selectedTab == AppTab.FLAGS,
@@ -327,6 +478,7 @@ fun StickyBottomNavBar(
                         modifier = Modifier.weight(1f)
                     )
                     FlatAnchoredNavItem(
+                        tab = AppTab.TOOLS,
                         label = "Tools",
                         iconRes = R.drawable.ic_tools,
                         isSelected = selectedTab == AppTab.TOOLS,
@@ -335,6 +487,7 @@ fun StickyBottomNavBar(
                         modifier = Modifier.weight(1f)
                     )
                     FlatAnchoredNavItem(
+                        tab = AppTab.PROFILE,
                         label = "Profile",
                         iconRes = R.drawable.ic_profile,
                         isSelected = selectedTab == AppTab.PROFILE,
@@ -348,7 +501,7 @@ fun StickyBottomNavBar(
         return
     }
 
-    // Preset 1 – Original inbuilt MetaTools bottom nav bar (100% preserved)
+    // Preset 1 – Original inbuilt MetaTools bottom nav bar (with animated tab selection icons)
     val navCfg = theme.config.bottomNav
     val borderColor = navCfg.borderColorOverride?.let { Color(it) } ?: theme.border
 
@@ -382,6 +535,7 @@ fun StickyBottomNavBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 NavBarItem(
+                    tab = AppTab.HOME,
                     label = "Home",
                     iconRes = R.drawable.ic_home,
                     isSelected = selectedTab == AppTab.HOME,
@@ -390,6 +544,7 @@ fun StickyBottomNavBar(
                 )
 
                 NavBarItem(
+                    tab = AppTab.FLAGS,
                     label = "Flags",
                     iconRes = R.drawable.ic_flags,
                     isSelected = selectedTab == AppTab.FLAGS,
@@ -398,6 +553,7 @@ fun StickyBottomNavBar(
                 )
 
                 NavBarItem(
+                    tab = AppTab.TOOLS,
                     label = "Tools",
                     iconRes = R.drawable.ic_tools,
                     isSelected = selectedTab == AppTab.TOOLS,
@@ -406,6 +562,7 @@ fun StickyBottomNavBar(
                 )
 
                 NavBarItem(
+                    tab = AppTab.PROFILE,
                     label = "Profile",
                     iconRes = R.drawable.ic_profile,
                     isSelected = selectedTab == AppTab.PROFILE,
@@ -419,6 +576,7 @@ fun StickyBottomNavBar(
 
 @Composable
 private fun FloatingNavCapsuleItem(
+    tab: AppTab,
     label: String,
     iconRes: Int,
     isSelected: Boolean,
@@ -450,11 +608,13 @@ private fun FloatingNavCapsuleItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(
-            painter = painterResource(id = iconRes),
+        AnimatedNavTabIcon(
+            tab = tab,
+            iconRes = iconRes,
             contentDescription = label,
             tint = contentTint,
-            modifier = Modifier.size(21.dp)
+            isSelected = isSelected,
+            iconSize = 21.dp
         )
         Text(
             text = label,
@@ -470,6 +630,7 @@ private fun FloatingNavCapsuleItem(
 
 @Composable
 private fun FlatAnchoredNavItem(
+    tab: AppTab,
     label: String,
     iconRes: Int,
     isSelected: Boolean,
@@ -501,11 +662,13 @@ private fun FlatAnchoredNavItem(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Icon(
-                painter = painterResource(id = iconRes),
+            AnimatedNavTabIcon(
+                tab = tab,
+                iconRes = iconRes,
                 contentDescription = label,
                 tint = tint,
-                modifier = Modifier.size(21.dp)
+                isSelected = isSelected,
+                iconSize = 21.dp
             )
             Text(
                 text = label,
@@ -522,6 +685,7 @@ private fun FlatAnchoredNavItem(
 
 @Composable
 private fun NavBarItem(
+    tab: AppTab,
     label: String,
     iconRes: Int,
     isSelected: Boolean,
@@ -576,11 +740,13 @@ private fun NavBarItem(
         verticalArrangement = Arrangement.Center
     ) {
         if (navCfg.showIcons) {
-            Icon(
-                painter = painterResource(id = iconRes),
+            AnimatedNavTabIcon(
+                tab = tab,
+                iconRes = iconRes,
                 contentDescription = label,
                 tint = iconTint,
-                modifier = Modifier.size(navCfg.iconSizeDp.coerceIn(16, 32).dp)
+                isSelected = isSelected,
+                iconSize = navCfg.iconSizeDp.coerceIn(16, 32).dp
             )
         }
         if (navCfg.showLabels) {

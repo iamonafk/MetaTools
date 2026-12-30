@@ -44,8 +44,10 @@ import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.ToolsScreen
 import com.example.data.direct.DirectNotificationManager
+import com.example.model.FmCrossToolAction
 import com.example.ui.screens.devoptions.DevOptionsScreen
 import com.example.ui.screens.direct.DirectRootOverlay
+import com.example.ui.screens.filemanager.FileManagerRootOverlay
 import com.example.ui.theme.LocalMetaTheme
 import com.example.ui.theme.MetaToolsTheme
 import com.example.viewmodel.AppTab
@@ -62,17 +64,21 @@ class MainActivity : ComponentActivity() {
     private val themeViewModel: ThemeViewModel by viewModels()
     private val devOptionsViewModel: DevOptionsViewModel by viewModels()
     private val directViewModel: DirectViewModel by viewModels()
+    private val externalPdfRequestState =
+        kotlinx.coroutines.flow.MutableStateFlow<com.example.data.pdfdoc.ExternalPdfRequest?>(null)
+    private var pdfRequestSeq = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         com.example.data.perf.DisplayRefreshController.applyOptimalRefreshRate(this)
         com.example.data.theme.AppUiPresetController.ensureInitialized(this)
-        handleDirectDeepLink(intent)
+        handleIncomingIntent(intent)
 
         setContent {
             val activeTheme by themeViewModel.activeConfig.collectAsStateWithLifecycle()
             val deviceFonts by themeViewModel.deviceFonts.collectAsStateWithLifecycle()
+            val externalPdfRequest by externalPdfRequestState.collectAsStateWithLifecycle()
 
             MetaToolsTheme(
                 themeConfig = activeTheme,
@@ -82,7 +88,9 @@ class MainActivity : ComponentActivity() {
                     viewModel = viewModel,
                     themeViewModel = themeViewModel,
                     devOptionsViewModel = devOptionsViewModel,
-                    directViewModel = directViewModel
+                    directViewModel = directViewModel,
+                    externalPdfRequest = externalPdfRequest,
+                    onCloseExternalPdf = { externalPdfRequestState.value = null }
                 )
             }
         }
@@ -90,13 +98,22 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        handleDirectDeepLink(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
     }
 
-    private fun handleDirectDeepLink(intent: Intent?) {
+    private fun handleIncomingIntent(intent: Intent?) {
         val convId = intent?.getStringExtra(DirectNotificationManager.EXTRA_DIRECT_CONVERSATION_ID)
         if (!convId.isNullOrBlank()) {
             directViewModel.openDirect(convId)
+            return
+        }
+        val parsedPdf = com.example.data.pdfdoc.ExternalPdfIntentHandler.parse(
+            intent = intent,
+            requestId = ++pdfRequestSeq
+        )
+        if (parsedPdf != null) {
+            externalPdfRequestState.value = parsedPdf
         }
     }
 
@@ -122,7 +139,9 @@ fun MainScreen(
     viewModel: MetaToolsViewModel,
     themeViewModel: ThemeViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
     devOptionsViewModel: DevOptionsViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
-    directViewModel: DirectViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+    directViewModel: DirectViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
+    externalPdfRequest: com.example.data.pdfdoc.ExternalPdfRequest? = null,
+    onCloseExternalPdf: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -131,6 +150,8 @@ fun MainScreen(
 
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
     val showSettingsSheet by viewModel.showSettingsSheet.collectAsStateWithLifecycle()
+    val settingsRouteTarget by viewModel.settingsRouteTarget.collectAsStateWithLifecycle()
+    val settingsDirectEntry by viewModel.settingsDirectEntry.collectAsStateWithLifecycle()
     val showDiagnosticsScreen by viewModel.showDiagnosticsScreen.collectAsStateWithLifecycle()
     val showSourceDialog by viewModel.showSourceDialog.collectAsStateWithLifecycle()
     val showMergeMappingDialog by viewModel.showMergeMappingDialog.collectAsStateWithLifecycle()
@@ -145,9 +166,12 @@ fun MainScreen(
     var toolsSearchQuery by remember { mutableStateOf("") }
     var profileSearchActive by remember { mutableStateOf(false) }
     var profileSearchQuery by remember { mutableStateOf("") }
+    var isFileManagerOpen by remember { mutableStateOf(false) }
+    val tabHistory = remember { com.example.viewmodel.TabHistoryStack(currentTab) }
 
-    // Clear unrelated inline search contexts when switching tabs (preserve Tools hub search state)
+    // Keep LIFO tab history synced with currentTab and clear unrelated inline search state
     LaunchedEffect(currentTab) {
+        tabHistory.visit(currentTab)
         if (currentTab != AppTab.PROFILE) {
             profileSearchActive = false
             profileSearchQuery = ""
@@ -184,9 +208,11 @@ fun MainScreen(
         }
     }
 
-    // Handle back button navigation
+    // Handle back button navigation in exact reverse visit order
     BackHandler {
-        if (showDiagnosticsScreen) {
+        if (externalPdfRequest != null) {
+            onCloseExternalPdf()
+        } else if (showDiagnosticsScreen) {
             viewModel.closeDiagnostics()
         } else if (showSettingsSheet) {
             viewModel.closeSettings()
@@ -196,12 +222,15 @@ fun MainScreen(
         } else if (currentTab == AppTab.PROFILE && profileSearchActive) {
             profileSearchActive = false
             profileSearchQuery = ""
-        } else if (searchQuery.isNotEmpty()) {
+        } else if (currentTab == AppTab.FLAGS && searchQuery.isNotEmpty()) {
             viewModel.clearSearch()
-        } else if (currentTab != AppTab.FLAGS) {
-            viewModel.selectTab(AppTab.FLAGS)
         } else {
-            (context as? ComponentActivity)?.finish()
+            val previousTab = tabHistory.pop()
+            if (previousTab != null) {
+                viewModel.selectTab(previousTab)
+            } else {
+                (context as? ComponentActivity)?.finish()
+            }
         }
     }
 
@@ -280,7 +309,8 @@ fun MainScreen(
                     }
                 },
                 directUnreadCount = directUnreadCount,
-                onDirectClick = { directViewModel.openDirect() }
+                onDirectClick = { directViewModel.openDirect() },
+                onFileManagerClick = { isFileManagerOpen = true }
             )
         },
         bottomBar = {
@@ -302,23 +332,45 @@ fun MainScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            if (showDiagnosticsScreen) {
-                PerformanceDiagnosticsScreen(
-                    viewModel = viewModel,
-                    onBack = { viewModel.closeDiagnostics() }
-                )
-            } else if (showSettingsSheet) {
-                SettingsScreen(
-                    viewModel = viewModel,
-                    themeViewModel = themeViewModel,
-                    onClose = { viewModel.closeSettings() },
-                    onOpenMetaToolsUsers = { directViewModel.openUsersHub() }
-                )
-            } else {
-                when (currentTab) {
-                    AppTab.HOME -> HomeScreen(viewModel = viewModel, devOptionsViewModel = devOptionsViewModel)
-                    AppTab.FLAGS -> FlagsScreen(viewModel = viewModel)
-                    AppTab.TOOLS -> ToolsScreen(
+            val screenKey = when {
+                showDiagnosticsScreen -> "diagnostics"
+                showSettingsSheet -> "settings_${settingsRouteTarget.name}"
+                else -> "tab_${currentTab.name}"
+            }
+            com.example.ui.components.MetaToolsScreenTransition(
+                targetState = screenKey,
+                directionOf = { from, to ->
+                    when {
+                        from.startsWith("tab_") && !to.startsWith("tab_") -> 1
+                        !from.startsWith("tab_") && to.startsWith("tab_") -> -1
+                        from.startsWith("tab_") && to.startsWith("tab_") -> {
+                            val order = listOf("tab_HOME", "tab_FLAGS", "tab_TOOLS", "tab_PROFILE")
+                            order.indexOf(to).compareTo(order.indexOf(from))
+                        }
+                        else -> 0
+                    }
+                },
+                label = "main_content_transition"
+            ) { key ->
+                when {
+                    key == "diagnostics" -> PerformanceDiagnosticsScreen(
+                        viewModel = viewModel,
+                        onBack = { viewModel.closeDiagnostics() }
+                    )
+                    key.startsWith("settings_") -> SettingsScreen(
+                        viewModel = viewModel,
+                        themeViewModel = themeViewModel,
+                        onClose = { viewModel.closeSettings() },
+                        onOpenMetaToolsUsers = { directViewModel.openUsersHub() },
+                        initialTarget = settingsRouteTarget,
+                        directEntry = settingsDirectEntry
+                    )
+                    key == "tab_HOME" -> HomeScreen(
+                        viewModel = viewModel,
+                        devOptionsViewModel = devOptionsViewModel
+                    )
+                    key == "tab_FLAGS" -> FlagsScreen(viewModel = viewModel)
+                    key == "tab_TOOLS" -> ToolsScreen(
                         viewModel = viewModel,
                         onPickOldFile = {
                             oldComparePickerLauncher.launch(arrayOf("application/json", "text/*", "*/*"))
@@ -334,7 +386,7 @@ fun MainScreen(
                             toolsSearchQuery = ""
                         }
                     )
-                    AppTab.PROFILE -> ProfileScreen(
+                    else -> ProfileScreen(
                         viewModel = viewModel,
                         searchActive = profileSearchActive,
                         searchQuery = profileSearchQuery,
@@ -343,7 +395,10 @@ fun MainScreen(
                             profileSearchActive = false
                             profileSearchQuery = ""
                         },
-                        onOpenSettings = { viewModel.openSettings() }
+                        onOpenSettings = { viewModel.openSettings() },
+                        onOpenSettingsTarget = { target ->
+                            viewModel.openSettings(target = target, directEntry = true)
+                        }
                     )
                 }
             }
@@ -387,6 +442,66 @@ fun MainScreen(
             viewModel = directViewModel,
             onClose = { directViewModel.closeOverlay() }
         )
+    }
+
+    if (isFileManagerOpen) {
+        FileManagerRootOverlay(
+            onClose = { isFileManagerOpen = false },
+            onLaunchCrossTool = { action, item ->
+                isFileManagerOpen = false
+                viewModel.selectTab(AppTab.TOOLS)
+                when (action) {
+                    FmCrossToolAction.IBACKUP_CONVERTER -> viewModel.selectToolTab(com.example.viewmodel.ActiveToolTab.IBACKUP_CONVERTER)
+                    FmCrossToolAction.FLAG_ANALYSIS -> viewModel.selectToolTab(com.example.viewmodel.ActiveToolTab.FLAG_ANALYSIS)
+                    FmCrossToolAction.BACKUP_MAKER -> viewModel.selectToolTab(com.example.viewmodel.ActiveToolTab.BACKUP_FILE_MAKER)
+                    FmCrossToolAction.BACKUP_MERGE -> viewModel.selectToolTab(com.example.viewmodel.ActiveToolTab.BACKUP_MERGE_TOOL)
+                    FmCrossToolAction.MAPPING_COMPARATOR -> viewModel.selectToolTab(com.example.viewmodel.ActiveToolTab.MAPPING_COMPARATOR_BACKUP_UPDATER)
+                    else -> {
+                        toolsSearchActive = true
+                        toolsSearchQuery = when (action) {
+                            FmCrossToolAction.PDF_READER -> "PDF Reader"
+                            FmCrossToolAction.PDF_EDITOR -> "PDF Editor"
+                            FmCrossToolAction.PDF_COMPRESS -> "PDF Compressor"
+                            FmCrossToolAction.PDF_MERGE -> "PDF Merger"
+                            FmCrossToolAction.PDF_SPLIT -> "PDF Splitter"
+                            FmCrossToolAction.PDF_EXTRACT_TEXT -> "PDF Text Extractor"
+                            FmCrossToolAction.PDF_OCR -> "PDF OCR"
+                            FmCrossToolAction.PDF_METADATA -> "PDF Metadata"
+                            FmCrossToolAction.PDF_COMPARE -> "PDF Compare"
+                            FmCrossToolAction.WORD_TO_PDF -> "Word to PDF"
+                            FmCrossToolAction.IMAGE_TO_PDF -> "Image to PDF"
+                            FmCrossToolAction.MARKDOWN_EDITOR -> "Markdown"
+                            FmCrossToolAction.TXT_MANAGER -> "TXT Document"
+                            FmCrossToolAction.DOC_CONVERTER -> "Format Converter"
+                            FmCrossToolAction.JSON_FORMATTER -> "JSON Formatter"
+                            FmCrossToolAction.JSON_VALIDATOR -> "JSON Validator"
+                            FmCrossToolAction.JSON_TREE -> "JSON Tree"
+                            FmCrossToolAction.JSON_COMPARE -> "JSON Compare"
+                            FmCrossToolAction.XML_VIEWER -> "XML Viewer"
+                            FmCrossToolAction.XML_TO_JSON -> "XML to JSON"
+                            FmCrossToolAction.BACKUP_CHANGELOGS -> "Backup Changelogs"
+                            else -> item.extension
+                        }
+                    }
+                }
+            }
+        )
+    }
+
+    if (externalPdfRequest != null) {
+        androidx.activity.compose.BackHandler(onBack = onCloseExternalPdf)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(resolvedTheme.background)
+        ) {
+            com.example.ui.screens.pdfdoc.PdfReaderProScreen(
+                toolId = com.example.model.PdfDocToolId.PDF_READER_PRO,
+                onBack = onCloseExternalPdf,
+                initialPdfUri = externalPdfRequest.uri,
+                initialPdfRequestId = externalPdfRequest.requestId
+            )
+        }
     }
     }
 }

@@ -302,12 +302,19 @@ object IBackupConverterEngine {
     fun generateRandomId(): Long = Random.nextLong(100_000, 999_999_999)
 
     /**
-     * Sanitizes a string into a safe file name.
+     * Sanitizes a custom export filename safely against path traversal and reserved
+     * filesystem characters while preserving user spaces and harmless punctuation.
      */
     fun sanitizeFileName(name: String): String {
-        val cleaned = name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-            .replace(Regex("_+"), "_")
-            .trim('_')
+        val baseName = name
+            .replace('\\', '/')
+            .substringAfterLast('/')
+            .replace("..", "")
+        val cleaned = baseName
+            .replace(Regex("[\\u0000-\\u001F\\u007F<>:\"/\\\\|?*]"), "")
+            .replace(Regex("\\s+"), " ")
+            .trim(' ', '.')
+            .take(120)
         return if (cleaned.isBlank()) "backup" else cleaned
     }
 }

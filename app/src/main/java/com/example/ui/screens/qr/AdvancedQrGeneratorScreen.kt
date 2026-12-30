@@ -296,24 +296,55 @@ fun AdvancedQrGeneratorScreen(
     }
 
     fun shareCurrentImage() {
-        val bmp = previewBitmap ?: return
+        val bmp = previewBitmap ?: run {
+            errorMsg = "Generate a QR code before sharing."
+            return
+        }
         scope.launch {
             val res = withContext(Dispatchers.IO) {
                 runCatching {
+                    val bytes = QrCodeEncoder.compressBitmap(bmp, imageFormat, exportQuality)
+                    require(bytes.isNotEmpty()) { "Encoded QR image is empty." }
                     val shareDir = File(context.cacheDir, "qr_shares").apply { mkdirs() }
+                    // Prune stale temp files older than 2 hours to avoid unbounded cache growth
+                    val cutoff = System.currentTimeMillis() - 2 * 60 * 60 * 1000L
+                    shareDir.listFiles()?.forEach { existing ->
+                        if (existing.isFile && existing.lastModified() < cutoff) {
+                            existing.delete()
+                        }
+                    }
                     val file = File(shareDir, "metatools_qr_${System.currentTimeMillis()}.${imageFormat.extension}")
-                    file.writeBytes(QrCodeEncoder.compressBitmap(bmp, imageFormat, exportQuality))
-                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                    file.outputStream().use { out ->
+                        out.write(bytes)
+                        out.flush()
+                    }
+                    require(file.exists() && file.length() > 0L) { "Failed to stage QR image for sharing." }
+                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                    file to uri
                 }
             }
-            res.onSuccess { uri ->
-                val intent = Intent(Intent.ACTION_SEND).apply {
-                    type = imageFormat.mimeType
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            res.onSuccess { (_, uri) ->
+                try {
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = imageFormat.mimeType
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        clipData = android.content.ClipData.newRawUri("MetaTools QR Code", uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    val chooser = Intent.createChooser(intent, "Share QR Code").apply {
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        if (context !is android.app.Activity) {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                    }
+                    context.startActivity(chooser)
+                    statusMsg = "Opened share sheet for QR image."
+                } catch (e: android.content.ActivityNotFoundException) {
+                    errorMsg = "No app available to share this QR image."
+                } catch (e: Exception) {
+                    errorMsg = "Share failed: ${e.message ?: "Unable to launch share sheet."}"
                 }
-                context.startActivity(Intent.createChooser(intent, "Share QR Code").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }.onFailure { errorMsg = "Share failed: ${it.message}" }
+            }.onFailure { errorMsg = "Share failed: ${it.message ?: "Unable to prepare QR image."}" }
         }
     }
 

@@ -76,32 +76,96 @@ fun SettingsScreen(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     themeViewModel: ThemeViewModel = viewModel(),
-    onOpenMetaToolsUsers: () -> Unit = {}
+    onOpenMetaToolsUsers: () -> Unit = {},
+    initialTarget: com.example.viewmodel.SettingsRouteTarget = com.example.viewmodel.SettingsRouteTarget.ROOT,
+    directEntry: Boolean = false
 ) {
     val mappingSource by viewModel.mappingSource.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val isMergedActive by viewModel.isMergedMappingActive.collectAsStateWithLifecycle()
     val activeTheme by themeViewModel.activeConfig.collectAsStateWithLifecycle()
     val activePreset by AppUiPresetController.activePreset.collectAsStateWithLifecycle()
-    var showThemesAndAppearance by remember { mutableStateOf(false) }
-    var showAppUiPresetScreen by remember { mutableStateOf(false) }
+    val appearanceMode by AppUiPresetController.appearanceMode.collectAsStateWithLifecycle()
+    var activeRoute by remember(initialTarget) { mutableStateOf(initialTarget) }
 
-    if (showAppUiPresetScreen) {
-        AppUiPresetSelectorScreen(
-            onBack = { showAppUiPresetScreen = false },
-            modifier = modifier
-        )
-        return
+    val handleSubBack: () -> Unit = {
+        if (directEntry && activeRoute == initialTarget && initialTarget != com.example.viewmodel.SettingsRouteTarget.ROOT) {
+            onClose()
+        } else {
+            activeRoute = com.example.viewmodel.SettingsRouteTarget.ROOT
+        }
     }
 
-    if (showThemesAndAppearance) {
-        ThemeAppearanceScreen(
-            themeViewModel = themeViewModel,
-            onBack = { showThemesAndAppearance = false },
-            modifier = modifier
-        )
-        return
+    com.example.ui.components.MetaToolsScreenTransition(
+        targetState = activeRoute,
+        directionOf = { from, to ->
+            when {
+                from == com.example.viewmodel.SettingsRouteTarget.ROOT && to != com.example.viewmodel.SettingsRouteTarget.ROOT -> 1
+                from != com.example.viewmodel.SettingsRouteTarget.ROOT && to == com.example.viewmodel.SettingsRouteTarget.ROOT -> -1
+                else -> 0
+            }
+        },
+        label = "settings_subroute_transition"
+    ) { route ->
+        when (route) {
+            com.example.viewmodel.SettingsRouteTarget.APP_UI_PRESET -> {
+                AppUiPresetSelectorScreen(
+                    onBack = handleSubBack,
+                    modifier = modifier
+                )
+                return@MetaToolsScreenTransition
+            }
+            com.example.viewmodel.SettingsRouteTarget.THEMES_APPEARANCE -> {
+                ThemeAppearanceScreen(
+                    themeViewModel = themeViewModel,
+                    initialCategory = com.example.data.theme.ThemeCategoryId.PRESETS,
+                    onBack = handleSubBack,
+                    modifier = modifier
+                )
+                return@MetaToolsScreenTransition
+            }
+            com.example.viewmodel.SettingsRouteTarget.DISPLAY_PREFERENCES -> {
+                ThemeAppearanceScreen(
+                    themeViewModel = themeViewModel,
+                    initialCategory = com.example.data.theme.ThemeCategoryId.LAYOUT,
+                    onBack = handleSubBack,
+                    modifier = modifier
+                )
+                return@MetaToolsScreenTransition
+            }
+            com.example.viewmodel.SettingsRouteTarget.ROOT -> {
+                SettingsRootContent(
+                    viewModel = viewModel,
+                    mappingSource = mappingSource,
+                    categoriesCount = categories.size,
+                    isMergedActive = isMergedActive,
+                    activeTheme = activeTheme,
+                    activePreset = activePreset,
+                    appearanceMode = appearanceMode,
+                    onClose = onClose,
+                    onOpenMetaToolsUsers = onOpenMetaToolsUsers,
+                    onNavigateRoute = { activeRoute = it },
+                    modifier = modifier
+                )
+            }
+        }
     }
+}
+
+@Composable
+private fun SettingsRootContent(
+    viewModel: MetaToolsViewModel,
+    mappingSource: com.example.model.MappingSource?,
+    categoriesCount: Int,
+    isMergedActive: Boolean,
+    activeTheme: com.example.model.MetaThemeConfig,
+    activePreset: com.example.model.AppUiPreset,
+    appearanceMode: com.example.model.ThemeAppearanceMode,
+    onClose: () -> Unit,
+    onOpenMetaToolsUsers: () -> Unit,
+    onNavigateRoute: (com.example.viewmodel.SettingsRouteTarget) -> Unit,
+    modifier: Modifier = Modifier
+) {
 
     val theme = LocalMetaTheme.current
     val spec = LocalAppUiPresetSpec.current
@@ -234,7 +298,7 @@ fun SettingsScreen(
                     )
                     ReadOnlyMetricPill(
                         label = "Categories",
-                        value = "${categories.size}",
+                        value = "$categoriesCount",
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -246,9 +310,9 @@ fun SettingsScreen(
         SettingsGroupedCard(cardColor = cardColor, cardShadow = cardShadow) {
             SettingsGroupRow(
                 title = "App UI Preset",
-                subtitle = "${activePreset.displayName} • ${if (activePreset.number >= 2) "System ${if (theme.isLightSurface) "Light" else "Dark"}" else "Manual theme"}",
+                subtitle = "${activePreset.displayName} • ${if (activePreset.number >= 2) "${appearanceMode.label} (${if (theme.isLightSurface) "Light" else "Dark"})" else "Manual theme"}",
                 icon = Icons.Default.ViewCarousel,
-                onClick = { showAppUiPresetScreen = true },
+                onClick = { onNavigateRoute(com.example.viewmodel.SettingsRouteTarget.APP_UI_PRESET) },
                 testTag = "settings_app_ui_preset",
                 trailing = {
                     Box(
@@ -271,7 +335,7 @@ fun SettingsScreen(
                 title = "Themes & Appearance",
                 subtitle = "${activeTheme.themeName} • Colors, fonts & backgrounds",
                 icon = Icons.Default.Palette,
-                onClick = { showThemesAndAppearance = true },
+                onClick = { onNavigateRoute(com.example.viewmodel.SettingsRouteTarget.THEMES_APPEARANCE) },
                 testTag = "settings_themes_appearance",
                 trailing = {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -394,7 +458,7 @@ private fun SettingsGroupHeader(title: String) {
     val spec = LocalAppUiPresetSpec.current
     Text(
         text = title,
-        color = if (spec.usesPurpleIndigoBrand || spec.usesInstagramGradient) theme.accent else theme.textTertiary,
+        color = if (spec.usesPurpleIndigoBrand || spec.usesInstagramGradient || spec.usesTwitterBrand) theme.accent else theme.textTertiary,
         fontFamily = theme.fontCategoryHeader,
         fontSize = theme.scaledSp(10.5f),
         fontWeight = FontWeight.Bold,

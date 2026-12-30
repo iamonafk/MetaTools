@@ -47,7 +47,8 @@ import kotlinx.coroutines.launch
 fun ThemeAppearanceScreen(
     themeViewModel: ThemeViewModel,
     onBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    initialCategory: ThemeCategoryId? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -69,9 +70,13 @@ fun ThemeAppearanceScreen(
     BackHandler(onBack = onBack)
 
     var searchQuery by remember { mutableStateOf("") }
-    var expandedCategories by remember {
+    var expandedCategories by remember(initialCategory) {
         mutableStateOf(
-            if (cfg.settingsUi.expandFirstSectionByDefault) setOf(ThemeCategoryId.PRESETS) else emptySet()
+            when {
+                initialCategory != null -> setOf(initialCategory)
+                cfg.settingsUi.expandFirstSectionByDefault -> setOf(ThemeCategoryId.PRESETS)
+                else -> emptySet()
+            }
         )
     }
 

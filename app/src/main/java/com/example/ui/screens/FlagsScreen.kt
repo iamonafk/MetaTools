@@ -656,10 +656,10 @@ fun FlagsScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         contentPadding = PaddingValues(vertical = 2.dp)
                     ) {
-                        items(favoriteSearches) { favQ ->
+                        items(items = favoriteSearches, key = { favQ -> "fav_q_$favQ" }) { favQ ->
                             QuickStudioChip("★ $favQ", theme.warningColor, { viewModel.executeSearch(favQ) }, "fav_search_$favQ")
                         }
-                        items(recentSearches) { query ->
+                        items(items = recentSearches, key = { query -> "rec_q_$query" }) { query ->
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
@@ -1371,18 +1371,27 @@ private fun StudioCategoriesBrowserView(
                         items = visibleSlice,
                         key = { flag -> "cat_flag_${category.id}_${flag.code}_${flag.name}" }
                     ) { flag ->
+                        val flagCode = flag.code
+                        val flagEdit = workingEdits[flagCode]
+                        val flagIsFav = favoriteUniversalCodes.contains(flagCode)
+                        val flagIsPinned = pinnedCodes.contains(flagCode)
+                        val flagFavLabel = favoriteLabels[flagCode]
+                        val flagFavNote = favoriteNotes[flagCode]
+                        val flagCatOverride = categoryOverrides[flagCode]
+                        val flagIsNew = newFlagCodes.contains(flagCode)
+                        val flagProv = universalProvenance[flagCode]
                         val runtimeView = remember(
                             flag,
-                            baselineMap[flag.code],
-                            workingEdits,
-                            favoriteUniversalCodes,
+                            baselineMap[flagCode],
+                            flagEdit,
+                            flagIsFav,
+                            flagIsPinned,
+                            flagFavLabel,
+                            flagFavNote,
+                            flagCatOverride,
+                            flagIsNew,
+                            flagProv,
                             favoriteSubKeys,
-                            pinnedCodes,
-                            favoriteLabels,
-                            favoriteNotes,
-                            categoryOverrides,
-                            newFlagCodes,
-                            universalProvenance[flag.code],
                             subProvenance
                         ) {
                             buildRuntimeView(flag)

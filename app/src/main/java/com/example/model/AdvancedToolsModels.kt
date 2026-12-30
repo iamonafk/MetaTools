@@ -488,7 +488,7 @@ enum class AdvancedToolId(
         "app_config_inspector", AdvancedToolCategory.DIRECT_METATOOLS,
         "App Configuration Inspector",
         "Inspect active mapping source, app version, theme settings, UI preset, and module preferences.",
-        "Read-only summary of MetaTools runtime configuration (`v3.55.81`), active mapping source, theme preset, UI preset, Tools hub preferences, and safe local toggles.",
+        "Read-only summary of MetaTools runtime configuration (`v4.14.97`), active mapping source, theme preset, UI preset, Tools hub preferences, and safe local toggles.",
         "app configuration inspector version mapping theme preferences"
     );
 

@@ -328,10 +328,15 @@ private fun PresetMiniMockup(
     preset: AppUiPreset,
     isLight: Boolean
 ) {
+    val isFloatingPreset = preset == AppUiPreset.FLOATING ||
+        preset == AppUiPreset.INSTAGRAM ||
+        preset == AppUiPreset.TWITTER_FLOATING
     val bg = when (preset) {
         AppUiPreset.DEFAULT -> if (isLight) Color(0xFFFFFFFF) else Color(0xFF000000)
         AppUiPreset.INSTAGRAM -> if (isLight) Color(InstagramPalettes.LIGHT_BG) else Color(InstagramPalettes.DARK_BG)
         AppUiPreset.NOTHING_UI -> if (isLight) Color(NothingPalettes.LIGHT_BG) else Color(NothingPalettes.DARK_BG)
+        AppUiPreset.TWITTER_FLOATING, AppUiPreset.TWITTER_NON_FLOATING ->
+            if (isLight) Color(com.example.model.TwitterPalettes.LIGHT_BG) else Color(com.example.model.TwitterPalettes.DARK_BG)
         else -> if (isLight) Color(MetaBrandPalettes.LIGHT_BG) else Color(MetaBrandPalettes.DARK_BG)
     }
     val card = when (preset) {
@@ -340,22 +345,32 @@ private fun PresetMiniMockup(
         AppUiPreset.NOTHING_UI -> if (isLight) Color(NothingPalettes.LIGHT_CARD) else Color(NothingPalettes.DARK_CARD)
         AppUiPreset.FLOATING -> if (isLight) Color.White else Color(MetaBrandPalettes.DARK_CARD_FLOATING)
         AppUiPreset.NON_FLOATING -> if (isLight) Color.White else Color(MetaBrandPalettes.DARK_CARD_FLAT)
+        AppUiPreset.TWITTER_FLOATING ->
+            if (isLight) Color(com.example.model.TwitterPalettes.LIGHT_CARD) else Color(com.example.model.TwitterPalettes.DARK_CARD_FLOATING)
+        AppUiPreset.TWITTER_NON_FLOATING ->
+            if (isLight) Color(com.example.model.TwitterPalettes.LIGHT_CARD) else Color(com.example.model.TwitterPalettes.DARK_CARD_FLAT)
     }
     val accent = when (preset) {
         AppUiPreset.DEFAULT -> if (isLight) Color(0xFF111827) else Color(0xFFFFFFFF)
         AppUiPreset.INSTAGRAM -> if (isLight) Color(InstagramPalettes.LIGHT_PRIMARY) else Color(InstagramPalettes.DARK_PRIMARY)
         AppUiPreset.NOTHING_UI -> if (isLight) Color(NothingPalettes.LIGHT_PRIMARY) else Color(NothingPalettes.DARK_PRIMARY)
+        AppUiPreset.TWITTER_FLOATING, AppUiPreset.TWITTER_NON_FLOATING ->
+            Color(com.example.model.TwitterPalettes.LIGHT_PRIMARY)
         else -> if (isLight) Color(MetaBrandPalettes.LIGHT_PURPLE_ACCENT) else Color(MetaBrandPalettes.DARK_PURPLE_ACCENT)
     }
     val secondary = when (preset) {
         AppUiPreset.DEFAULT -> accent.copy(alpha = 0.5f)
         AppUiPreset.INSTAGRAM -> Color(InstagramPalettes.GRAD_ORANGE)
         AppUiPreset.NOTHING_UI -> if (isLight) Color(NothingPalettes.LIGHT_SECONDARY) else Color(NothingPalettes.DARK_SECONDARY)
+        AppUiPreset.TWITTER_FLOATING, AppUiPreset.TWITTER_NON_FLOATING ->
+            if (isLight) Color(com.example.model.TwitterPalettes.LIGHT_TEXT_SECONDARY) else Color(com.example.model.TwitterPalettes.DARK_SECONDARY)
         else -> if (isLight) Color(MetaBrandPalettes.LIGHT_INDIGO_SECONDARY) else Color(MetaBrandPalettes.DARK_INDIGO_SECONDARY)
     }
     val stroke = when (preset) {
         AppUiPreset.NOTHING_UI -> if (isLight) Color(NothingPalettes.LIGHT_BORDER) else Color(NothingPalettes.DARK_BORDER)
         AppUiPreset.INSTAGRAM -> if (isLight) Color(InstagramPalettes.LIGHT_BORDER) else Color(InstagramPalettes.DARK_BORDER)
+        AppUiPreset.TWITTER_FLOATING, AppUiPreset.TWITTER_NON_FLOATING ->
+            if (isLight) Color(com.example.model.TwitterPalettes.LIGHT_BORDER) else Color(com.example.model.TwitterPalettes.DARK_BORDER)
         else -> if (isLight) Color(0xFFD4CCE8) else Color(0xFF2D2748)
     }
 
@@ -371,7 +386,7 @@ private fun PresetMiniMockup(
                 } else Modifier
             )
             .border(1.2.dp, stroke, RoundedCornerShape(14.dp))
-            .padding(if (preset == AppUiPreset.FLOATING) 6.dp else 0.dp)
+            .padding(if (isFloatingPreset) 6.dp else 0.dp)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Top bar
@@ -379,9 +394,9 @@ private fun PresetMiniMockup(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(16.dp)
-                    .clip(RoundedCornerShape(if (preset == AppUiPreset.FLOATING) 8.dp else 0.dp))
+                    .clip(RoundedCornerShape(if (isFloatingPreset) 8.dp else 0.dp))
                     .background(card)
-                    .border(0.6.dp, stroke, RoundedCornerShape(if (preset == AppUiPreset.FLOATING) 8.dp else 0.dp))
+                    .border(0.6.dp, if (isFloatingPreset) accent.copy(alpha = 0.35f) else stroke, RoundedCornerShape(if (isFloatingPreset) 8.dp else 0.dp))
                     .padding(horizontal = 6.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
@@ -406,19 +421,19 @@ private fun PresetMiniMockup(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = if (preset == AppUiPreset.FLOATING) 0.dp else 5.dp),
+                    .padding(horizontal = if (isFloatingPreset) 0.dp else 5.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(12.dp)
-                        .clip(RoundedCornerShape(if (preset == AppUiPreset.FLOATING || preset == AppUiPreset.NOTHING_UI) 8.dp else 3.dp))
+                        .clip(RoundedCornerShape(if (isFloatingPreset || preset == AppUiPreset.NOTHING_UI) 8.dp else 3.dp))
                         .background(card)
                         .border(
                             0.6.dp,
-                            if (preset == AppUiPreset.FLOATING) accent.copy(alpha = 0.5f) else stroke,
-                            RoundedCornerShape(if (preset == AppUiPreset.FLOATING || preset == AppUiPreset.NOTHING_UI) 8.dp else 3.dp)
+                            if (isFloatingPreset) accent.copy(alpha = 0.5f) else stroke,
+                            RoundedCornerShape(if (isFloatingPreset || preset == AppUiPreset.NOTHING_UI) 8.dp else 3.dp)
                         )
                 )
                 repeat(2) { idx ->
@@ -426,12 +441,12 @@ private fun PresetMiniMockup(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(24.dp)
-                            .clip(RoundedCornerShape(if (preset == AppUiPreset.FLOATING || preset == AppUiPreset.INSTAGRAM) 7.dp else 4.dp))
+                            .clip(RoundedCornerShape(if (isFloatingPreset) 7.dp else 4.dp))
                             .background(card)
                             .border(
                                 0.6.dp,
                                 if (preset == AppUiPreset.INSTAGRAM && idx == 0) accent.copy(alpha = 0.5f) else stroke,
-                                RoundedCornerShape(if (preset == AppUiPreset.FLOATING || preset == AppUiPreset.INSTAGRAM) 7.dp else 4.dp)
+                                RoundedCornerShape(if (isFloatingPreset) 7.dp else 4.dp)
                             )
                             .padding(5.dp)
                     ) {
@@ -457,12 +472,12 @@ private fun PresetMiniMockup(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(18.dp)
-                    .clip(RoundedCornerShape(if (preset == AppUiPreset.FLOATING) 10.dp else 0.dp))
+                    .clip(RoundedCornerShape(if (isFloatingPreset) 10.dp else 0.dp))
                     .background(card)
                     .border(
                         0.6.dp,
-                        if (preset == AppUiPreset.FLOATING) accent.copy(alpha = 0.4f) else stroke,
-                        RoundedCornerShape(if (preset == AppUiPreset.FLOATING) 10.dp else 0.dp)
+                        if (isFloatingPreset) accent.copy(alpha = 0.4f) else stroke,
+                        RoundedCornerShape(if (isFloatingPreset) 10.dp else 0.dp)
                     ),
                 contentAlignment = Alignment.Center
             ) {

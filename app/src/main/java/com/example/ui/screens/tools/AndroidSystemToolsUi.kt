@@ -208,7 +208,7 @@ fun FontInspectorScreen(toolId: AdvancedToolId, onBack: () -> Unit, modifier: Mo
     LaunchedEffect(Unit) {
         fonts = ThemeFontManager.discoverDeviceFonts()
     }
-    var sample by remember { mutableStateOf("MetaTools v3.55.81 • 0123456789 AaBbCc") }
+    var sample by remember { mutableStateOf("MetaTools v4.14.97 • 0123456789 AaBbCc") }
     var sizeSp by remember { mutableFloatStateOf(16f) }
 
     AdvancedToolScaffold(toolId, onBack, modifier) {

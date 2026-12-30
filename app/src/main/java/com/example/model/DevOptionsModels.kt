@@ -281,7 +281,7 @@ data class DevOptionsConfigFile(
 ) {
     companion object {
         const val CURRENT_SCHEMA_VERSION = 2
-        const val APP_VERSION = "3.55.81"
+        const val APP_VERSION = "4.14.97"
 
         fun defaultDashboardWidgets(): List<DevDashboardWidgetConfig> = listOf(
             DevDashboardWidgetConfig("system_summary", "System Summary", true, 0),

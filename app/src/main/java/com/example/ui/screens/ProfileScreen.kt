@@ -104,7 +104,8 @@ fun ProfileScreen(
     searchQuery: String = "",
     onSearchQueryChange: (String) -> Unit = {},
     onCloseSearch: () -> Unit = {},
-    onOpenSettings: () -> Unit = {}
+    onOpenSettings: () -> Unit = {},
+    onOpenSettingsTarget: (com.example.viewmodel.SettingsRouteTarget) -> Unit = { onOpenSettings() }
 ) {
     val context = LocalContext.current
     LaunchedEffect(context) {
@@ -401,7 +402,15 @@ fun ProfileScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 58.dp)
-                            .clickable { onOpenSettings() }
+                            .clickable {
+                                val target = when (title) {
+                                    "Appearance & Theme" -> com.example.viewmodel.SettingsRouteTarget.THEMES_APPEARANCE
+                                    "Active UI Preset" -> com.example.viewmodel.SettingsRouteTarget.APP_UI_PRESET
+                                    "Display & Visual Preferences" -> com.example.viewmodel.SettingsRouteTarget.DISPLAY_PREFERENCES
+                                    else -> com.example.viewmodel.SettingsRouteTarget.ROOT
+                                }
+                                onOpenSettingsTarget(target)
+                            }
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)

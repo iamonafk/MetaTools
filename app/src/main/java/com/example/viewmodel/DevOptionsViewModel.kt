@@ -171,7 +171,7 @@ class DevOptionsViewModel(application: Application) : AndroidViewModel(applicati
         listOf(
             DevConsoleEntry(
                 input = "init",
-                output = "MetaTools Dev Console v3.55.81 ready (${DevOptionsRegistry.totalSettings()} settings). Type 'help' for commands."
+                output = "MetaTools Dev Console v4.14.97 ready (${DevOptionsRegistry.totalSettings()} settings). Type 'help' for commands."
             )
         )
     )
@@ -238,7 +238,7 @@ class DevOptionsViewModel(application: Application) : AndroidViewModel(applicati
         }
         _isOpen.value = true
         bumpAnalytics { it.copy(totalOpens = it.totalOpens + 1, lastOpenedAt = now) }
-        addLog(DevLogLevel.INFO, "DEV_UI", "Opened Developer Options (v3.55.81)")
+        addLog(DevLogLevel.INFO, "DEV_UI", "Opened Developer Options (v4.14.97)")
         refreshDiagnostics()
     }
 

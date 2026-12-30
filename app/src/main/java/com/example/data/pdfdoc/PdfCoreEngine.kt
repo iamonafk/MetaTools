@@ -72,10 +72,18 @@ object PdfCoreEngine {
     fun copyUriToTempFile(context: Context, uri: Uri, prefix: String = "pdf_work"): File {
         val dir = File(context.cacheDir, "pdf_workspace").apply { mkdirs() }
         val tmp = File.createTempFile(prefix, ".pdf", dir)
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            tmp.outputStream().use { output -> input.copyTo(output) }
-        } ?: error("Cannot open selected PDF document.")
-        return tmp
+        try {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                tmp.outputStream().use { output -> input.copyTo(output) }
+            } ?: error("Cannot open selected PDF document.")
+            if (tmp.length() <= 0L) {
+                error("Selected PDF file is empty.")
+            }
+            return tmp
+        } catch (t: Throwable) {
+            runCatching { tmp.delete() }
+            throw t
+        }
     }
 
     fun cleanupWorkspaceTempFiles(context: Context, maxAgeMs: Long = 3 * 60 * 60 * 1000L) {

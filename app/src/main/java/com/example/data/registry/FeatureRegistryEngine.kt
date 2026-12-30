@@ -158,7 +158,7 @@ object FeatureRegistryEngine {
         val root = JSONObject().apply {
             put("app", "MetaTools")
             put("developer", "Askxtylishh")
-            put("version", "3.55.81")
+            put("version", "4.14.97")
             put("summary", JSONObject().apply {
                 put("totalTarget", stats.totalTarget)
                 put("totalUniqueRegistered", stats.totalUniqueRegistered)
@@ -221,7 +221,7 @@ object FeatureRegistryEngine {
     fun exportMarkdown(stats: FeatureRegistryStats, records: List<FeatureRecord>): String = buildString {
         appendLine("# MetaTools Feature Registry Audit Report")
         appendLine("- **Developer**: Askxtylishh")
-        appendLine("- **Version**: 3.55.81")
+        appendLine("- **Version**: 4.14.97")
         appendLine("- **Total Target**: ${stats.totalTarget}")
         appendLine("- **Unique Registered Records**: ${stats.totalUniqueRegistered}")
         appendLine("- **Remaining to 5,000 Target**: ${stats.remainingToTarget}")

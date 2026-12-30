@@ -21,6 +21,7 @@ import java.io.File
 object AppUiPresetStorage {
     private const val FILE_NAME = "app_ui_preset.json"
     private const val KEY_PRESET_ID = "presetId"
+    private const val KEY_APPEARANCE_MODE = "appearanceMode"
     private const val KEY_UPDATED_AT = "updatedAtMs"
     private const val KEY_SCHEMA = "schemaVersion"
 
@@ -35,12 +36,28 @@ object AppUiPresetStorage {
         }.getOrDefault(AppUiPreset.DEFAULT)
     }
 
-    fun savePreset(context: Context, preset: AppUiPreset) {
+    fun loadAppearanceMode(context: Context): com.example.model.ThemeAppearanceMode {
+        val file = presetFile(context)
+        if (!file.exists()) return com.example.model.ThemeAppearanceMode.SYSTEM
+        return runCatching {
+            val json = JSONObject(file.readText(Charsets.UTF_8))
+            com.example.model.ThemeAppearanceMode.fromId(
+                json.optString(KEY_APPEARANCE_MODE, com.example.model.ThemeAppearanceMode.SYSTEM.id)
+            )
+        }.getOrDefault(com.example.model.ThemeAppearanceMode.SYSTEM)
+    }
+
+    fun saveState(
+        context: Context,
+        preset: AppUiPreset,
+        appearanceMode: com.example.model.ThemeAppearanceMode
+    ) {
         val file = presetFile(context)
         val tmp = File(context.filesDir, "$FILE_NAME.tmp")
         val payload = JSONObject().apply {
-            put(KEY_SCHEMA, 1)
+            put(KEY_SCHEMA, 2)
             put(KEY_PRESET_ID, preset.id)
+            put(KEY_APPEARANCE_MODE, appearanceMode.id)
             put(KEY_UPDATED_AT, System.currentTimeMillis())
         }.toString(2)
         runCatching {
@@ -51,11 +68,15 @@ object AppUiPresetStorage {
             }
         }
     }
+
+    fun savePreset(context: Context, preset: AppUiPreset) {
+        saveState(context, preset, loadAppearanceMode(context))
+    }
 }
 
 /**
- * Shared reactive controller for App UI Preset selection across the entire MetaTools app.
- * Updating [selectPreset] instantly updates every screen without requiring a restart.
+ * Shared reactive controller for App UI Preset & Light/Dark/System mode across the entire MetaTools app.
+ * Updating [selectPreset] or [selectAppearanceMode] instantly updates every screen without a restart.
  */
 object AppUiPresetController {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -66,20 +87,36 @@ object AppUiPresetController {
     private val _activePreset = MutableStateFlow(AppUiPreset.DEFAULT)
     val activePreset: StateFlow<AppUiPreset> = _activePreset.asStateFlow()
 
+    private val _appearanceMode = MutableStateFlow(com.example.model.ThemeAppearanceMode.SYSTEM)
+    val appearanceMode: StateFlow<com.example.model.ThemeAppearanceMode> = _appearanceMode.asStateFlow()
+
     fun ensureInitialized(context: Context) {
         val ctx = context.applicationContext
         appContext = ctx
-        val loaded = AppUiPresetStorage.loadPreset(ctx)
-        _activePreset.value = loaded
+        _activePreset.value = AppUiPresetStorage.loadPreset(ctx)
+        _appearanceMode.value = AppUiPresetStorage.loadAppearanceMode(ctx)
     }
 
     fun selectPreset(preset: AppUiPreset, context: Context? = null) {
         _activePreset.value = preset
         val targetCtx = context?.applicationContext ?: appContext
+        val mode = _appearanceMode.value
         if (targetCtx != null) {
             appContext = targetCtx
             scope.launch {
-                AppUiPresetStorage.savePreset(targetCtx, preset)
+                AppUiPresetStorage.saveState(targetCtx, preset, mode)
+            }
+        }
+    }
+
+    fun selectAppearanceMode(mode: com.example.model.ThemeAppearanceMode, context: Context? = null) {
+        _appearanceMode.value = mode
+        val targetCtx = context?.applicationContext ?: appContext
+        val preset = _activePreset.value
+        if (targetCtx != null) {
+            appContext = targetCtx
+            scope.launch {
+                AppUiPresetStorage.saveState(targetCtx, preset, mode)
             }
         }
     }
@@ -90,13 +127,21 @@ object AppUiPresetController {
     fun selectPresetSync(preset: AppUiPreset, context: Context) {
         appContext = context.applicationContext
         _activePreset.value = preset
-        AppUiPresetStorage.savePreset(context.applicationContext, preset)
+        AppUiPresetStorage.saveState(context.applicationContext, preset, _appearanceMode.value)
+    }
+
+    fun selectAppearanceModeSync(mode: com.example.model.ThemeAppearanceMode, context: Context) {
+        appContext = context.applicationContext
+        _appearanceMode.value = mode
+        AppUiPresetStorage.saveState(context.applicationContext, _activePreset.value, mode)
     }
 
     fun resetForTest() {
         _activePreset.value = AppUiPreset.DEFAULT
+        _appearanceMode.value = com.example.model.ThemeAppearanceMode.SYSTEM
     }
 }
 
 val LocalAppUiPreset = staticCompositionLocalOf { AppUiPreset.DEFAULT }
 val LocalAppUiPresetSpec = staticCompositionLocalOf { AppUiPresetSpec.DEFAULT_SPEC }
+val LocalThemeAppearanceMode = staticCompositionLocalOf { com.example.model.ThemeAppearanceMode.SYSTEM }

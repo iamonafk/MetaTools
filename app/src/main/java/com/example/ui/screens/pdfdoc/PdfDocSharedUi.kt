@@ -232,10 +232,18 @@ fun formatDocBytes(bytes: Long): String = when {
 fun PdfDocToolsRouter(
     toolId: PdfDocToolId,
     onBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    initialPdfUri: android.net.Uri? = null,
+    initialPdfRequestId: Long = 0L
 ) {
     when (toolId) {
-        PdfDocToolId.PDF_READER_PRO -> PdfReaderProScreen(toolId, onBack, modifier)
+        PdfDocToolId.PDF_READER_PRO -> PdfReaderProScreen(
+            toolId = toolId,
+            onBack = onBack,
+            modifier = modifier,
+            initialPdfUri = initialPdfUri,
+            initialPdfRequestId = initialPdfRequestId
+        )
         PdfDocToolId.PDF_EDITOR -> PdfEditorScreen(toolId, onBack, modifier)
         PdfDocToolId.PDF_SIGN_STAMP -> PdfSignStampScreen(toolId, onBack, modifier)
         PdfDocToolId.PDF_COMPARE -> PdfCompareScreen(toolId, onBack, modifier)

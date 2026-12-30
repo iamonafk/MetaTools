@@ -237,9 +237,15 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
         emitUiEvent = { event -> _uiEvents.emit(event) }
     )
 
-    // Settings sheet visibility
+    // Settings sheet visibility & direct deep-link route target
     private val _showSettingsSheet = MutableStateFlow(false)
     val showSettingsSheet: StateFlow<Boolean> = _showSettingsSheet.asStateFlow()
+
+    private val _settingsRouteTarget = MutableStateFlow(SettingsRouteTarget.ROOT)
+    val settingsRouteTarget: StateFlow<SettingsRouteTarget> = _settingsRouteTarget.asStateFlow()
+
+    private val _settingsDirectEntry = MutableStateFlow(false)
+    val settingsDirectEntry: StateFlow<Boolean> = _settingsDirectEntry.asStateFlow()
 
     // Mapping source selector dialog
     private val _showSourceDialog = MutableStateFlow(false)
@@ -749,12 +755,19 @@ class MetaToolsViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun openSettings() {
+    fun openSettings(
+        target: SettingsRouteTarget = SettingsRouteTarget.ROOT,
+        directEntry: Boolean = target != SettingsRouteTarget.ROOT
+    ) {
+        _settingsRouteTarget.value = target
+        _settingsDirectEntry.value = directEntry
         _showSettingsSheet.value = true
     }
 
     fun closeSettings() {
         _showSettingsSheet.value = false
+        _settingsRouteTarget.value = SettingsRouteTarget.ROOT
+        _settingsDirectEntry.value = false
     }
 
     fun openSourceDialog() {

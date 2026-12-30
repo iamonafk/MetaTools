@@ -112,7 +112,7 @@ object DevOptionsToolsEngine {
                 appendLine("  clear                   Clear console output")
             }.trimEnd() to false
 
-            "version" -> "MetaTools v3.55.81 (35581) • Schema v${config.schemaVersion} • Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})" to false
+            "version" -> "MetaTools v4.14.97 (41497) • Schema v${config.schemaVersion} • Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})" to false
 
             "status" -> {
                 val snap = DevOptionsDiagnosticsEngine.captureSnapshot(context)
@@ -244,7 +244,7 @@ object DevOptionsToolsEngine {
     val sampleJsonPayload = """
         {
           "app": "MetaTools",
-          "version": "3.55.81",
+          "version": "4.14.97",
           "schemaVersion": 2,
           "summary": {
             "count": 42,

@@ -131,7 +131,7 @@ data class DirectUserProfile(
     val allowMessageRequests: String = MessagePermission.EVERYONE.name,
     val readReceiptsEnabled: Boolean = true,
     val minorSafeMode: Boolean = true,
-    val appVersion: String = "3.55.81",
+    val appVersion: String = "4.14.97",
     val createdAtMs: Long = System.currentTimeMillis(),
     val updatedAtMs: Long = System.currentTimeMillis()
 )

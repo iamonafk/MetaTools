@@ -39,6 +39,7 @@ secretsGradlePlugin = "2.0.1"
 zxingCore = "3.5.3"
 pdfboxAndroid = "2.0.27.0"
 mlkitTextRecognition = "16.0.1"
+documentfile = "1.0.1"
 
 
 [libraries]
@@ -87,6 +88,7 @@ robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxingCore" }
 pdfbox-android = { group = "com.tom-roush", name = "pdfbox-android", version.ref = "pdfboxAndroid" }
 mlkit-text-recognition = { group = "com.google.mlkit", name = "text-recognition", version.ref = "mlkitTextRecognition" }
+androidx-documentfile = { group = "androidx.documentfile", name = "documentfile", version.ref = "documentfile" }
 
 
 [plugins]

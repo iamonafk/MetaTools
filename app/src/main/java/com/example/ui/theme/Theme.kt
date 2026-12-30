@@ -26,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.theme.AppUiPresetController
 import com.example.data.theme.LocalAppUiPreset
 import com.example.data.theme.LocalAppUiPresetSpec
+import com.example.data.theme.LocalThemeAppearanceMode
 import com.example.data.theme.ThemeColorMath
 import com.example.data.theme.ThemeFontManager
 import com.example.data.theme.ThemePresetCatalog
@@ -43,6 +44,8 @@ import com.example.model.NavIndicatorShape
 import com.example.model.NothingPalettes
 import com.example.model.RegisteredFontEntry
 import com.example.model.SearchFieldShape
+import com.example.model.ThemeAppearanceMode
+import com.example.model.TwitterPalettes
 import com.example.viewmodel.ThemeEngineController
 
 /**
@@ -54,19 +57,82 @@ import com.example.viewmodel.ThemeEngineController
 fun applyAppUiPresetOverlay(
     base: MetaThemeConfig,
     preset: AppUiPreset,
-    systemDark: Boolean = !base.isLightTheme
+    systemDark: Boolean = !base.isLightTheme,
+    appearanceMode: ThemeAppearanceMode = ThemeAppearanceMode.SYSTEM
 ): MetaThemeConfig {
     if (preset == AppUiPreset.DEFAULT) return base
 
     val spec = AppUiPresetSpec.forPreset(preset)
     val isFloating = spec.isFloating
-    val isLight = if (spec.followsSystemTheme) {
-        !systemDark
-    } else {
-        base.isLightTheme || ThemeColorMath.isLightColor(base.colors.backgroundColor)
+    val isLight = when (appearanceMode) {
+        ThemeAppearanceMode.LIGHT -> true
+        ThemeAppearanceMode.DARK -> false
+        ThemeAppearanceMode.SYSTEM -> if (spec.followsSystemTheme) {
+            !systemDark
+        } else {
+            base.isLightTheme || ThemeColorMath.isLightColor(base.colors.backgroundColor)
+        }
     }
 
     val colors = when (preset) {
+        AppUiPreset.TWITTER_FLOATING, AppUiPreset.TWITTER_NON_FLOATING -> if (isLight) {
+            base.colors.copy(
+                primaryColor = TwitterPalettes.LIGHT_PRIMARY,
+                secondaryColor = TwitterPalettes.LIGHT_SECONDARY,
+                accentColor = TwitterPalettes.LIGHT_ACCENT,
+                backgroundColor = TwitterPalettes.LIGHT_BG,
+                surfaceColor = TwitterPalettes.LIGHT_SURFACE,
+                cardColor = TwitterPalettes.LIGHT_CARD,
+                dialogColor = TwitterPalettes.LIGHT_DIALOG,
+                navigationColor = TwitterPalettes.LIGHT_NAV,
+                toolbarColor = TwitterPalettes.LIGHT_NAV,
+                selectedItemColor = TwitterPalettes.LIGHT_PRIMARY,
+                unselectedItemColor = TwitterPalettes.LIGHT_TEXT_TERTIARY,
+                primaryTextColor = TwitterPalettes.LIGHT_TEXT_PRIMARY,
+                secondaryTextColor = TwitterPalettes.LIGHT_TEXT_SECONDARY,
+                disabledTextColor = TwitterPalettes.LIGHT_TEXT_TERTIARY,
+                borderColor = TwitterPalettes.LIGHT_BORDER,
+                dividerColor = TwitterPalettes.LIGHT_DIVIDER,
+                iconColor = TwitterPalettes.LIGHT_TEXT_PRIMARY,
+                buttonColor = TwitterPalettes.LIGHT_PRIMARY,
+                switchColor = TwitterPalettes.LIGHT_PRIMARY,
+                checkboxColor = TwitterPalettes.LIGHT_PRIMARY,
+                sliderColor = TwitterPalettes.LIGHT_PRIMARY,
+                progressColor = TwitterPalettes.LIGHT_PRIMARY,
+                searchHighlightColor = TwitterPalettes.LIGHT_PRIMARY,
+                errorColor = TwitterPalettes.LIGHT_ERROR,
+                successColor = TwitterPalettes.LIGHT_SUCCESS
+            )
+        } else {
+            base.colors.copy(
+                primaryColor = TwitterPalettes.DARK_PRIMARY,
+                secondaryColor = TwitterPalettes.DARK_SECONDARY,
+                accentColor = TwitterPalettes.DARK_ACCENT,
+                backgroundColor = TwitterPalettes.DARK_BG,
+                surfaceColor = TwitterPalettes.DARK_SURFACE,
+                cardColor = if (isFloating) TwitterPalettes.DARK_CARD_FLOATING else TwitterPalettes.DARK_CARD_FLAT,
+                dialogColor = TwitterPalettes.DARK_DIALOG,
+                navigationColor = if (isFloating) TwitterPalettes.DARK_NAV_FLOATING else TwitterPalettes.DARK_NAV_FLAT,
+                toolbarColor = if (isFloating) TwitterPalettes.DARK_NAV_FLOATING else TwitterPalettes.DARK_NAV_FLAT,
+                selectedItemColor = TwitterPalettes.DARK_PRIMARY,
+                unselectedItemColor = TwitterPalettes.DARK_TEXT_TERTIARY,
+                primaryTextColor = TwitterPalettes.DARK_TEXT_PRIMARY,
+                secondaryTextColor = TwitterPalettes.DARK_TEXT_SECONDARY,
+                disabledTextColor = TwitterPalettes.DARK_TEXT_TERTIARY,
+                borderColor = TwitterPalettes.DARK_BORDER,
+                dividerColor = TwitterPalettes.DARK_DIVIDER,
+                iconColor = TwitterPalettes.DARK_TEXT_PRIMARY,
+                buttonColor = TwitterPalettes.DARK_PRIMARY,
+                switchColor = TwitterPalettes.DARK_PRIMARY,
+                checkboxColor = TwitterPalettes.DARK_PRIMARY,
+                sliderColor = TwitterPalettes.DARK_PRIMARY,
+                progressColor = TwitterPalettes.DARK_PRIMARY,
+                searchHighlightColor = TwitterPalettes.DARK_PRIMARY,
+                errorColor = TwitterPalettes.DARK_ERROR,
+                successColor = TwitterPalettes.DARK_SUCCESS
+            )
+        }
+
         AppUiPreset.INSTAGRAM -> if (isLight) {
             base.colors.copy(
                 primaryColor = InstagramPalettes.LIGHT_PRIMARY,
@@ -280,8 +346,10 @@ fun applyAppUiPresetOverlay(
             titleAlign = if (isFloating || preset == AppUiPreset.INSTAGRAM) AppBarTitleAlign.START else AppBarTitleAlign.CENTER,
             horizontalPaddingDp = if (isFloating) 12 else 10,
             presetStyle = when (preset) {
-                AppUiPreset.INSTAGRAM -> "Instagram Clean"
+                AppUiPreset.INSTAGRAM -> "Instagram Floating"
                 AppUiPreset.NOTHING_UI -> "Nothing Monochrome"
+                AppUiPreset.TWITTER_FLOATING -> "Twitter Floating"
+                AppUiPreset.TWITTER_NON_FLOATING -> "Twitter Flat"
                 else -> if (isFloating) "Floating Pill" else "Flat Anchored"
             }
         ),
@@ -298,13 +366,15 @@ fun applyAppUiPresetOverlay(
             showActiveIndicator = true,
             indicatorShape = when (preset) {
                 AppUiPreset.NOTHING_UI -> NavIndicatorShape.DOT
-                AppUiPreset.INSTAGRAM -> NavIndicatorShape.PILL
+                AppUiPreset.INSTAGRAM, AppUiPreset.TWITTER_FLOATING -> NavIndicatorShape.PILL
                 else -> if (isFloating) NavIndicatorShape.PILL else NavIndicatorShape.UNDERLINE
             },
             indicatorColorOverride = colors.accentColor,
             presetStyle = when (preset) {
-                AppUiPreset.INSTAGRAM -> "Instagram Clean Bar"
+                AppUiPreset.INSTAGRAM -> "Instagram Floating Bar"
                 AppUiPreset.NOTHING_UI -> "Nothing Dot Bar"
+                AppUiPreset.TWITTER_FLOATING -> "Twitter Floating Capsule"
+                AppUiPreset.TWITTER_NON_FLOATING -> "Twitter Flat Bar"
                 else -> if (isFloating) "Floating Capsule" else "Anchored Flat"
             }
         ),
@@ -316,10 +386,12 @@ fun applyAppUiPresetOverlay(
             borderWidthDp = spec.borderWidthDp,
             cornerRadiusDp = spec.cardCornerRadiusDp.toInt(),
             elevationDp = spec.cardElevationDp,
-            shadowIntensity = if (isFloating) 0.22f else if (preset == AppUiPreset.INSTAGRAM && isLight) 0.08f else 0f,
+            shadowIntensity = if (isFloating) 0.20f else if (preset == AppUiPreset.INSTAGRAM && isLight) 0.08f else 0f,
             presetStyle = when (preset) {
-                AppUiPreset.INSTAGRAM -> "Instagram Rounded"
+                AppUiPreset.INSTAGRAM -> "Instagram Floating Card"
                 AppUiPreset.NOTHING_UI -> "Nothing Flat Dot"
+                AppUiPreset.TWITTER_FLOATING -> "Twitter Floating Card"
+                AppUiPreset.TWITTER_NON_FLOATING -> "Twitter Flat Card"
                 else -> if (isFloating) "Floating Elevated" else "Flat Bordered"
             }
         ),
@@ -330,6 +402,7 @@ fun applyAppUiPresetOverlay(
             presetStyle = when (preset) {
                 AppUiPreset.INSTAGRAM -> "Gradient Pill"
                 AppUiPreset.NOTHING_UI -> "Monochrome Capsule"
+                AppUiPreset.TWITTER_FLOATING, AppUiPreset.TWITTER_NON_FLOATING -> "Twitter Blue Pill"
                 else -> if (isFloating) "Soft Floating Pill" else "Crisp Flat"
             }
         ),
@@ -342,6 +415,8 @@ fun applyAppUiPresetOverlay(
             presetStyle = when (preset) {
                 AppUiPreset.INSTAGRAM -> "Instagram Modal"
                 AppUiPreset.NOTHING_UI -> "Nothing Matrix Panel"
+                AppUiPreset.TWITTER_FLOATING -> "Twitter Floating Modal"
+                AppUiPreset.TWITTER_NON_FLOATING -> "Twitter Flat Panel"
                 else -> if (isFloating) "Floating Modal" else "Flat Bordered Panel"
             }
         ),
@@ -353,10 +428,12 @@ fun applyAppUiPresetOverlay(
             borderColorOverride = colors.borderColor,
             focusedBorderColorOverride = colors.accentColor,
             cornerRadiusDp = spec.searchCornerRadiusDp.toInt(),
-            shapeStyle = if (isFloating || preset == AppUiPreset.NOTHING_UI) SearchFieldShape.PILL else SearchFieldShape.ROUNDED,
+            shapeStyle = if (isFloating || preset == AppUiPreset.NOTHING_UI || spec.usesTwitterBrand) SearchFieldShape.PILL else SearchFieldShape.ROUNDED,
             presetStyle = when (preset) {
-                AppUiPreset.INSTAGRAM -> "Instagram Clean Search"
+                AppUiPreset.INSTAGRAM -> "Instagram Floating Search"
                 AppUiPreset.NOTHING_UI -> "Nothing Pill Search"
+                AppUiPreset.TWITTER_FLOATING -> "Twitter Floating Search"
+                AppUiPreset.TWITTER_NON_FLOATING -> "Twitter Flat Search"
                 else -> if (isFloating) "Floating Capsule Search" else "Anchored Flat Search"
             }
         ),
@@ -376,15 +453,21 @@ fun MetaToolsTheme(
     content: @Composable () -> Unit
 ) {
     val activePreset by AppUiPresetController.activePreset.collectAsStateWithLifecycle()
+    val appearanceMode by AppUiPresetController.appearanceMode.collectAsStateWithLifecycle()
     val presetSpec = remember(activePreset) { AppUiPresetSpec.forPreset(activePreset) }
 
     val systemDark = isSystemInDarkTheme()
-    LaunchedEffect(systemDark, themeConfig.schedule, themeConfig.systemBars.followSystemDarkMode) {
-        ThemeEngineController.syncAutomaticScheduleIfNeeded(systemDark)
+    val effectiveSystemDark = when (appearanceMode) {
+        ThemeAppearanceMode.LIGHT -> false
+        ThemeAppearanceMode.DARK -> true
+        ThemeAppearanceMode.SYSTEM -> systemDark
+    }
+    LaunchedEffect(effectiveSystemDark, themeConfig.schedule, themeConfig.systemBars.followSystemDarkMode) {
+        ThemeEngineController.syncAutomaticScheduleIfNeeded(effectiveSystemDark)
     }
 
-    val effectiveThemeConfig = remember(themeConfig, activePreset, systemDark) {
-        applyAppUiPresetOverlay(themeConfig, activePreset, systemDark)
+    val effectiveThemeConfig = remember(themeConfig, activePreset, systemDark, appearanceMode) {
+        applyAppUiPresetOverlay(themeConfig, activePreset, systemDark, appearanceMode)
     }
 
     val resolved = remember(effectiveThemeConfig, deviceFonts) {
@@ -542,7 +625,8 @@ fun MetaToolsTheme(
     CompositionLocalProvider(
         LocalMetaTheme provides resolved,
         LocalAppUiPreset provides activePreset,
-        LocalAppUiPresetSpec provides presetSpec
+        LocalAppUiPresetSpec provides presetSpec,
+        LocalThemeAppearanceMode provides appearanceMode
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

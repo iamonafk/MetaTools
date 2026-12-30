@@ -5,12 +5,29 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
+ * Independent appearance mode selector persisted alongside [AppUiPreset].
+ * Users can override System Default with Light or Dark without restarting the app.
+ */
+enum class ThemeAppearanceMode(val id: String, val label: String) {
+    SYSTEM("system", "System"),
+    LIGHT("light", "Light"),
+    DARK("dark", "Dark");
+
+    companion object {
+        fun fromId(id: String?): ThemeAppearanceMode =
+            entries.firstOrNull { it.id == id } ?: SYSTEM
+    }
+}
+
+/**
  * Independently selectable MetaTools application UI presets.
  * - [DEFAULT]: Existing inbuilt MetaTools interface (Preset 1).
  * - [FLOATING]: Complete Material 3 Floating UI redesign with Purple + Indigo accents (Preset 2).
  * - [NON_FLOATING]: Complete Material 3 Non-Floating UI redesign with zero floating components (Preset 3).
- * - [INSTAGRAM]: Instagram-inspired gradient accents with clean rounded surfaces (Preset 4).
+ * - [INSTAGRAM]: Instagram-inspired Floating UI with signature gradient accents & capsule navigation (Preset 4).
  * - [NOTHING_UI]: Monochromatic Nothing-inspired dot-matrix minimalist UI (Preset 5).
+ * - [TWITTER_FLOATING]: Twitter-inspired Floating UI with signature blue accent & capsule surfaces (Preset 6).
+ * - [TWITTER_NON_FLOATING]: Twitter-inspired Non-Floating flat UI with crisp hairline dividers (Preset 7).
  */
 enum class AppUiPreset(
     val id: String,
@@ -40,10 +57,10 @@ enum class AppUiPreset(
         displayName = "Preset 2 – Floating UI",
         shortName = "Floating",
         tagline = "Modern Material 3 Floating Surfaces",
-        description = "Elevated Purple + Indigo floating navigation capsule, floating header pill, floating search bars, and smooth Material 3 depth synced with system Light/Dark mode.",
+        description = "Elevated Purple + Indigo floating navigation capsule, floating header pill, floating search bars, and smooth Material 3 depth with Light/Dark/System modes.",
         highlights = listOf(
             "Floating capsule nav & pill header",
-            "Auto-syncs with system Light & Dark theme",
+            "Supports Light, Dark & System Default",
             "Purple + Indigo Light & AMOLED Dark palettes"
         )
     ),
@@ -53,10 +70,10 @@ enum class AppUiPreset(
         displayName = "Preset 3 – Non-Floating UI",
         shortName = "Non-Floating",
         tagline = "Clean In-Layout Material 3 Precision",
-        description = "Minimalist, structured layout with zero floating elements, zero FABs, and zero drop shadows — auto-synced with system Light/Dark mode.",
+        description = "Minimalist, structured layout with zero floating elements, zero FABs, and zero drop shadows — supports Light, Dark & System modes.",
         highlights = listOf(
             "Strictly zero floating UI elements or FABs",
-            "Auto-syncs with system Light & Dark theme",
+            "Supports Light, Dark & System Default",
             "Purple + Indigo Light & AMOLED Dark palettes"
         )
     ),
@@ -65,12 +82,12 @@ enum class AppUiPreset(
         number = 4,
         displayName = "Instagram Theme",
         shortName = "Instagram",
-        tagline = "Signature Gradient Accents & Clean Surfaces",
-        description = "Vibrant purple, violet, magenta, pink, orange, and yellow gradient accents paired with ultra-clean rounded surfaces that automatically sync with system Light and Dark mode.",
+        tagline = "Floating Gradient Capsule & Clean Surfaces",
+        description = "Vibrant purple, violet, magenta, pink, orange, and yellow gradient accents paired with floating capsule navigation, elevated rounded cards, and Light/Dark/System modes.",
         highlights = listOf(
+            "Floating capsule nav & gradient pill header",
             "Signature purple-pink-orange gradient accents",
-            "Clean rounded cards & minimalist hierarchy",
-            "Auto-syncs with system Light & Dark theme"
+            "Supports Light, Dark & System Default"
         )
     ),
     NOTHING_UI(
@@ -79,11 +96,37 @@ enum class AppUiPreset(
         displayName = "Nothing UI",
         shortName = "Nothing",
         tagline = "Monochrome Dot-Matrix Technical Design",
-        description = "Crisp black, white, and grey monochrome surfaces with subtle dot-matrix patterns, dotted separators, and technical typography synced automatically with system Light and Dark mode.",
+        description = "Crisp black, white, and grey monochrome surfaces with subtle dot-matrix patterns, dotted separators, and technical typography.",
         highlights = listOf(
             "Pure monochrome black/white/grey palette",
             "Subtle dot-matrix patterns & dotted dividers",
-            "Auto-syncs with system Light & Dark theme"
+            "Supports Light, Dark & System Default"
+        )
+    ),
+    TWITTER_FLOATING(
+        id = "preset_6_twitter_floating",
+        number = 6,
+        displayName = "Twitter Floating",
+        shortName = "Twitter Float",
+        tagline = "Sky Blue Floating Capsules & Crisp Cards",
+        description = "Clean, high-contrast social feed aesthetic with signature blue accents, floating pill header, floating navigation capsule, and soft card depth.",
+        highlights = listOf(
+            "Floating blue-accent pill header & nav bar",
+            "Clean high-contrast feed cards & spacing",
+            "Supports Light, Dark & System Default"
+        )
+    ),
+    TWITTER_NON_FLOATING(
+        id = "preset_7_twitter_non_floating",
+        number = 7,
+        displayName = "Twitter Non-Floating",
+        shortName = "Twitter Flat",
+        tagline = "Edge-to-Edge Flat Blue Minimalism",
+        description = "Same crisp blue identity with strictly flat, anchored bars, hairline dividers, zero shadows, and zero floating elements.",
+        highlights = listOf(
+            "Flat anchored header & bottom bar",
+            "Hairline dividers with zero drop shadows",
+            "Supports Light, Dark & System Default"
         )
     );
 
@@ -103,6 +146,7 @@ data class AppUiPresetSpec(
     val usesPurpleIndigoBrand: Boolean,
     val usesInstagramGradient: Boolean = false,
     val usesNothingDotMatrix: Boolean = false,
+    val usesTwitterBrand: Boolean = false,
     val followsSystemTheme: Boolean = false,
     val floatingBottomNav: Boolean,
     val floatingTopHeader: Boolean,
@@ -204,24 +248,24 @@ data class AppUiPresetSpec(
 
         val INSTAGRAM_SPEC = AppUiPresetSpec(
             preset = AppUiPreset.INSTAGRAM,
-            isFloating = false,
+            isFloating = true,
             usesPurpleIndigoBrand = false,
             usesInstagramGradient = true,
             followsSystemTheme = true,
-            floatingBottomNav = false,
-            floatingTopHeader = false,
-            floatingSearchBar = false,
-            floatingToolbars = false,
+            floatingBottomNav = true,
+            floatingTopHeader = true,
+            floatingSearchBar = true,
+            floatingToolbars = true,
             showFabMenus = false,
-            cardElevationDp = 1f,
-            barElevationDp = 0f,
-            fabElevationDp = 2f,
-            cardCornerRadiusDp = 16f,
-            searchCornerRadiusDp = 14f,
-            buttonCornerRadiusDp = 12f,
-            navCornerRadiusDp = 0f,
-            dialogCornerRadiusDp = 22f,
-            bottomContentExtraPaddingDp = 4f,
+            cardElevationDp = 4f,
+            barElevationDp = 8f,
+            fabElevationDp = 4f,
+            cardCornerRadiusDp = 20f,
+            searchCornerRadiusDp = 24f,
+            buttonCornerRadiusDp = 16f,
+            navCornerRadiusDp = 28f,
+            dialogCornerRadiusDp = 24f,
+            bottomContentExtraPaddingDp = 16f,
             borderWidthDp = 1f,
             usesSpringMotion = true
         )
@@ -250,12 +294,62 @@ data class AppUiPresetSpec(
             usesSpringMotion = false
         )
 
+        val TWITTER_FLOATING_SPEC = AppUiPresetSpec(
+            preset = AppUiPreset.TWITTER_FLOATING,
+            isFloating = true,
+            usesPurpleIndigoBrand = false,
+            usesTwitterBrand = true,
+            followsSystemTheme = true,
+            floatingBottomNav = true,
+            floatingTopHeader = true,
+            floatingSearchBar = true,
+            floatingToolbars = true,
+            showFabMenus = false,
+            cardElevationDp = 4f,
+            barElevationDp = 8f,
+            fabElevationDp = 6f,
+            cardCornerRadiusDp = 18f,
+            searchCornerRadiusDp = 28f,
+            buttonCornerRadiusDp = 24f,
+            navCornerRadiusDp = 28f,
+            dialogCornerRadiusDp = 22f,
+            bottomContentExtraPaddingDp = 16f,
+            borderWidthDp = 1f,
+            usesSpringMotion = true
+        )
+
+        val TWITTER_NON_FLOATING_SPEC = AppUiPresetSpec(
+            preset = AppUiPreset.TWITTER_NON_FLOATING,
+            isFloating = false,
+            usesPurpleIndigoBrand = false,
+            usesTwitterBrand = true,
+            followsSystemTheme = true,
+            floatingBottomNav = false,
+            floatingTopHeader = false,
+            floatingSearchBar = false,
+            floatingToolbars = false,
+            showFabMenus = false,
+            cardElevationDp = 0f,
+            barElevationDp = 0f,
+            fabElevationDp = 0f,
+            cardCornerRadiusDp = 12f,
+            searchCornerRadiusDp = 24f,
+            buttonCornerRadiusDp = 24f,
+            navCornerRadiusDp = 0f,
+            dialogCornerRadiusDp = 16f,
+            bottomContentExtraPaddingDp = 0f,
+            borderWidthDp = 1f,
+            usesSpringMotion = false
+        )
+
         fun forPreset(preset: AppUiPreset): AppUiPresetSpec = when (preset) {
             AppUiPreset.DEFAULT -> DEFAULT_SPEC
             AppUiPreset.FLOATING -> FLOATING_SPEC
             AppUiPreset.NON_FLOATING -> NON_FLOATING_SPEC
             AppUiPreset.INSTAGRAM -> INSTAGRAM_SPEC
             AppUiPreset.NOTHING_UI -> NOTHING_SPEC
+            AppUiPreset.TWITTER_FLOATING -> TWITTER_FLOATING_SPEC
+            AppUiPreset.TWITTER_NON_FLOATING -> TWITTER_NON_FLOATING_SPEC
         }
     }
 }
@@ -393,3 +487,43 @@ object NothingPalettes {
     const val DARK_ERROR = 0xFFFF3B30L
 }
 
+/**
+ * Twitter/X-inspired crisp blue accent palette tokens (Presets 6 & 7).
+ */
+object TwitterPalettes {
+    // Light Mode — crisp pure white background with subtle slate surfaces & classic blue accent
+    const val LIGHT_BG = 0xFFF7F9F9L
+    const val LIGHT_SURFACE = 0xFFFFFFFFL
+    const val LIGHT_CARD = 0xFFFFFFFFL
+    const val LIGHT_DIALOG = 0xFFFFFFFFL
+    const val LIGHT_NAV = 0xFFFFFFFFL
+    const val LIGHT_PRIMARY = 0xFF1D9BF0L
+    const val LIGHT_SECONDARY = 0xFF0F1419L
+    const val LIGHT_ACCENT = 0xFF1D9BF0L
+    const val LIGHT_TEXT_PRIMARY = 0xFF0F1419L
+    const val LIGHT_TEXT_SECONDARY = 0xFF536471L
+    const val LIGHT_TEXT_TERTIARY = 0xFF71767BL
+    const val LIGHT_BORDER = 0xFFEFF3F4L
+    const val LIGHT_DIVIDER = 0xFFE1E8EDL
+    const val LIGHT_SUCCESS = 0xFF00BA7CL
+    const val LIGHT_ERROR = 0xFFF4212EL
+
+    // Dark Mode — true black Lights Out canvas with elevated slate cards & vivid sky blue accent
+    const val DARK_BG = 0xFF000000L
+    const val DARK_SURFACE = 0xFF0A0E12L
+    const val DARK_CARD_FLOATING = 0xFF16181CL
+    const val DARK_CARD_FLAT = 0xFF0D0F12L
+    const val DARK_DIALOG = 0xFF16181CL
+    const val DARK_NAV_FLOATING = 0xFF16181CL
+    const val DARK_NAV_FLAT = 0xFF000000L
+    const val DARK_PRIMARY = 0xFF1D9BF0L
+    const val DARK_SECONDARY = 0xFF8ECDF8L
+    const val DARK_ACCENT = 0xFF1D9BF0L
+    const val DARK_TEXT_PRIMARY = 0xFFE7E9EAL
+    const val DARK_TEXT_SECONDARY = 0xFF8B98A5L
+    const val DARK_TEXT_TERTIARY = 0xFF6B7280L
+    const val DARK_BORDER = 0xFF2F3336L
+    const val DARK_DIVIDER = 0xFF202327L
+    const val DARK_SUCCESS = 0xFF00BA7CL
+    const val DARK_ERROR = 0xFFF4212EL
+}

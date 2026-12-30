@@ -311,7 +311,7 @@ fun NotificationTesterScreen(toolId: AdvancedToolId, onBack: () -> Unit, modifie
     val context = LocalContext.current
     var hasPerm by remember { mutableStateOf(DirectNotificationManager.hasNotificationPermission(context)) }
     var title by remember { mutableStateOf("MetaTools Test Alert") }
-    var body by remember { mutableStateOf("Local notification verification (v3.55.81).") }
+    var body by remember { mutableStateOf("Local notification verification (v4.14.97).") }
     var hidePreview by remember { mutableStateOf(true) }
     var status by remember { mutableStateOf<String?>(null) }
 
@@ -570,7 +570,7 @@ fun AppConfigurationInspectorScreen(toolId: AdvancedToolId, viewModel: MetaTools
 
     val configMap = linkedMapOf(
         "App Name" to "MetaTools",
-        "Version" to "3.55.81 (35581)",
+        "Version" to "4.14.97 (41497)",
         "Package" to context.packageName,
         "Active Mapping" to (mappingSource?.name ?: "None"),
         "Custom Mapping" to if (mappingSource?.isCustom == true) "Yes" else "Built-in",
