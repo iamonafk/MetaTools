@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.os.StatFs
+import android.os.storage.StorageManager
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import androidx.documentfile.provider.DocumentFile
@@ -46,10 +47,10 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 /**
- * Core local & SAF (Storage Access Framework) File Manager engine.
- * - Uses real StatFs volumes (zero fabricated numbers).
- * - Uses app-managed workspace + user-granted SAF document trees + read-only MediaStore queries.
- * - Never requests MANAGE_EXTERNAL_STORAGE or broad storage permissions.
+ * Core local, device-storage, MediaStore & SAF (Storage Access Framework) File Manager engine.
+ * - Uses real StatFs volumes & StorageManager (zero fabricated numbers).
+ * - Automatically discovers Internal Storage, removable SD cards, public folders, MediaStore, SAF trees, and Workspace.
+ * - Keeps directory listings & full scans fast (no per-file content sniff or per-folder list() on browse).
  * - Enforces atomic writes, Zip Slip blocking, decompression-bomb limits, and hash-verified duplicates.
  */
 object FileManagerStorageEngine {
@@ -84,39 +85,84 @@ object FileManagerStorageEngine {
     }
 
     /**
-     * Queries real device storage volumes via StatFs (no fabricated values).
+     * Queries real device storage volumes via StatFs & StorageManager (no fabricated values).
      */
     fun getStorageVolumes(context: Context, safTreeUris: List<String>): List<FmStorageVolume> {
         val result = mutableListOf<FmStorageVolume>()
+        val seenRoots = mutableSetOf<String>()
 
-        // 1. Real internal device storage (/data)
+        // 1. Primary Internal Shared Storage (/storage/emulated/0 when accessible)
+        val access = FileManagerPermissionHelper.inspectStatus(context)
+        val primaryRoot = runCatching { Environment.getExternalStorageDirectory() }.getOrNull()
+        val statDir = primaryRoot?.takeIf { it.exists() } ?: Environment.getDataDirectory()
         runCatching {
-            val dataDir = Environment.getDataDirectory()
-            val stat = StatFs(dataDir.path)
+            val stat = StatFs(statDir.path)
             val total = stat.totalBytes
             val avail = stat.availableBytes
             val used = (total - avail).coerceAtLeast(0L)
+            val rootPath = if (access.canBrowseDeviceRoot && primaryRoot != null) {
+                primaryRoot.absolutePath
+            } else {
+                workspaceRoot(context).absolutePath
+            }
+            seenRoots.add(rootPath)
             result.add(
                 FmStorageVolume(
                     id = "internal_storage",
                     label = "Internal Storage",
-                    rootPath = workspaceRoot(context).absolutePath,
+                    rootPath = rootPath,
                     isRemovable = false,
                     isSafTree = false,
                     totalBytes = total,
                     availableBytes = avail,
                     usedBytes = used,
-                    accessible = true,
-                    note = "Device storage metrics; opens MetaTools Workspace (grant folders via SAF below)."
+                    accessible = access.canBrowseDeviceRoot,
+                    note = if (access.canBrowseDeviceRoot) {
+                        "${primaryRoot?.absolutePath ?: "/storage/emulated/0"} • Auto-discovery active"
+                    } else {
+                        "Grant All Files Access to browse device folders directly"
+                    }
                 )
             )
         }
 
-        // 2. Removable / secondary external app-specific storage volumes if present & mounted
+        // 2. Removable / secondary volumes via StorageManager (API 30+ directory)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching {
+                val sm = context.getSystemService(StorageManager::class.java)
+                sm?.storageVolumes?.forEachIndexed { idx, vol ->
+                    if (vol.isPrimary) return@forEachIndexed
+                    val dir = vol.directory ?: return@forEachIndexed
+                    if (!dir.exists() || !seenRoots.add(dir.absolutePath)) return@forEachIndexed
+                    val stat = runCatching { StatFs(dir.path) }.getOrNull()
+                    val total = stat?.totalBytes ?: 0L
+                    val avail = stat?.availableBytes ?: 0L
+                    val used = (total - avail).coerceAtLeast(0L)
+                    val desc = runCatching { vol.getDescription(context) }.getOrNull()?.takeIf { it.isNotBlank() }
+                        ?: if (vol.isRemovable) "SD Card" else "External Volume ${idx + 1}"
+                    result.add(
+                        FmStorageVolume(
+                            id = "sm_vol_${vol.uuid ?: idx}",
+                            label = desc,
+                            rootPath = dir.absolutePath,
+                            isRemovable = vol.isRemovable,
+                            isSafTree = false,
+                            totalBytes = total,
+                            availableBytes = avail,
+                            usedBytes = used,
+                            accessible = dir.canRead(),
+                            note = if (dir.canRead()) "${dir.absolutePath} • Readable" else "Grant folder access to browse"
+                        )
+                    )
+                }
+            }
+        }
+
+        // 3. Fallback removable external app-specific storage volumes
         runCatching {
             val extDirs = context.getExternalFilesDirs(null)
             extDirs.forEachIndexed { idx, dir ->
-                if (dir != null && dir.exists()) {
+                if (dir != null && dir.exists() && seenRoots.add(dir.absolutePath)) {
                     val isRemovable = runCatching { Environment.isExternalStorageRemovable(dir) }.getOrDefault(false)
                     if (isRemovable || idx > 0) {
                         val stat = StatFs(dir.path)
@@ -126,7 +172,7 @@ object FileManagerStorageEngine {
                         result.add(
                             FmStorageVolume(
                                 id = "ext_vol_$idx",
-                                label = if (isRemovable) "SD Card / Removable" else "External Volume ${idx + 1}",
+                                label = if (isRemovable) "SD Card (App Folder)" else "External Volume ${idx + 1}",
                                 rootPath = dir.absolutePath,
                                 isRemovable = isRemovable,
                                 isSafTree = false,
@@ -142,7 +188,31 @@ object FileManagerStorageEngine {
             }
         }
 
-        // 3. Persisted SAF DocumentTree folders granted by the user
+        // 4. MetaTools private workspace (always accessible)
+        val ws = workspaceRoot(context)
+        if (seenRoots.add(ws.absolutePath)) {
+            runCatching {
+                val stat = StatFs(ws.path)
+                val total = stat.totalBytes
+                val avail = stat.availableBytes
+                result.add(
+                    FmStorageVolume(
+                        id = "metatools_workspace",
+                        label = "MetaTools Workspace",
+                        rootPath = ws.absolutePath,
+                        isRemovable = false,
+                        isSafTree = false,
+                        totalBytes = total,
+                        availableBytes = avail,
+                        usedBytes = (total - avail).coerceAtLeast(0L),
+                        accessible = true,
+                        note = "App-private storage for exports, Trash & organized backups"
+                    )
+                )
+            }
+        }
+
+        // 5. Persisted SAF DocumentTree folders granted by the user
         val persisted = runCatching { context.contentResolver.persistedUriPermissions.map { it.uri.toString() }.toSet() }
             .getOrDefault(emptySet())
         safTreeUris.distinct().forEach { uriStr ->
@@ -172,6 +242,56 @@ object FileManagerStorageEngine {
     }
 
     /**
+     * Real accessible public system folders (Downloads, Documents, Pictures, Movies, Music, DCIM)
+     * plus MetaTools Workspace Backups & Trash.
+     */
+    fun listExternalQuickLocations(context: Context): List<FmItem> {
+        val out = mutableListOf<FmItem>()
+        val candidates = listOf(
+            "Downloads" to Environment.DIRECTORY_DOWNLOADS,
+            "Documents" to Environment.DIRECTORY_DOCUMENTS,
+            "Pictures" to Environment.DIRECTORY_PICTURES,
+            "Movies" to Environment.DIRECTORY_MOVIES,
+            "Music" to Environment.DIRECTORY_MUSIC,
+            "DCIM" to Environment.DIRECTORY_DCIM
+        )
+        candidates.forEach { (label, dirType) ->
+            val pubDir = runCatching { Environment.getExternalStoragePublicDirectory(dirType) }.getOrNull()
+            if (pubDir != null && pubDir.exists() && pubDir.canRead()) {
+                out.add(
+                    FmItem(
+                        id = "quick:${pubDir.absolutePath}",
+                        name = label,
+                        pathOrUri = pubDir.absolutePath,
+                        parentPathOrUri = pubDir.parent ?: "",
+                        isSafUri = false,
+                        isDirectory = true,
+                        lastModifiedMs = pubDir.lastModified(),
+                        mimeType = "vnd.android.document/directory",
+                        isWritable = pubDir.canWrite()
+                    )
+                )
+            }
+        }
+        val ws = workspaceRoot(context)
+        val backupsDir = File(ws, "Backups").apply { if (!exists()) mkdirs() }
+        out.add(
+            FmItem(
+                id = "quick:${backupsDir.absolutePath}",
+                name = "Backups",
+                pathOrUri = backupsDir.absolutePath,
+                parentPathOrUri = ws.absolutePath,
+                isSafUri = false,
+                isDirectory = true,
+                lastModifiedMs = backupsDir.lastModified(),
+                mimeType = "vnd.android.document/directory",
+                isWritable = true
+            )
+        )
+        return out
+    }
+
+    /**
      * Lists a local directory safely without loading file contents into memory.
      */
     fun listLocalDirectory(dir: File, showHidden: Boolean = false): List<FmItem> {
@@ -183,12 +303,17 @@ object FileManagerStorageEngine {
         }
     }
 
-    fun toFmItem(file: File): FmItem {
+    /**
+     * Fast metadata-only conversion without reading file bytes or enumerating subfolders on the hot path.
+     * Deep content sniffing & folder sizing are deferred to inspectFile() and calculateFolderSize().
+     */
+    fun toFmItem(file: File, includeChildCount: Boolean = false, inspectSnippet: Boolean = false): FmItem {
         val isDir = file.isDirectory
-        val ext = if (isDir) "" else FileManagerFormatIntelligence.extensionOf(file.name)
-        val mime = if (isDir) "vnd.android.document/directory" else FileManagerFormatIntelligence.guessMimeType(file.name)
-        val category = if (isDir) FmCategory.ALL else FileManagerFormatIntelligence.categoryFor(file.name, mime, file.parent ?: "")
-        val snippet = if (!isDir && (ext == "json" || ext == "ibackup") && file.length() in 1..256_000L) {
+        val name = file.name
+        val ext = if (isDir) "" else FileManagerFormatIntelligence.extensionOf(name)
+        val mime = if (isDir) "vnd.android.document/directory" else FileManagerFormatIntelligence.guessMimeType(name)
+        val category = if (isDir) FmCategory.ALL else FileManagerFormatIntelligence.categoryFor(name, mime, file.parent ?: "")
+        val snippet = if (inspectSnippet && !isDir && (ext == "json" || ext == "ibackup") && file.length() in 1..256_000L) {
             runCatching {
                 val buf = ByteArray(minOf(4096, file.length().toInt()))
                 FileInputStream(file).use { it.read(buf) }
@@ -196,13 +321,13 @@ object FileManagerStorageEngine {
             }.getOrDefault("")
         } else ""
         val (isBackup, backupLabel, hasQe) = if (!isDir) {
-            FileManagerFormatIntelligence.detectBackupMetadata(file.name, snippet)
+            FileManagerFormatIntelligence.detectBackupMetadata(name, snippet)
         } else Triple(false, null, false)
         val resolvedCategory = if (isBackup && category == FmCategory.OTHER) FmCategory.BACKUPS else category
-        val childCount = if (isDir) runCatching { file.list()?.size }.getOrNull() else null
+        val childCount = if (isDir && includeChildCount) runCatching { file.list()?.size }.getOrNull() else null
         return FmItem(
             id = "local:${file.absolutePath}",
-            name = file.name,
+            name = name,
             pathOrUri = file.absolutePath,
             parentPathOrUri = file.parent ?: "",
             isSafUri = false,
@@ -213,13 +338,39 @@ object FileManagerStorageEngine {
             mimeType = mime,
             extension = ext,
             category = resolvedCategory,
-            isHidden = file.isHidden || file.name.startsWith("."),
+            isHidden = name.startsWith("."),
             isWritable = file.canWrite(),
             childCount = childCount,
             isBackupFormat = isBackup,
             backupFormatLabel = backupLabel,
             hasQeOverridesKey = hasQe
         )
+    }
+
+    /**
+     * Bounded iterative folder size calculator returning (fileCount, totalBytes).
+     */
+    fun calculateFolderSize(dir: File, maxEntries: Int = 50_000, isCancelled: () -> Boolean = { false }): Pair<Int, Long> {
+        if (!dir.exists() || !dir.isDirectory) return 0 to 0L
+        var files = 0
+        var bytes = 0L
+        var visited = 0
+        val stack = ArrayDeque<File>()
+        stack.add(dir)
+        while (stack.isNotEmpty() && visited < maxEntries && !isCancelled()) {
+            val cur = stack.removeLast()
+            val children = cur.listFiles() ?: continue
+            for (c in children) {
+                visited++
+                if (c.isDirectory) stack.add(c)
+                else {
+                    files++
+                    bytes += c.length().coerceAtLeast(0L)
+                }
+                if (visited >= maxEntries || isCancelled()) break
+            }
+        }
+        return files to bytes
     }
 
     /**
@@ -261,32 +412,83 @@ object FileManagerStorageEngine {
     }
 
     /**
-     * Recursively collects all accessible files inside local workspace + optional SAF roots (bounded for stability).
+     * Automatically collects all accessible files across:
+     * 1) Internal Shared Storage (/storage/emulated/0) when readable
+     * 2) Secondary / removable volumes
+     * 3) MetaTools private workspace
+     * 4) Persisted SAF document trees
+     * 5) MediaStore fallback (Images, Videos, Audio, Downloads) when broad root access is not granted
      */
     fun scanAllAccessibleFiles(
         context: Context,
         safTreeUris: List<String>,
         excludedPaths: Set<String> = emptySet(),
         includeHidden: Boolean = false,
-        maxItems: Int = 5_000,
+        maxItems: Int = 25_000,
         isCancelled: () -> Boolean = { false }
     ): List<FmItem> {
         val collected = mutableListOf<FmItem>()
-        val stack = ArrayDeque<File>()
-        stack.add(workspaceRoot(context))
-        while (stack.isNotEmpty() && collected.size < maxItems && !isCancelled()) {
-            val current = stack.removeLast()
-            if (current.absolutePath in excludedPaths) continue
-            val children = current.listFiles() ?: continue
-            for (child in children) {
-                if (isCancelled() || collected.size >= maxItems) break
-                if (!includeHidden && child.name.startsWith(".")) continue
-                if (child.absolutePath in excludedPaths) continue
-                collected.add(toFmItem(child))
-                if (child.isDirectory) stack.add(child)
+        val seenPaths = HashSet<String>(4096)
+        val roots = mutableListOf<File>()
+
+        val access = FileManagerPermissionHelper.inspectStatus(context)
+        val primaryRoot = runCatching { Environment.getExternalStorageDirectory() }.getOrNull()
+        if (access.canBrowseDeviceRoot && primaryRoot != null && primaryRoot.exists()) {
+            roots.add(primaryRoot)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching {
+                val sm = context.getSystemService(StorageManager::class.java)
+                sm?.storageVolumes?.forEach { vol ->
+                    val d = vol.directory
+                    if (d != null && d.exists() && d.canRead() && !vol.isPrimary) {
+                        roots.add(d)
+                    }
+                }
             }
         }
-        // Scan SAF trees shallowly (depth 3) to keep indexing responsive
+        roots.add(workspaceRoot(context))
+
+        val stack = ArrayDeque<Pair<File, Int>>()
+        roots.distinctBy { it.absolutePath }.forEach { stack.add(it to 0) }
+        while (stack.isNotEmpty() && collected.size < maxItems && !isCancelled()) {
+            val (current, depth) = stack.removeLast()
+            val curPath = current.absolutePath
+            if (curPath in excludedPaths) continue
+            // Skip Android/data & Android/obb restricted dirs unless explicitly readable at depth <= 2
+            if (curPath.endsWith("/Android/data") || curPath.endsWith("/Android/obb")) continue
+            if (depth > 14) continue
+            val children = runCatching { current.listFiles() }.getOrNull() ?: continue
+            for (child in children) {
+                if (isCancelled() || collected.size >= maxItems) break
+                val name = child.name
+                if (!includeHidden && name.startsWith(".")) continue
+                val cp = child.absolutePath
+                if (cp in excludedPaths) continue
+                if (!seenPaths.add(cp)) continue
+                collected.add(toFmItem(child, includeChildCount = false, inspectSnippet = false))
+                if (child.isDirectory) stack.add(child to (depth + 1))
+            }
+        }
+
+        // Automatically supplement from MediaStore when broad root access is unavailable
+        if (!access.canBrowseDeviceRoot) {
+            listOf(
+                FmCategory.DOWNLOADS,
+                FmCategory.IMAGES,
+                FmCategory.VIDEOS,
+                FmCategory.AUDIO
+            ).forEach { cat ->
+                if (isCancelled() || collected.size >= maxItems) return@forEach
+                queryMediaStoreCategory(context, cat, limit = 500).forEach { msItem ->
+                    if (collected.size < maxItems && seenPaths.add(msItem.pathOrUri)) {
+                        collected.add(msItem)
+                    }
+                }
+            }
+        }
+
+        // Scan persisted SAF trees (depth 4)
         safTreeUris.forEach { treeUri ->
             if (isCancelled() || collected.size >= maxItems || treeUri in excludedPaths) return@forEach
             runCatching {
@@ -296,13 +498,13 @@ object FileManagerStorageEngine {
                 q.add(root to 0)
                 while (q.isNotEmpty() && collected.size < maxItems && !isCancelled()) {
                     val (node, depth) = q.removeFirst()
-                    if (depth > 3) continue
+                    if (depth > 4) continue
                     for (child in node.listFiles()) {
                         if (isCancelled() || collected.size >= maxItems) break
                         val name = child.name ?: continue
                         if (!includeHidden && name.startsWith(".")) continue
                         val cUri = child.uri.toString()
-                        if (cUri in excludedPaths) continue
+                        if (cUri in excludedPaths || !seenPaths.add(cUri)) continue
                         val isDir = child.isDirectory
                         val mime = child.type ?: if (isDir) "vnd.android.document/directory" else FileManagerFormatIntelligence.guessMimeType(name)
                         val ext = if (isDir) "" else FileManagerFormatIntelligence.extensionOf(name)
@@ -594,21 +796,62 @@ object FileManagerStorageEngine {
         }
     }
 
+    fun restoreFromTrash(context: Context, trashFile: File, originalPath: String): Result<File> = runCatching {
+        require(trashFile.exists()) { "Trashed item no longer exists." }
+        val original = File(originalPath)
+        val parent = original.parentFile ?: workspaceRoot(context)
+        if (!parent.exists()) parent.mkdirs()
+        val target = if (original.exists()) uniqueChildFile(parent, original.name) else original
+        if (!trashFile.renameTo(target)) {
+            trashFile.copyRecursively(target, overwrite = false)
+            trashFile.deleteRecursively()
+        }
+        target
+    }
+
     fun getShareableUri(context: Context, item: FmItem): Result<Uri> = runCatching {
         if (item.isSafUri) {
             Uri.parse(item.pathOrUri)
         } else {
             val file = File(item.pathOrUri)
             val wsPrefix = workspaceRoot(context).canonicalPath + File.separator
-            val shareTarget = if (file.canonicalPath.startsWith(wsPrefix)) {
-                file
+            val extPrefix = runCatching { Environment.getExternalStorageDirectory().canonicalPath + File.separator }.getOrNull()
+            val directAllowed = file.canonicalPath.startsWith(wsPrefix) ||
+                (extPrefix != null && file.canonicalPath.startsWith(extPrefix))
+            if (directAllowed) {
+                runCatching {
+                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                }.getOrElse {
+                    val staged = File(shareStagingRoot(context), FileManagerFormatIntelligence.sanitizeFileName(file.name))
+                    file.copyTo(staged, overwrite = true)
+                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", staged)
+                }
             } else {
                 val staged = File(shareStagingRoot(context), FileManagerFormatIntelligence.sanitizeFileName(file.name))
                 file.copyTo(staged, overwrite = true)
-                staged
+                FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", staged)
             }
-            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", shareTarget)
         }
+    }
+
+    fun createFolderShortcut(context: Context, item: FmItem): Result<Boolean> = runCatching {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return@runCatching false
+        val sm = context.getSystemService(android.content.pm.ShortcutManager::class.java)
+            ?: return@runCatching false
+        if (!sm.isRequestPinShortcutSupported) return@runCatching false
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
+            action = android.content.Intent.ACTION_VIEW
+            putExtra("metatools_open_folder_path", item.pathOrUri)
+            putExtra("metatools_open_folder_label", item.name)
+            putExtra("metatools_open_folder_saf", item.isSafUri)
+        } ?: return@runCatching false
+        val shortcut = android.content.pm.ShortcutInfo.Builder(context, "fm_folder_${item.pathOrUri.hashCode()}")
+            .setShortLabel(item.name.take(24).ifBlank { "Folder" })
+            .setLongLabel("Open ${item.name} in MetaTools")
+            .setIcon(android.graphics.drawable.Icon.createWithResource(context, com.example.R.drawable.ic_file_manager))
+            .setIntent(launchIntent)
+            .build()
+        sm.requestPinShortcut(shortcut, null)
     }
 
     // --- Archive Manager (ZIP with Zip Slip & Decompression Bomb Protection) ---

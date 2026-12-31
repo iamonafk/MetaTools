@@ -66,6 +66,8 @@ class MainActivity : ComponentActivity() {
     private val directViewModel: DirectViewModel by viewModels()
     private val externalPdfRequestState =
         kotlinx.coroutines.flow.MutableStateFlow<com.example.data.pdfdoc.ExternalPdfRequest?>(null)
+    private val externalFileRequestState =
+        kotlinx.coroutines.flow.MutableStateFlow<com.example.data.filemanager.ExternalFileRequest?>(null)
     private var pdfRequestSeq = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -79,6 +81,7 @@ class MainActivity : ComponentActivity() {
             val activeTheme by themeViewModel.activeConfig.collectAsStateWithLifecycle()
             val deviceFonts by themeViewModel.deviceFonts.collectAsStateWithLifecycle()
             val externalPdfRequest by externalPdfRequestState.collectAsStateWithLifecycle()
+            val externalFileRequest by externalFileRequestState.collectAsStateWithLifecycle()
 
             MetaToolsTheme(
                 themeConfig = activeTheme,
@@ -90,7 +93,9 @@ class MainActivity : ComponentActivity() {
                     devOptionsViewModel = devOptionsViewModel,
                     directViewModel = directViewModel,
                     externalPdfRequest = externalPdfRequest,
-                    onCloseExternalPdf = { externalPdfRequestState.value = null }
+                    externalFileRequest = externalFileRequest,
+                    onCloseExternalPdf = { externalPdfRequestState.value = null },
+                    onCloseExternalFile = { externalFileRequestState.value = null }
                 )
             }
         }
@@ -114,6 +119,49 @@ class MainActivity : ComponentActivity() {
         )
         if (parsedPdf != null) {
             externalPdfRequestState.value = parsedPdf
+            return
+        }
+        val parsedAny = com.example.data.filemanager.ExternalFileIntentHandler.parse(
+            context = this,
+            intent = intent,
+            requestId = ++pdfRequestSeq
+        )
+        if (parsedAny != null) {
+            when (parsedAny.kind) {
+                com.example.data.filemanager.ExternalFileKind.PDF -> {
+                    externalPdfRequestState.value = com.example.data.pdfdoc.ExternalPdfRequest(
+                        requestId = parsedAny.requestId,
+                        uri = parsedAny.uri,
+                        mimeType = parsedAny.mimeType,
+                        action = parsedAny.action
+                    )
+                }
+                com.example.data.filemanager.ExternalFileKind.JSON -> {
+                    com.example.data.filemanager.MetaToolsFileRouter.dispatchExternalUri(
+                        action = FmCrossToolAction.JSON_VIEWER,
+                        uri = parsedAny.uri,
+                        displayName = parsedAny.displayName,
+                        mimeType = parsedAny.mimeType
+                    )
+                    viewModel.selectTab(AppTab.TOOLS)
+                }
+                com.example.data.filemanager.ExternalFileKind.XML -> {
+                    com.example.data.filemanager.MetaToolsFileRouter.dispatchExternalUri(
+                        action = FmCrossToolAction.XML_VIEWER,
+                        uri = parsedAny.uri,
+                        displayName = parsedAny.displayName,
+                        mimeType = parsedAny.mimeType
+                    )
+                    viewModel.selectTab(AppTab.TOOLS)
+                }
+                com.example.data.filemanager.ExternalFileKind.BACKUP_JSON,
+                com.example.data.filemanager.ExternalFileKind.IBACKUP,
+                com.example.data.filemanager.ExternalFileKind.TEXT,
+                com.example.data.filemanager.ExternalFileKind.ZIP,
+                com.example.data.filemanager.ExternalFileKind.UNKNOWN -> {
+                    externalFileRequestState.value = parsedAny
+                }
+            }
         }
     }
 
@@ -141,7 +189,9 @@ fun MainScreen(
     devOptionsViewModel: DevOptionsViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
     directViewModel: DirectViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
     externalPdfRequest: com.example.data.pdfdoc.ExternalPdfRequest? = null,
-    onCloseExternalPdf: () -> Unit = {}
+    externalFileRequest: com.example.data.filemanager.ExternalFileRequest? = null,
+    onCloseExternalPdf: () -> Unit = {},
+    onCloseExternalFile: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -449,41 +499,33 @@ fun MainScreen(
             onClose = { isFileManagerOpen = false },
             onLaunchCrossTool = { action, item ->
                 isFileManagerOpen = false
+                com.example.data.filemanager.MetaToolsFileRouter.dispatchFromFmItem(
+                    context = context,
+                    action = action,
+                    item = item
+                )
                 viewModel.selectTab(AppTab.TOOLS)
-                when (action) {
-                    FmCrossToolAction.IBACKUP_CONVERTER -> viewModel.selectToolTab(com.example.viewmodel.ActiveToolTab.IBACKUP_CONVERTER)
-                    FmCrossToolAction.FLAG_ANALYSIS -> viewModel.selectToolTab(com.example.viewmodel.ActiveToolTab.FLAG_ANALYSIS)
-                    FmCrossToolAction.BACKUP_MAKER -> viewModel.selectToolTab(com.example.viewmodel.ActiveToolTab.BACKUP_FILE_MAKER)
-                    FmCrossToolAction.BACKUP_MERGE -> viewModel.selectToolTab(com.example.viewmodel.ActiveToolTab.BACKUP_MERGE_TOOL)
-                    FmCrossToolAction.MAPPING_COMPARATOR -> viewModel.selectToolTab(com.example.viewmodel.ActiveToolTab.MAPPING_COMPARATOR_BACKUP_UPDATER)
-                    else -> {
-                        toolsSearchActive = true
-                        toolsSearchQuery = when (action) {
-                            FmCrossToolAction.PDF_READER -> "PDF Reader"
-                            FmCrossToolAction.PDF_EDITOR -> "PDF Editor"
-                            FmCrossToolAction.PDF_COMPRESS -> "PDF Compressor"
-                            FmCrossToolAction.PDF_MERGE -> "PDF Merger"
-                            FmCrossToolAction.PDF_SPLIT -> "PDF Splitter"
-                            FmCrossToolAction.PDF_EXTRACT_TEXT -> "PDF Text Extractor"
-                            FmCrossToolAction.PDF_OCR -> "PDF OCR"
-                            FmCrossToolAction.PDF_METADATA -> "PDF Metadata"
-                            FmCrossToolAction.PDF_COMPARE -> "PDF Compare"
-                            FmCrossToolAction.WORD_TO_PDF -> "Word to PDF"
-                            FmCrossToolAction.IMAGE_TO_PDF -> "Image to PDF"
-                            FmCrossToolAction.MARKDOWN_EDITOR -> "Markdown"
-                            FmCrossToolAction.TXT_MANAGER -> "TXT Document"
-                            FmCrossToolAction.DOC_CONVERTER -> "Format Converter"
-                            FmCrossToolAction.JSON_FORMATTER -> "JSON Formatter"
-                            FmCrossToolAction.JSON_VALIDATOR -> "JSON Validator"
-                            FmCrossToolAction.JSON_TREE -> "JSON Tree"
-                            FmCrossToolAction.JSON_COMPARE -> "JSON Compare"
-                            FmCrossToolAction.XML_VIEWER -> "XML Viewer"
-                            FmCrossToolAction.XML_TO_JSON -> "XML to JSON"
-                            FmCrossToolAction.BACKUP_CHANGELOGS -> "Backup Changelogs"
-                            else -> item.extension
-                        }
-                    }
-                }
+            }
+        )
+    }
+
+    if (externalFileRequest != null) {
+        com.example.ui.screens.filemanager.ExternalFileChooserDialog(
+            request = externalFileRequest,
+            onDismiss = onCloseExternalFile,
+            onSelectTool = { chosenAction ->
+                com.example.data.filemanager.MetaToolsFileRouter.dispatchExternalUri(
+                    action = chosenAction,
+                    uri = externalFileRequest.uri,
+                    displayName = externalFileRequest.displayName,
+                    mimeType = externalFileRequest.mimeType
+                )
+                onCloseExternalFile()
+                viewModel.selectTab(AppTab.TOOLS)
+            },
+            onOpenInFileManager = {
+                onCloseExternalFile()
+                isFileManagerOpen = true
             }
         )
     }

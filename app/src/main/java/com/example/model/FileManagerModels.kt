@@ -93,6 +93,7 @@ enum class FmCrossToolAction(val label: String) {
     MARKDOWN_EDITOR("Markdown Editor"),
     TXT_MANAGER("TXT Manager"),
     DOC_CONVERTER("Format Converter"),
+    JSON_VIEWER("Open in JSON Viewer"),
     JSON_FORMATTER("Format JSON"),
     JSON_VALIDATOR("Validate JSON"),
     JSON_TREE("JSON Tree Viewer"),
@@ -218,6 +219,15 @@ data class FmUndoAction(
     val targetPath: String,
     val extraPairs: List<Pair<String, String>> = emptyList(),
     val timestampMs: Long = System.currentTimeMillis()
+)
+
+data class FmTrashEntry(
+    val trashPath: String,
+    val originalPath: String,
+    val name: String,
+    val isDirectory: Boolean = false,
+    val sizeBytes: Long = 0L,
+    val deletedAtMs: Long = System.currentTimeMillis()
 )
 
 data class FmArchiveEntry(

@@ -225,32 +225,58 @@ object FileManagerFormatIntelligence {
             }
             FmCategory.IMAGES -> listOf(FmCrossToolAction.IMAGE_TO_PDF)
             FmCategory.JSON -> buildList {
+                add(FmCrossToolAction.JSON_VIEWER)
                 add(FmCrossToolAction.JSON_FORMATTER)
                 add(FmCrossToolAction.JSON_VALIDATOR)
                 add(FmCrossToolAction.JSON_TREE)
                 add(FmCrossToolAction.JSON_COMPARE)
-                if (item.isBackupFormat) {
+                if (item.isBackupFormat || isBackupOrMappingFile(item)) {
                     add(FmCrossToolAction.FLAG_ANALYSIS)
                     add(FmCrossToolAction.BACKUP_MERGE)
                     add(FmCrossToolAction.MAPPING_COMPARATOR)
                     add(FmCrossToolAction.BACKUP_CHANGELOGS)
+                    add(FmCrossToolAction.BACKUP_MAKER)
                 }
             }
             FmCategory.XML -> listOf(FmCrossToolAction.XML_VIEWER, FmCrossToolAction.XML_TO_JSON)
-            FmCategory.BACKUPS -> listOf(
-                FmCrossToolAction.IBACKUP_CONVERTER,
-                FmCrossToolAction.FLAG_ANALYSIS,
-                FmCrossToolAction.BACKUP_MAKER,
-                FmCrossToolAction.BACKUP_MERGE,
-                FmCrossToolAction.MAPPING_COMPARATOR,
-                FmCrossToolAction.BACKUP_CHANGELOGS
-            )
+            FmCategory.BACKUPS -> buildList {
+                if (item.extension == "json") {
+                    add(FmCrossToolAction.JSON_VIEWER)
+                }
+                add(FmCrossToolAction.IBACKUP_CONVERTER)
+                add(FmCrossToolAction.FLAG_ANALYSIS)
+                add(FmCrossToolAction.BACKUP_MAKER)
+                add(FmCrossToolAction.BACKUP_MERGE)
+                add(FmCrossToolAction.MAPPING_COMPARATOR)
+                add(FmCrossToolAction.BACKUP_CHANGELOGS)
+                if (item.extension == "json") {
+                    add(FmCrossToolAction.JSON_FORMATTER)
+                    add(FmCrossToolAction.JSON_VALIDATOR)
+                    add(FmCrossToolAction.JSON_COMPARE)
+                }
+            }
             FmCategory.TEXT -> when (item.extension) {
-                "md", "markdown" -> listOf(FmCrossToolAction.MARKDOWN_EDITOR, FmCrossToolAction.DOC_CONVERTER)
-                else -> listOf(FmCrossToolAction.TXT_MANAGER, FmCrossToolAction.DOC_CONVERTER)
+                "md", "markdown" -> listOf(FmCrossToolAction.MARKDOWN_EDITOR, FmCrossToolAction.TXT_MANAGER, FmCrossToolAction.DOC_CONVERTER)
+                else -> listOf(FmCrossToolAction.TXT_MANAGER, FmCrossToolAction.MARKDOWN_EDITOR, FmCrossToolAction.DOC_CONVERTER)
             }
             else -> emptyList()
         }
+    }
+
+    fun isBackupOrMappingFile(item: FmItem): Boolean {
+        val lower = item.name.lowercase(Locale.US)
+        return item.isBackupFormat ||
+            item.hasQeOverridesKey ||
+            lower.endsWith(".ibackup") ||
+            lower.endsWith(".hushgram") ||
+            lower.endsWith(".instaair") ||
+            lower.contains("backup") ||
+            lower.contains("mapping") ||
+            lower.contains("metaconfig") ||
+            lower.contains("ibackup") ||
+            lower.contains("hushgram") ||
+            lower.contains("instaair") ||
+            lower.contains("askxtylishh")
     }
 
     /**

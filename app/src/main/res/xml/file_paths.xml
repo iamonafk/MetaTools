@@ -12,4 +12,7 @@
     <files-path
         name="fm_workspace"
         path="file_manager/" />
+    <external-path
+        name="external_storage"
+        path="." />
 </paths>

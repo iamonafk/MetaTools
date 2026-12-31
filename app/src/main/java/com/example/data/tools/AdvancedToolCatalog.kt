@@ -89,6 +89,7 @@ object AdvancedToolCatalog {
         AdvancedToolId.BINARY_FILE_INSPECTOR -> Icons.Default.Memory
         AdvancedToolId.DUPLICATE_FILE_FINDER -> Icons.Default.FileCopy
 
+        AdvancedToolId.JSON_VIEWER_PRO -> com.example.ui.icons.SolarBoldIcons.CodeBrackets
         AdvancedToolId.JSON_FORMATTER -> Icons.Default.AutoFixHigh
         AdvancedToolId.JSON_PATH_FINDER -> Icons.AutoMirrored.Filled.ManageSearch
         AdvancedToolId.JSON_SCHEMA_GENERATOR -> Icons.Default.Schema

@@ -159,6 +159,81 @@ fun ToolsScreen(
         activeAdvancedToolKey?.let { key -> AdvancedToolId.entries.find { it.key == key } }
     }
     val hubContext = LocalContext.current
+    val pendingFilePayload by com.example.data.filemanager.MetaToolsFileRouter.pendingPayload.collectAsStateWithLifecycle()
+
+    LaunchedEffect(pendingFilePayload?.requestId) {
+        val payload = pendingFilePayload ?: return@LaunchedEffect
+        when (payload.action) {
+            com.example.model.FmCrossToolAction.JSON_VIEWER,
+            com.example.model.FmCrossToolAction.JSON_TREE -> {
+                AdvancedToolsStore.markToolOpened(hubContext, AdvancedToolId.JSON_VIEWER_PRO)
+                activeAdvancedToolKey = AdvancedToolId.JSON_VIEWER_PRO.key
+            }
+            com.example.model.FmCrossToolAction.JSON_FORMATTER -> {
+                AdvancedToolsStore.markToolOpened(hubContext, AdvancedToolId.JSON_FORMATTER)
+                activeAdvancedToolKey = AdvancedToolId.JSON_FORMATTER.key
+            }
+            com.example.model.FmCrossToolAction.JSON_VALIDATOR -> {
+                AdvancedToolsStore.markToolOpened(hubContext, AdvancedToolId.JSON_VALIDATOR_PRO)
+                activeAdvancedToolKey = AdvancedToolId.JSON_VALIDATOR_PRO.key
+            }
+            com.example.model.FmCrossToolAction.JSON_COMPARE -> {
+                AdvancedToolsStore.markToolOpened(hubContext, AdvancedToolId.JSON_COMPARE)
+                activeAdvancedToolKey = AdvancedToolId.JSON_COMPARE.key
+            }
+            com.example.model.FmCrossToolAction.XML_VIEWER -> {
+                AdvancedToolsStore.markToolOpened(hubContext, AdvancedToolId.XML_VIEWER)
+                activeAdvancedToolKey = AdvancedToolId.XML_VIEWER.key
+            }
+            com.example.model.FmCrossToolAction.XML_TO_JSON -> {
+                AdvancedToolsStore.markToolOpened(hubContext, AdvancedToolId.XML_TO_JSON)
+                activeAdvancedToolKey = AdvancedToolId.XML_TO_JSON.key
+            }
+            com.example.model.FmCrossToolAction.MARKDOWN_EDITOR -> {
+                AdvancedToolsStore.markToolOpened(hubContext, AdvancedToolId.MARKDOWN_EDITOR)
+                activeAdvancedToolKey = AdvancedToolId.MARKDOWN_EDITOR.key
+            }
+            com.example.model.FmCrossToolAction.TXT_MANAGER -> {
+                activePdfDocToolKey = PdfDocToolId.TXT_MANAGER.key
+            }
+            com.example.model.FmCrossToolAction.DOC_CONVERTER -> {
+                activePdfDocToolKey = PdfDocToolId.DOC_FORMAT_CONVERTER.key
+            }
+            com.example.model.FmCrossToolAction.WORD_TO_PDF -> {
+                activePdfDocToolKey = PdfDocToolId.WORD_TO_PDF.key
+            }
+            com.example.model.FmCrossToolAction.IMAGE_TO_PDF -> {
+                activePdfDocToolKey = PdfDocToolId.IMAGE_TO_PDF.key
+            }
+            com.example.model.FmCrossToolAction.PDF_READER -> activePdfDocToolKey = PdfDocToolId.PDF_READER_PRO.key
+            com.example.model.FmCrossToolAction.PDF_EDITOR -> activePdfDocToolKey = PdfDocToolId.PDF_EDITOR.key
+            com.example.model.FmCrossToolAction.PDF_COMPRESS -> activePdfDocToolKey = PdfDocToolId.PDF_COMPRESSOR.key
+            com.example.model.FmCrossToolAction.PDF_MERGE -> activePdfDocToolKey = PdfDocToolId.PDF_MERGER.key
+            com.example.model.FmCrossToolAction.PDF_SPLIT -> activePdfDocToolKey = PdfDocToolId.PDF_SPLITTER.key
+            com.example.model.FmCrossToolAction.PDF_EXTRACT_TEXT -> activePdfDocToolKey = PdfDocToolId.PDF_TEXT_EXTRACTOR.key
+            com.example.model.FmCrossToolAction.PDF_OCR -> activePdfDocToolKey = PdfDocToolId.PDF_OCR_SCANNER.key
+            com.example.model.FmCrossToolAction.PDF_METADATA -> activePdfDocToolKey = PdfDocToolId.PDF_METADATA_EDITOR.key
+            com.example.model.FmCrossToolAction.PDF_COMPARE -> activePdfDocToolKey = PdfDocToolId.PDF_COMPARE.key
+            com.example.model.FmCrossToolAction.BACKUP_CHANGELOGS -> {
+                showBackupChangelogs = true
+            }
+            com.example.model.FmCrossToolAction.IBACKUP_CONVERTER -> {
+                viewModel.selectToolTab(ActiveToolTab.IBACKUP_CONVERTER)
+            }
+            com.example.model.FmCrossToolAction.FLAG_ANALYSIS -> {
+                viewModel.selectToolTab(ActiveToolTab.FLAG_ANALYSIS)
+            }
+            com.example.model.FmCrossToolAction.BACKUP_MAKER -> {
+                viewModel.selectToolTab(ActiveToolTab.BACKUP_FILE_MAKER)
+            }
+            com.example.model.FmCrossToolAction.BACKUP_MERGE -> {
+                viewModel.selectToolTab(ActiveToolTab.BACKUP_MERGE_TOOL)
+            }
+            com.example.model.FmCrossToolAction.MAPPING_COMPARATOR -> {
+                viewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARATOR_BACKUP_UPDATER)
+            }
+        }
+    }
 
     if (showBackupChangelogs) {
         BackupChangelogsScreen(
@@ -182,10 +257,16 @@ fun ToolsScreen(
     }
 
     if (activePdfDocTool != null) {
+        val routedPdf = pendingFilePayload?.takeIf {
+            activePdfDocTool == PdfDocToolId.PDF_READER_PRO &&
+                it.action == com.example.model.FmCrossToolAction.PDF_READER
+        }
         PdfDocToolsRouter(
             toolId = activePdfDocTool,
             onBack = { activePdfDocToolKey = null },
-            modifier = modifier
+            modifier = modifier,
+            initialPdfUri = routedPdf?.uri,
+            initialPdfRequestId = routedPdf?.requestId ?: 0L
         )
         return
     }

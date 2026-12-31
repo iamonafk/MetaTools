@@ -32,16 +32,16 @@ class AdvancedToolsTest {
     @Test
     fun catalogHasAll60UniqueToolsAcross7Categories() {
         val all = AdvancedToolCatalog.allTools
-        assertEquals("Expected exactly 60 advanced tools", 60, all.size)
+        assertEquals("Expected 61 advanced tools (60 core + JSON Viewer Pro)", 61, all.size)
         assertEquals("Expected 7 advanced tool categories", 7, AdvancedToolCategory.entries.size)
 
-        assertEquals("Tool keys must be strictly unique", 60, all.map { it.key }.toSet().size)
-        assertEquals("Tool titles must be strictly unique", 60, all.map { it.title }.toSet().size)
+        assertEquals("Tool keys must be strictly unique", 61, all.map { it.key }.toSet().size)
+        assertEquals("Tool titles must be strictly unique", 61, all.map { it.title }.toSet().size)
 
         val expectedCounts = mapOf(
             AdvancedToolCategory.METACONFIG_FLAGS to 5,
             AdvancedToolCategory.BACKUP_FILES to 5,
-            AdvancedToolCategory.JSON_DEV to 10,
+            AdvancedToolCategory.JSON_DEV to 11,
             AdvancedToolCategory.INSTAGRAM_RESEARCH to 10,
             AdvancedToolCategory.PRODUCTIVITY to 10,
             AdvancedToolCategory.ANDROID_SYSTEM to 10,

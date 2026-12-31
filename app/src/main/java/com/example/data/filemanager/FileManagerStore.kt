@@ -13,6 +13,7 @@ import com.example.model.FmSortDirection
 import com.example.model.FmSortField
 import com.example.model.FmTaskRecord
 import com.example.model.FmTaskStatus
+import com.example.model.FmTrashEntry
 import com.example.model.FmViewMode
 import org.json.JSONArray
 import org.json.JSONObject
@@ -33,6 +34,7 @@ class FileManagerStore(context: Context) {
     private val tasksFile = File(dir, "tasks.json")
     private val renamePresetsFile = File(dir, "rename_presets.json")
     private val orgRulesFile = File(dir, "org_rules.json")
+    private val trashManifestFile = File(dir, "trash_manifest.json")
 
     private fun writeAtomic(file: File, content: String) {
         val tmp = File(dir, "${file.name}.tmp")
@@ -344,6 +346,39 @@ class FileManagerStore(context: Context) {
         FmOrgRule(name = "Move Archives to Archives", matchCategory = FmCategory.ARCHIVES, targetSubfolderName = "Archives"),
         FmOrgRule(name = "Move Images to Images", matchCategory = FmCategory.IMAGES, targetSubfolderName = "Images")
     )
+
+    // --- Trash Manifest (Original Path Preservation) ---
+
+    fun loadTrashManifest(): List<FmTrashEntry> = runCatching {
+        if (!trashManifestFile.exists()) return emptyList()
+        val arr = JSONArray(trashManifestFile.readText(Charsets.UTF_8))
+        (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            FmTrashEntry(
+                trashPath = o.optString("trashPath"),
+                originalPath = o.optString("originalPath"),
+                name = o.optString("name"),
+                isDirectory = o.optBoolean("isDirectory", false),
+                sizeBytes = o.optLong("sizeBytes", 0L),
+                deletedAtMs = o.optLong("deletedAtMs", 0L)
+            )
+        }.filter { it.trashPath.isNotBlank() && it.originalPath.isNotBlank() }
+    }.getOrDefault(emptyList())
+
+    fun saveTrashManifest(entries: List<FmTrashEntry>) {
+        val arr = JSONArray()
+        entries.take(500).forEach { e ->
+            arr.put(JSONObject().apply {
+                put("trashPath", e.trashPath)
+                put("originalPath", e.originalPath)
+                put("name", e.name)
+                put("isDirectory", e.isDirectory)
+                put("sizeBytes", e.sizeBytes)
+                put("deletedAtMs", e.deletedAtMs)
+            })
+        }
+        writeAtomic(trashManifestFile, arr.toString())
+    }
 
     private fun jsonList(arr: JSONArray?): List<String> {
         if (arr == null) return emptyList()

@@ -1,9 +1,15 @@
 package com.example.ui.screens.tools
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.filemanager.MetaToolsFileRouter
 import com.example.model.AdvancedToolId
+import com.example.model.FmCrossToolAction
+import com.example.ui.screens.jsonviewer.JsonViewerScreen
 import com.example.ui.screens.qr.AdvancedQrGeneratorScreen
+import com.example.viewmodel.ActiveToolTab
 import com.example.viewmodel.MetaToolsViewModel
 
 @Composable
@@ -29,7 +35,26 @@ fun AdvancedToolsRouter(
         AdvancedToolId.BINARY_FILE_INSPECTOR -> BinaryFileInspectorScreen(toolId, onBack, modifier)
         AdvancedToolId.DUPLICATE_FILE_FINDER -> DuplicateFileFinderScreen(toolId, onBack, modifier)
 
-        // 3. JSON & Developer Utilities (10)
+        // 3. JSON & Developer Utilities (11)
+        AdvancedToolId.JSON_VIEWER_PRO -> {
+            val pending by MetaToolsFileRouter.pendingPayload.collectAsStateWithLifecycle()
+            JsonViewerScreen(
+                initialPayload = pending?.takeIf {
+                    it.action == FmCrossToolAction.JSON_VIEWER || it.action == FmCrossToolAction.JSON_TREE
+                },
+                onPayloadConsumed = { reqId -> MetaToolsFileRouter.consume(reqId) },
+                onOpenBackupTool = { action, title, _ ->
+                    onBack()
+                    when (action) {
+                        FmCrossToolAction.FLAG_ANALYSIS -> metaToolsViewModel.selectToolTab(ActiveToolTab.FLAG_ANALYSIS)
+                        FmCrossToolAction.BACKUP_MERGE -> metaToolsViewModel.selectToolTab(ActiveToolTab.BACKUP_MERGE_TOOL)
+                        FmCrossToolAction.MAPPING_COMPARATOR -> metaToolsViewModel.selectToolTab(ActiveToolTab.MAPPING_COMPARATOR_BACKUP_UPDATER)
+                        else -> Unit
+                    }
+                },
+                onBack = onBack
+            )
+        }
         AdvancedToolId.JSON_FORMATTER -> JsonFormatterScreen(toolId, onBack, modifier)
         AdvancedToolId.JSON_PATH_FINDER -> JsonPathFinderScreen(toolId, onBack, modifier)
         AdvancedToolId.JSON_SCHEMA_GENERATOR -> JsonSchemaGeneratorScreen(toolId, onBack, modifier)

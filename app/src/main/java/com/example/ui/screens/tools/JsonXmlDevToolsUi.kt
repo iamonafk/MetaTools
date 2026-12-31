@@ -69,6 +69,16 @@ fun JsonFormatterScreen(toolId: AdvancedToolId, onBack: () -> Unit, modifier: Mo
     var status by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
 
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        val payload = com.example.data.filemanager.MetaToolsFileRouter.pendingPayload.value
+        if (payload?.action == com.example.model.FmCrossToolAction.JSON_FORMATTER) {
+            com.example.data.filemanager.MetaToolsFileRouter.consume(payload.requestId)
+            withContext(Dispatchers.IO) { com.example.data.filemanager.MetaToolsFileRouter.readTextSafe(context, payload) }
+                .onSuccess { input = it; status = "Loaded ${payload.displayName}." }
+                .onFailure { error = it.message }
+        }
+    }
+
     fun applyTransform(next: String, label: String) {
         undoStack = undoStack + input
         redoStack = emptyList()
@@ -199,9 +209,19 @@ fun JsonSchemaGeneratorScreen(toolId: AdvancedToolId, onBack: () -> Unit, modifi
 @Composable
 fun JsonValidatorProScreen(toolId: AdvancedToolId, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val theme = LocalMetaTheme.current
+    val context = LocalContext.current
     var raw by remember { mutableStateOf("") }
     var schema by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<JsonValidationResult?>(null) }
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        val payload = com.example.data.filemanager.MetaToolsFileRouter.pendingPayload.value
+        if (payload?.action == com.example.model.FmCrossToolAction.JSON_VALIDATOR) {
+            com.example.data.filemanager.MetaToolsFileRouter.consume(payload.requestId)
+            withContext(Dispatchers.IO) { com.example.data.filemanager.MetaToolsFileRouter.readTextSafe(context, payload) }
+                .onSuccess { raw = it; result = JsonXmlDevToolsEngine.validateJsonPro(it, schema) }
+        }
+    }
 
     AdvancedToolScaffold(toolId, onBack, modifier) {
         ToolSectionCard("Validate Syntax, Structure & Schema") {
@@ -311,9 +331,20 @@ private fun RenderJsonTreeNode(
 @Composable
 fun JsonCompareScreen(toolId: AdvancedToolId, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val theme = LocalMetaTheme.current
+    val context = LocalContext.current
     var docTexts by remember { mutableStateOf(listOf("", "")) }
     var diffs by remember { mutableStateOf<List<JsonCompareEntry>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        val payload = com.example.data.filemanager.MetaToolsFileRouter.pendingPayload.value
+        if (payload?.action == com.example.model.FmCrossToolAction.JSON_COMPARE) {
+            com.example.data.filemanager.MetaToolsFileRouter.consume(payload.requestId)
+            withContext(Dispatchers.IO) { com.example.data.filemanager.MetaToolsFileRouter.readTextSafe(context, payload) }
+                .onSuccess { loaded -> docTexts = docTexts.toMutableList().also { it[0] = loaded } }
+                .onFailure { error = it.message }
+        }
+    }
 
     AdvancedToolScaffold(toolId, onBack, modifier, errorMessage = error, onDismissMessages = { error = null }) {
         ToolSectionCard("Multi-Document JSON Compare", "Compare 2 or more JSON documents against Document 1 (baseline).") {
@@ -361,6 +392,21 @@ fun XmlViewerScreen(toolId: AdvancedToolId, onBack: () -> Unit, modifier: Modifi
     var search by remember { mutableStateOf("") }
     var showRaw by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        val payload = com.example.data.filemanager.MetaToolsFileRouter.pendingPayload.value
+        if (payload?.action == com.example.model.FmCrossToolAction.XML_VIEWER) {
+            com.example.data.filemanager.MetaToolsFileRouter.consume(payload.requestId)
+            withContext(Dispatchers.IO) { com.example.data.filemanager.MetaToolsFileRouter.readTextSafe(context, payload) }
+                .onSuccess { loaded ->
+                    raw = loaded
+                    JsonXmlDevToolsEngine.parseXmlTree(loaded).onSuccess { (root, _) ->
+                        tree = root; formatted = JsonXmlDevToolsEngine.formatXml(root); error = null
+                    }.onFailure { error = it.message }
+                }
+                .onFailure { error = it.message }
+        }
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { scope.launch { withContext(Dispatchers.IO) { readUriTextSafe(context, it) }.onSuccess { raw = it }.onFailure { error = it.message } } }
@@ -422,6 +468,16 @@ fun XmlToJsonScreen(toolId: AdvancedToolId, onBack: () -> Unit, modifier: Modifi
     var notes by remember { mutableStateOf<List<String>>(emptyList()) }
     var status by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        val payload = com.example.data.filemanager.MetaToolsFileRouter.pendingPayload.value
+        if (payload?.action == com.example.model.FmCrossToolAction.XML_TO_JSON) {
+            com.example.data.filemanager.MetaToolsFileRouter.consume(payload.requestId)
+            withContext(Dispatchers.IO) { com.example.data.filemanager.MetaToolsFileRouter.readTextSafe(context, payload) }
+                .onSuccess { loaded -> raw = loaded; status = "Loaded ${payload.displayName}." }
+                .onFailure { error = it.message }
+        }
+    }
 
     AdvancedToolScaffold(toolId, onBack, modifier, statusMessage = status, errorMessage = error, onDismissMessages = { status = null; error = null }) {
         ToolSectionCard("Convert XML to JSON") {

@@ -40,6 +40,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,13 +55,19 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
+import com.example.data.filemanager.FileManagerPermissionHelper
 import com.example.data.filemanager.FileManagerStorageEngine
 import com.example.model.FmCrossToolAction
 import com.example.model.FmItem
 import com.example.model.FmTab
+import com.example.ui.icons.SolarBoldIcons
+import com.example.ui.icons.SolarIcon
 import com.example.ui.theme.LocalMetaTheme
 import com.example.viewmodel.FileManagerViewModel
 
@@ -76,11 +83,36 @@ fun FileManagerRootOverlay(
     fileManagerViewModel: FileManagerViewModel = viewModel()
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val theme = LocalMetaTheme.current
     val state by fileManagerViewModel.state.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) {
         fileManagerViewModel.ensureInitialized()
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    fileManagerViewModel.onPermissionsChanged()
+                    fileManagerViewModel.startLiveObservers()
+                }
+                Lifecycle.Event.ON_PAUSE -> fileManagerViewModel.stopLiveObservers()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            fileManagerViewModel.stopLiveObservers()
+        }
+    }
+
+    val mediaPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        fileManagerViewModel.onPermissionsChanged()
     }
 
     val safTreeLauncher = rememberLauncherForActivityResult(
@@ -93,6 +125,17 @@ fun FileManagerRootOverlay(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) fileManagerViewModel.importFileViaPicker(uri)
+    }
+
+    val grantAllFilesAccess: () -> Unit = {
+        val opened = FileManagerPermissionHelper.openAllFilesAccessSettings(context)
+        if (!opened) {
+            Toast.makeText(context, "Open Android Settings → Apps → MetaTools → Permissions to grant storage access.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    val requestMediaAccess: () -> Unit = {
+        mediaPermissionLauncher.launch(FileManagerPermissionHelper.requiredRuntimeMediaPermissions())
     }
 
     fun shareItems(items: List<FmItem>) {
@@ -179,7 +222,7 @@ fun FileManagerRootOverlay(
                         },
                         modifier = Modifier.size(48.dp).testTag("fm_back_button")
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = theme.textPrimary)
+                        SolarIcon(SolarBoldIcons.ArrowLeft, "Back", theme.textPrimary)
                     }
                     Icon(
                         painter = painterResource(id = R.drawable.ic_file_manager),
@@ -196,8 +239,11 @@ fun FileManagerRootOverlay(
                         fontWeight = FontWeight.Bold
                     )
                 }
+                IconButton(onClick = { fileManagerViewModel.rebuildFullIndex() }, modifier = Modifier.size(48.dp).testTag("fm_header_refresh")) {
+                    SolarIcon(SolarBoldIcons.Refresh, "Rescan storage", theme.accent, 20.dp)
+                }
                 IconButton(onClick = onClose, modifier = Modifier.size(48.dp).testTag("fm_close_button")) {
-                    Icon(Icons.Default.Close, "Close File Manager", tint = theme.textSecondary)
+                    SolarIcon(SolarBoldIcons.Close, "Close File Manager", theme.textSecondary)
                 }
             }
             HorizontalDivider(color = theme.border)
@@ -313,6 +359,8 @@ fun FileManagerRootOverlay(
                             state = state,
                             onOpenVolume = { vol -> fileManagerViewModel.navigateToDirectory(vol.rootPath, vol.isSafTree, vol.label, resetBreadcrumbs = true) },
                             onRemoveSafVolume = { fileManagerViewModel.removeSafTreeUri(it) },
+                            onGrantAllFilesAccess = grantAllFilesAccess,
+                            onRequestMediaAccess = requestMediaAccess,
                             onGrantSafFolder = { safTreeLauncher.launch(null) },
                             onImportFile = { importFileLauncher.launch(arrayOf("*/*")) },
                             onOpenCategory = { fileManagerViewModel.openCategory(it) },
@@ -320,7 +368,8 @@ fun FileManagerRootOverlay(
                             onOpenTrash = { fileManagerViewModel.openTrash() },
                             onOpenPath = { path, isSaf, label -> fileManagerViewModel.navigateToDirectory(path, isSaf, label, resetBreadcrumbs = true) },
                             onInspectFile = { fileManagerViewModel.inspectItem(it) },
-                            onRefresh = { fileManagerViewModel.refreshDashboardAndListing() }
+                            onLaunchCrossTool = onLaunchCrossTool,
+                            onRefresh = { fileManagerViewModel.rebuildFullIndex() }
                         )
                     }
                     state.activeTab == FmTab.BROWSER -> {
@@ -329,6 +378,14 @@ fun FileManagerRootOverlay(
                             onNavigateBreadcrumb = { path, isSaf, label -> fileManagerViewModel.navigateToDirectory(path, isSaf, label) },
                             onOpenItem = { item -> fileManagerViewModel.navigateToDirectory(item.pathOrUri, item.isSafUri, item.name) },
                             onInspectItem = { fileManagerViewModel.inspectItem(it) },
+                            onLaunchCrossTool = onLaunchCrossTool,
+                            onSystemOpenWith = { fileManagerViewModel.openSystemAppChooser(it) },
+                            onInspectArchive = { fileManagerViewModel.inspectArchive(it) },
+                            onExtractArchive = { fileManagerViewModel.extractArchive(it) },
+                            onVerifyArchive = { fileManagerViewModel.verifyArchive(it) },
+                            onCalculateFolderSize = { fileManagerViewModel.calculateFolderSize(it) },
+                            onCreateShortcut = { fileManagerViewModel.createFolderShortcut(it) },
+                            onRestoreTrash = { fileManagerViewModel.restoreTrashItems(it) },
                             onToggleSelect = { fileManagerViewModel.toggleSelect(it) },
                             onSelectAll = { fileManagerViewModel.selectAll() },
                             onClearSelection = { fileManagerViewModel.clearSelection() },
@@ -350,7 +407,7 @@ fun FileManagerRootOverlay(
                             onSaveFolderMeta = { fileManagerViewModel.saveFolderMeta(it) },
                             onUpdateViewMode = { fileManagerViewModel.updateViewMode(it) },
                             onUpdateSort = { f, d -> fileManagerViewModel.updateSort(f, d) },
-                            onRefresh = { fileManagerViewModel.refreshDashboardAndListing() },
+                            onRefresh = { fileManagerViewModel.refreshActiveFolderIncremental() },
                             onImportFile = { importFileLauncher.launch(arrayOf("*/*")) }
                         )
                     }
@@ -361,7 +418,10 @@ fun FileManagerRootOverlay(
                             onSaveSearch = { fileManagerViewModel.saveCurrentSearch(it) },
                             onDeleteSavedSearch = { fileManagerViewModel.deleteSavedSearch(it) },
                             onInspectItem = { fileManagerViewModel.inspectItem(it) },
-                            onOpenDirectory = { fileManagerViewModel.navigateToDirectory(it.pathOrUri, it.isSafUri, it.name) }
+                            onOpenDirectory = { fileManagerViewModel.navigateToDirectory(it.pathOrUri, it.isSafUri, it.name) },
+                            onLaunchCrossTool = onLaunchCrossTool,
+                            onSystemOpenWith = { fileManagerViewModel.openSystemAppChooser(it) },
+                            onShare = { shareItems(listOf(it)) }
                         )
                     }
                     state.activeTab == FmTab.ARCHIVES -> {
@@ -404,5 +464,14 @@ fun FileManagerRootOverlay(
                 }
             }
         }
+    }
+
+    state.calculatedFolderResult?.let { (name, count, bytes) ->
+        FmFolderSizeDialog(
+            name = name,
+            fileCount = count,
+            totalBytes = bytes,
+            onDismiss = { fileManagerViewModel.dismissCalculatedFolderResult() }
+        )
     }
 }

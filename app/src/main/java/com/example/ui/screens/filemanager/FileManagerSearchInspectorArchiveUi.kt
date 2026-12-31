@@ -94,10 +94,14 @@ fun FileManagerSearchView(
     onSaveSearch: (String) -> Unit,
     onDeleteSavedSearch: (String) -> Unit,
     onInspectItem: (FmItem) -> Unit,
-    onOpenDirectory: (FmItem) -> Unit
+    onOpenDirectory: (FmItem) -> Unit,
+    onLaunchCrossTool: (FmCrossToolAction, FmItem) -> Unit = { _, _ -> },
+    onSystemOpenWith: (FmItem) -> Unit = {},
+    onShare: (FmItem) -> Unit = {}
 ) {
     val theme = LocalMetaTheme.current
     val q = state.searchQuery
+    var openWithTarget by remember { mutableStateOf<FmItem?>(null) }
 
     Column(
         modifier = Modifier
@@ -109,7 +113,7 @@ fun FileManagerSearchView(
             value = q.queryText,
             onValueChange = { onUpdateQuery(q.copy(queryText = it, discoveryMode = "NONE")) },
             label = { Text("Search names, extensions, or text content") },
-            leadingIcon = { Icon(Icons.Default.Search, null) },
+            leadingIcon = { com.example.ui.icons.SolarIcon(com.example.ui.icons.SolarBoldIcons.Search, null, theme.textSecondary, 20.dp) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth().testTag("fm_search_input")
         )
@@ -126,7 +130,7 @@ fun FileManagerSearchView(
                 onClick = { onSaveSearch(q.queryText.ifBlank { q.discoveryMode.ifBlank { "Filter" } }) },
                 modifier = Modifier.align(Alignment.CenterVertically)
             ) {
-                Icon(Icons.Default.Bookmark, null, Modifier.size(16.dp))
+                com.example.ui.icons.SolarIcon(com.example.ui.icons.SolarBoldIcons.Bookmark, null, theme.accent, 16.dp)
                 Spacer(Modifier.width(4.dp))
                 Text("Save")
             }
@@ -179,14 +183,18 @@ fun FileManagerSearchView(
             Text("${state.searchResults.size} matching item(s)", color = theme.textSecondary, fontSize = theme.scaledSp(12f))
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 items(state.searchResults, key = { it.id }) { item ->
+                    var menuOpen by remember { mutableStateOf(false) }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { if (item.isDirectory) onOpenDirectory(item) else onInspectItem(item) }
-                            .padding(vertical = 10.dp),
+                            .padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(fmCategoryIcon(item.category), null, tint = theme.accent, modifier = Modifier.size(20.dp))
+                        com.example.ui.icons.SolarIcon(
+                            if (item.isDirectory) com.example.ui.icons.SolarBoldIcons.FolderBold else fmCategoryIcon(item.category),
+                            null, theme.accent, 22.dp
+                        )
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(item.name, color = theme.textPrimary, fontSize = theme.scaledSp(13.5f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -195,11 +203,55 @@ fun FileManagerSearchView(
                                 color = theme.textSecondary, fontSize = theme.scaledSp(11f), maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
                         }
+                        Box {
+                            IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(48.dp)) {
+                                com.example.ui.icons.SolarIcon(com.example.ui.icons.SolarBoldIcons.MoreDots, "Item actions", theme.textTertiary, 18.dp)
+                            }
+                            FileContextMenuDropdown(
+                                expanded = menuOpen,
+                                item = item,
+                                isPinned = item.pathOrUri in state.prefs.pinnedPaths,
+                                isFavorite = item.pathOrUri in state.prefs.favoritePaths,
+                                isInTrash = item.pathOrUri.contains("/.trash/"),
+                                onDismiss = { menuOpen = false },
+                                onOpen = { onOpenDirectory(item) },
+                                onInspect = { onInspectItem(item) },
+                                onOpenWithDialog = { openWithTarget = item },
+                                onLaunchCrossTool = onLaunchCrossTool,
+                                onSystemOpenWith = { onSystemOpenWith(item) },
+                                onRename = {},
+                                onCopy = {},
+                                onMove = {},
+                                onDuplicate = {},
+                                onCompressZip = {},
+                                onInspectArchive = {},
+                                onExtractArchive = {},
+                                onVerifyArchive = {},
+                                onCalculateFolderSize = {},
+                                onCreateShortcut = {},
+                                onTogglePin = {},
+                                onToggleFavorite = {},
+                                onEditNote = {},
+                                onShare = { onShare(item) },
+                                onRestore = {},
+                                onDelete = {},
+                                showMutationActions = false
+                            )
+                        }
                     }
                     HorizontalDivider(color = theme.border.copy(alpha = 0.4f))
                 }
             }
         }
+    }
+
+    openWithTarget?.let { target ->
+        OpenWithChooserDialog(
+            item = target,
+            onDismiss = { openWithTarget = null },
+            onSelectMetaTool = { action -> openWithTarget = null; onLaunchCrossTool(action, target) },
+            onSelectSystemApp = { openWithTarget = null; onSystemOpenWith(target) }
+        )
     }
 }
 

@@ -132,7 +132,14 @@ enum class AdvancedToolId(
         "duplicate file finder sha256 identical hash review delete"
     ),
 
-    // 3. JSON & Developer Utilities (10)
+    // 3. JSON & Developer Utilities (11)
+    JSON_VIEWER_PRO(
+        "json_viewer_pro", AdvancedToolCategory.JSON_DEV,
+        "JSON Viewer Pro",
+        "Dedicated high-speed JSON viewer & editor with lazy tree, raw line numbers, path search, validation, diagnostics, schema, and CSV/XML export.",
+        "Open any JSON or MetaConfig backup directly from File Manager, Android Open With, clipboard, or file picker. Features 320+ capabilities across virtualized tree navigation, advanced search & regex filters, JSONPath jumping, duplicate-key diagnostics, formatting, sorting, Draft-07 schema checks, stats, and CSV/XML conversion.",
+        "json viewer pro tree editor backup metaconfig path search validate format minify schema csv xml"
+    ),
     JSON_FORMATTER(
         "json_formatter", AdvancedToolCategory.JSON_DEV,
         "JSON Formatter",

@@ -2,14 +2,24 @@ package com.example.viewmodel
 
 import android.app.Application
 import android.content.Intent
+import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.os.FileObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.filemanager.FileManagerFormatIntelligence
+import com.example.data.filemanager.FileManagerPermissionHelper
 import com.example.data.filemanager.FileManagerStorageEngine
 import com.example.data.filemanager.FileManagerStore
+import com.example.data.filemanager.StorageAccessLevel
+import com.example.data.filemanager.StorageAccessStatus
 import com.example.model.FmArchiveEntry
 import com.example.model.FmBatchRenameRule
 import com.example.model.FmBreadcrumb
@@ -30,10 +40,12 @@ import com.example.model.FmStorageVolume
 import com.example.model.FmTab
 import com.example.model.FmTaskRecord
 import com.example.model.FmTaskStatus
+import com.example.model.FmTrashEntry
 import com.example.model.FmUndoAction
 import com.example.model.FmViewMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -75,6 +87,24 @@ data class FmUiState(
     val undoStack: List<FmUndoAction> = emptyList(),
     val renamePresets: List<FmBatchRenameRule> = emptyList(),
     val orgRules: List<FmOrgRule> = emptyList(),
+    val accessStatus: StorageAccessStatus = StorageAccessStatus(
+        level = StorageAccessLevel.SAF_AND_WORKSPACE,
+        hasAllFilesAccess = false,
+        hasLegacyReadWrite = false,
+        hasMediaImages = false,
+        hasMediaVideo = false,
+        hasMediaAudio = false,
+        canBrowseDeviceRoot = false,
+        needsAllFilesSettingsFlow = true,
+        explanation = "Checking Android storage access...",
+        policyNote = ""
+    ),
+    val quickLocations: List<FmItem> = emptyList(),
+    val trashManifest: List<FmTrashEntry> = emptyList(),
+    val folderSizeCache: Map<String, Pair<Int, Long>> = emptyMap(),
+    val calculatedFolderResult: Triple<String, Int, Long>? = null, // name, fileCount, totalBytes
+    val lastScanDurationMs: Long = 0L,
+    val indexLastUpdatedMs: Long = 0L,
     val isLoading: Boolean = false,
     val statusMessage: String? = null,
     val errorMessage: String? = null
@@ -91,6 +121,10 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
     private var scanJob: Job? = null
     private var searchJob: Job? = null
     private var analysisJob: Job? = null
+    private var observerDebounceJob: Job? = null
+    private var mediaObserver: ContentObserver? = null
+    private var activeFileObserver: FileObserver? = null
+    private var observedDirPath: String? = null
     private var initialized = false
 
     fun ensureInitialized() {
@@ -98,22 +132,153 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
         initialized = true
         FileManagerStorageEngine.ensureDefaultWorkspaceFolders(ctx)
         val prefs = store.loadPrefs()
-        val wsPath = FileManagerStorageEngine.workspaceRoot(ctx).absolutePath
+        val access = FileManagerPermissionHelper.inspectStatus(ctx)
+        val extRoot = runCatching { Environment.getExternalStorageDirectory() }.getOrNull()
+        val startDir = if (access.canBrowseDeviceRoot && extRoot != null && extRoot.exists()) {
+            extRoot.absolutePath to "Internal Storage"
+        } else {
+            FileManagerStorageEngine.workspaceRoot(ctx).absolutePath to "Workspace"
+        }
         _state.update {
             it.copy(
                 prefs = prefs,
+                accessStatus = access,
                 isLocked = prefs.lockEnabled && prefs.lockPinHash.isNotBlank(),
-                currentPathOrUri = wsPath,
+                currentPathOrUri = startDir.first,
                 currentIsSaf = false,
-                breadcrumbs = listOf(FmBreadcrumb("Workspace", wsPath, false)),
+                breadcrumbs = listOf(FmBreadcrumb(startDir.second, startDir.first, false)),
                 savedSearches = store.loadSavedSearches(),
                 folderMetaMap = store.loadFolderMetaMap(),
                 tasks = store.loadTasks(),
                 renamePresets = store.loadRenamePresets(),
-                orgRules = store.loadOrgRules()
+                orgRules = store.loadOrgRules(),
+                trashManifest = store.loadTrashManifest(),
+                quickLocations = FileManagerStorageEngine.listExternalQuickLocations(ctx)
             )
         }
+        registerMediaObserver()
         refreshDashboardAndListing()
+    }
+
+    /**
+     * Re-checks Android storage permissions on Activity resume or after Settings return.
+     * Automatically rescans & navigates to device root if access was just granted.
+     */
+    fun onPermissionsChanged() {
+        if (!initialized) {
+            ensureInitialized()
+            return
+        }
+        val prev = _state.value.accessStatus
+        val latest = FileManagerPermissionHelper.inspectStatus(ctx)
+        _state.update {
+            it.copy(
+                accessStatus = latest,
+                quickLocations = FileManagerStorageEngine.listExternalQuickLocations(ctx)
+            )
+        }
+        val newlyGranted = (!prev.canBrowseDeviceRoot && latest.canBrowseDeviceRoot) ||
+            (!prev.hasAnyMediaPermission && latest.hasAnyMediaPermission)
+        if (newlyGranted) {
+            if (latest.canBrowseDeviceRoot) {
+                val extRoot = runCatching { Environment.getExternalStorageDirectory() }.getOrNull()
+                if (extRoot != null && _state.value.currentPathOrUri == FileManagerStorageEngine.workspaceRoot(ctx).absolutePath) {
+                    _state.update {
+                        it.copy(
+                            currentPathOrUri = extRoot.absolutePath,
+                            currentIsSaf = false,
+                            breadcrumbs = listOf(FmBreadcrumb("Internal Storage", extRoot.absolutePath, false))
+                        )
+                    }
+                }
+            }
+            postStatus("Storage access granted — scanning device files automatically.")
+            rebuildFullIndex()
+        } else if (prev.hasAllFilesAccess && !latest.hasAllFilesAccess) {
+            postError("All Files Access was revoked in Android Settings. Showing limited accessible storage.")
+            rebuildFullIndex()
+        }
+    }
+
+    fun startLiveObservers() {
+        registerMediaObserver()
+        val st = _state.value
+        if (!st.currentIsSaf && st.currentPathOrUri.isNotBlank()) {
+            watchLocalDirectory(st.currentPathOrUri)
+        }
+    }
+
+    fun stopLiveObservers() {
+        stopFileObserver()
+        mediaObserver?.let { obs ->
+            runCatching { ctx.contentResolver.unregisterContentObserver(obs) }
+        }
+        mediaObserver = null
+    }
+
+    private fun registerMediaObserver() {
+        if (mediaObserver != null) return
+        val handler = Handler(Looper.getMainLooper())
+        val obs = object : ContentObserver(handler) {
+            override fun onChange(selfChange: Boolean) {
+                scheduleIncrementalRefresh()
+            }
+        }
+        runCatching {
+            ctx.contentResolver.registerContentObserver(
+                MediaStore.Files.getContentUri("external"),
+                true,
+                obs
+            )
+            mediaObserver = obs
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun watchLocalDirectory(path: String) {
+        if (observedDirPath == path && activeFileObserver != null) return
+        stopFileObserver()
+        val dir = File(path)
+        if (!dir.exists() || !dir.isDirectory || !dir.canRead()) return
+        val mask = FileObserver.CREATE or FileObserver.DELETE or FileObserver.MOVED_FROM or FileObserver.MOVED_TO
+        val observer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            object : FileObserver(dir, mask) {
+                override fun onEvent(event: Int, p: String?) {
+                    scheduleIncrementalRefresh()
+                }
+            }
+        } else {
+            object : FileObserver(dir.absolutePath, mask) {
+                override fun onEvent(event: Int, p: String?) {
+                    scheduleIncrementalRefresh()
+                }
+            }
+        }
+        runCatching {
+            observer.startWatching()
+            activeFileObserver = observer
+            observedDirPath = path
+        }
+    }
+
+    private fun stopFileObserver() {
+        runCatching { activeFileObserver?.stopWatching() }
+        activeFileObserver = null
+        observedDirPath = null
+    }
+
+    private fun scheduleIncrementalRefresh() {
+        observerDebounceJob?.cancel()
+        observerDebounceJob = viewModelScope.launch {
+            delay(800)
+            refreshActiveFolderIncremental()
+        }
+    }
+
+    override fun onCleared() {
+        stopLiveObservers()
+        observerDebounceJob?.cancel()
+        super.onCleared()
     }
 
     // --- Access Lock (Salted SHA-256) ---
@@ -252,7 +417,7 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
                     FmCategory.RECENT -> base.sortedByDescending { it.lastModifiedMs }.take(_state.value.prefs.recentLimit)
                     FmCategory.DOCUMENTS -> base.filter { it.category in setOf(FmCategory.PDF, FmCategory.OFFICE, FmCategory.TEXT) }
                     FmCategory.IMAGES, FmCategory.VIDEOS, FmCategory.AUDIO, FmCategory.DOWNLOADS -> {
-                        val msItems = FileManagerStorageEngine.queryMediaStoreCategory(ctx, category, limit = 250)
+                        val msItems = FileManagerStorageEngine.queryMediaStoreCategory(ctx, category, limit = 400)
                         val localItems = base.filter { it.category == category }
                         (localItems + msItems).distinctBy { "${it.name}_${it.sizeBytes}" }
                     }
@@ -262,6 +427,22 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
             }
             _state.update { it.copy(currentItems = items, isLoading = false) }
         }
+    }
+
+    fun navigateBackInHistory(): Boolean {
+        val prev = navHistory.removeLastOrNull() ?: return false
+        _state.update {
+            it.copy(
+                activeTab = FmTab.BROWSER,
+                activeCategoryFilter = null,
+                currentPathOrUri = prev.first,
+                currentIsSaf = prev.second,
+                breadcrumbs = listOf(FmBreadcrumb(prev.third, prev.first, prev.second)),
+                selectedIds = emptySet()
+            )
+        }
+        loadCurrentDirectory()
+        return true
     }
 
     // --- SAF Folder Grants ---
@@ -321,19 +502,36 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
 
     // --- Refresh & Scanning ---
 
+    fun refreshActiveFolderIncremental() {
+        val st = _state.value
+        if (st.activeCategoryFilter != null) {
+            openCategory(st.activeCategoryFilter)
+        } else {
+            loadCurrentDirectory()
+        }
+    }
+
+    fun rebuildFullIndex() {
+        refreshDashboardAndListing()
+    }
+
     fun refreshDashboardAndListing() {
         scanJob?.cancel()
         val prefs = _state.value.prefs
         scanJob = viewModelScope.launch {
             _state.update { it.copy(isLoading = true) }
-            val (volumes, indexed, breakdown) = withContext(Dispatchers.IO) {
+            val startMs = System.currentTimeMillis()
+            val (access, quick, volumes, indexed, breakdown) = withContext(Dispatchers.IO) {
+                val acc = FileManagerPermissionHelper.inspectStatus(ctx)
+                val ql = FileManagerStorageEngine.listExternalQuickLocations(ctx)
                 val vols = FileManagerStorageEngine.getStorageVolumes(ctx, prefs.safTreeUris)
                 val all = FileManagerStorageEngine.scanAllAccessibleFiles(
                     context = ctx,
                     safTreeUris = prefs.safTreeUris,
                     excludedPaths = prefs.excludedIndexPaths,
                     includeHidden = prefs.showHiddenFiles,
-                    maxItems = 5_000
+                    maxItems = 25_000,
+                    isCancelled = { scanJob?.isCancelled == true }
                 )
                 val files = all.filter { !it.isDirectory }
                 val counts = mutableMapOf<FmCategory, Pair<Int, Long>>()
@@ -353,13 +551,18 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
                         }
                         FmCategoryBreakdown(cat, pair.first, pair.second)
                     }
-                Triple(vols, all, bd)
+                ScanSnapshot(acc, ql, vols, all, bd)
             }
+            val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
             _state.update {
                 it.copy(
+                    accessStatus = access,
+                    quickLocations = quick,
                     volumes = volumes,
                     allIndexedItems = indexed,
                     categoryBreakdown = breakdown,
+                    lastScanDurationMs = elapsed,
+                    indexLastUpdatedMs = System.currentTimeMillis(),
                     isLoading = false
                 )
             }
@@ -367,16 +570,34 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
+    private data class ScanSnapshot(
+        val access: StorageAccessStatus,
+        val quickLocations: List<FmItem>,
+        val volumes: List<FmStorageVolume>,
+        val indexed: List<FmItem>,
+        val breakdown: List<FmCategoryBreakdown>
+    )
+
     fun loadCurrentDirectory() {
         val st = _state.value
         val showHidden = st.prefs.showHiddenFiles || st.currentPathOrUri.endsWith("/.trash")
+        if (!st.currentIsSaf && st.currentPathOrUri.isNotBlank()) {
+            watchLocalDirectory(st.currentPathOrUri)
+        } else {
+            stopFileObserver()
+        }
         viewModelScope.launch {
             _state.update { it.copy(isLoading = true, errorMessage = null) }
             val res = withContext(Dispatchers.IO) {
                 if (st.currentIsSaf) {
                     FileManagerStorageEngine.listSafDirectory(ctx, st.currentPathOrUri, showHidden)
                 } else {
-                    Result.success(FileManagerStorageEngine.listLocalDirectory(File(st.currentPathOrUri), showHidden))
+                    val dir = File(st.currentPathOrUri)
+                    if (!dir.exists() || !dir.canRead()) {
+                        Result.failure(IllegalStateException("Folder '${dir.name}' is not readable. Check Android storage permissions."))
+                    } else {
+                        Result.success(FileManagerStorageEngine.listLocalDirectory(dir, showHidden))
+                    }
                 }
             }
             res.onSuccess { list ->
@@ -578,18 +799,39 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
             val task = startTask("${if (permanent) "Delete" else "Trash"} ${items.size} item(s)", if (permanent) "Delete" else "Trash", items.size)
             var ok = 0
             var fail = 0
+            val newManifestEntries = mutableListOf<FmTrashEntry>()
+            val removedTrashPaths = mutableSetOf<String>()
             withContext(Dispatchers.IO) {
                 items.forEach { item ->
                     if (!permanent && !item.isSafUri && !item.pathOrUri.contains("/.trash/")) {
                         val tr = FileManagerStorageEngine.moveItemToTrash(ctx, item)
                         if (tr.isSuccess) {
-                            pushUndo(FmUndoAction(label = "Trash '${item.name}'", type = "TRASH_MOVE", sourcePath = item.pathOrUri, targetPath = tr.getOrThrow().absolutePath))
+                            val dest = tr.getOrThrow()
+                            newManifestEntries.add(
+                                FmTrashEntry(
+                                    trashPath = dest.absolutePath,
+                                    originalPath = item.pathOrUri,
+                                    name = item.name,
+                                    isDirectory = item.isDirectory,
+                                    sizeBytes = item.sizeBytes,
+                                    deletedAtMs = System.currentTimeMillis()
+                                )
+                            )
+                            pushUndo(FmUndoAction(label = "Trash '${item.name}'", type = "TRASH_MOVE", sourcePath = item.pathOrUri, targetPath = dest.absolutePath))
                             ok++
                         } else fail++
                     } else {
-                        if (FileManagerStorageEngine.deletePermanently(ctx, item).isSuccess) ok++ else fail++
+                        if (FileManagerStorageEngine.deletePermanently(ctx, item).isSuccess) {
+                            removedTrashPaths.add(item.pathOrUri)
+                            ok++
+                        } else fail++
                     }
                 }
+            }
+            if (newManifestEntries.isNotEmpty() || removedTrashPaths.isNotEmpty()) {
+                val updated = (newManifestEntries + _state.value.trashManifest.filter { it.trashPath !in removedTrashPaths }).take(500)
+                store.saveTrashManifest(updated)
+                _state.update { it.copy(trashManifest = updated) }
             }
             finishTask(task, if (fail == 0) FmTaskStatus.COMPLETED else FmTaskStatus.FAILED, ok, fail, "Processed $ok item(s)")
             postStatus(if (permanent) "Permanently deleted $ok item(s)." else "Moved $ok item(s) to recoverable Trash.")
@@ -597,6 +839,79 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
             refreshDashboardAndListing()
         }
     }
+
+    fun restoreTrashItems(items: List<FmItem>) {
+        if (items.isEmpty()) return
+        viewModelScope.launch {
+            var ok = 0
+            var fail = 0
+            val restoredTrashPaths = mutableSetOf<String>()
+            val manifestByTrash = _state.value.trashManifest.associateBy { it.trashPath }
+            withContext(Dispatchers.IO) {
+                items.forEach { item ->
+                    val entry = manifestByTrash[item.pathOrUri]
+                    val origPath = entry?.originalPath
+                        ?: File(FileManagerStorageEngine.workspaceRoot(ctx), "Documents/${item.name}").absolutePath
+                    val res = FileManagerStorageEngine.restoreFromTrash(ctx, File(item.pathOrUri), origPath)
+                    if (res.isSuccess) {
+                        restoredTrashPaths.add(item.pathOrUri)
+                        ok++
+                    } else fail++
+                }
+            }
+            if (restoredTrashPaths.isNotEmpty()) {
+                val updated = _state.value.trashManifest.filter { it.trashPath !in restoredTrashPaths }
+                store.saveTrashManifest(updated)
+                _state.update { it.copy(trashManifest = updated) }
+            }
+            postStatus("Restored $ok item(s)" + if (fail > 0) " ($fail failed)." else ".")
+            clearSelection()
+            refreshDashboardAndListing()
+        }
+    }
+
+    fun calculateFolderSize(item: FmItem) {
+        if (!item.isDirectory || item.isSafUri) return
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                FileManagerStorageEngine.calculateFolderSize(File(item.pathOrUri))
+            }
+            _state.update {
+                it.copy(
+                    folderSizeCache = it.folderSizeCache + (item.pathOrUri to res),
+                    calculatedFolderResult = Triple(item.name, res.first, res.second)
+                )
+            }
+        }
+    }
+
+    fun dismissCalculatedFolderResult() {
+        _state.update { it.copy(calculatedFolderResult = null) }
+    }
+
+    fun createFolderShortcut(item: FmItem) {
+        val ok = FileManagerStorageEngine.createFolderShortcut(ctx, item).getOrDefault(false)
+        if (ok) postStatus("Shortcut request sent to launcher for '${item.name}'.")
+        else postError("Your launcher does not support pinned folder shortcuts.")
+    }
+
+    fun openSystemAppChooser(item: FmItem) {
+        FileManagerStorageEngine.getShareableUri(ctx, item).onSuccess { uri ->
+            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, item.mimeType.ifBlank { "*/*" })
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            val chooser = Intent.createChooser(viewIntent, "Open '${item.name}' with…").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            runCatching { ctx.startActivity(chooser) }
+                .onFailure { postError("No external app found to open '${item.name}'.") }
+        }.onFailure {
+            postError("Unable to share URI for '${item.name}': ${it.message}")
+        }
+    }
+
+    fun isInTrash(pathOrUri: String): Boolean = pathOrUri.contains("/.trash/") || pathOrUri.endsWith("/.trash")
 
     fun undoLastAction() {
         val last = _state.value.undoStack.firstOrNull() ?: return
@@ -763,6 +1078,7 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
     fun runSearch(query: FmSearchQuery = _state.value.searchQuery) {
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
+            delay(180)
             _state.update { it.copy(isSearching = true) }
             val results = withContext(Dispatchers.IO) {
                 val base = if (query.currentFolderOnly) _state.value.currentItems else _state.value.allIndexedItems
