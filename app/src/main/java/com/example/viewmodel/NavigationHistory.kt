@@ -6,6 +6,11 @@ package com.example.viewmodel
  */
 enum class SettingsRouteTarget {
     ROOT,
+    THEME_VARIANTS,
+    PERSONALIZATION,
+    TOOLS_MANAGEMENT,
+    SETTINGS_MANAGEMENT,
+    CATEGORIES_MANAGEMENT,
     APP_UI_PRESET,
     THEMES_APPEARANCE,
     DISPLAY_PREFERENCES

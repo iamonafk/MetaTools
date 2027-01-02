@@ -69,12 +69,14 @@ import com.example.data.MetaToolsSharedUtils
 import com.example.data.RecentOperationEntry
 import com.example.data.theme.LocalAppUiPreset
 import com.example.data.theme.LocalAppUiPresetSpec
+import com.example.data.ui.LocalUiGovernance
 import com.example.ui.components.preset.NothingDottedDivider
 import com.example.ui.components.preset.PresetBrandHeroAccentBar
 import com.example.ui.components.preset.PresetSectionLabel
 import com.example.ui.components.preset.PresetStatCard
 import com.example.ui.components.preset.PresetSurfaceCard
 import com.example.ui.components.preset.PresetThemeDecorations
+import com.example.ui.icons.SolarBoldIcons
 import com.example.ui.theme.LocalMetaTheme
 import com.example.viewmodel.ActiveToolTab
 import com.example.viewmodel.AppTab
@@ -104,6 +106,7 @@ fun HomeScreen(
     val theme = LocalMetaTheme.current
     val preset = LocalAppUiPreset.current
     val spec = LocalAppUiPresetSpec.current
+    val uiGov = LocalUiGovernance.current
     val haptics = LocalHapticFeedback.current
     val hasPhoto = !theme.activePhoto.internalFilePath.isNullOrBlank()
     val cardColor = if (hasPhoto) theme.cardContainerColor().copy(alpha = 0.88f) else theme.cardContainerColor()
@@ -351,6 +354,7 @@ fun HomeScreen(
         }
 
         // 3. Workspace Overview (live metrics)
+        if (uiGov.homeShowStats) {
         PresetSectionLabel(title = "Workspace Overview")
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -359,14 +363,14 @@ fun HomeScreen(
             PresetStatCard(
                 label = "Universal Flags",
                 value = "$totalFlags",
-                icon = Icons.Default.Flag,
+                icon = SolarBoldIcons.Flag,
                 accentColor = theme.accent,
                 modifier = Modifier.weight(1f)
             )
             PresetStatCard(
                 label = "Sub-Flags",
                 value = "$totalSubFlags",
-                icon = Icons.Default.Tune,
+                icon = SolarBoldIcons.Sliders,
                 accentColor = theme.secondary,
                 modifier = Modifier.weight(1f)
             )
@@ -378,21 +382,23 @@ fun HomeScreen(
             PresetStatCard(
                 label = "Categories",
                 value = "$totalCategories",
-                icon = Icons.Default.Category,
+                icon = SolarBoldIcons.CategoryGrid,
                 accentColor = theme.secondary,
                 modifier = Modifier.weight(1f)
             )
             PresetStatCard(
-                label = "Active UI Style",
-                value = preset.shortName,
-                icon = Icons.Default.Layers,
+                label = "Theme Variant",
+                value = uiGov.themeVariant.displayName,
+                icon = SolarBoldIcons.Palette,
                 accentColor = theme.accent,
                 subtitle = if (theme.isLightSurface) "Light Mode" else "Dark Mode",
                 modifier = Modifier.weight(1f)
             )
         }
+        }
 
         // 4. Quick Access
+        if (uiGov.homeShowQuickActions) {
         PresetSectionLabel(title = "Quick Access")
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             HomeQuickAccessRow(
@@ -453,8 +459,10 @@ fun HomeScreen(
                 testTag = "home_go_to_comparator"
             )
         }
+        }
 
         // 5. Recent Activity (real local operations only)
+        if (uiGov.homeShowRecentActivity) {
         PresetSectionLabel(title = "Recent Activity")
         PresetSurfaceCard(
             tonalContainerColor = cardColor,
@@ -507,6 +515,7 @@ fun HomeScreen(
                     RecentActivityRow(entry = entry)
                 }
             }
+        }
         }
 
         // Hidden quick-access pin (only when enabled in Developer Options)

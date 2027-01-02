@@ -186,6 +186,12 @@ object ThemeEngineController {
         refreshDiagnostics()
     }
 
+    fun applyConfigDirectly(next: MetaThemeConfig, historyLabel: String = "Theme Variant Changed") {
+        _draftConfig.value = null
+        commitAppliedConfig(next, historyLabel)
+        refreshDiagnostics()
+    }
+
     private fun commitAppliedConfig(next: MetaThemeConfig, historyLabel: String) {
         val prev = _appliedConfig.value
         if (prev != next) {

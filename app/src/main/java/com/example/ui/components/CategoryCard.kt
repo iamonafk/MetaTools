@@ -38,9 +38,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.theme.LocalAppUiPresetSpec
+import com.example.data.ui.LocalUiGovernance
 import com.example.model.FlagCategory
 import com.example.model.SubFlag
 import com.example.model.UniversalFlag
+import com.example.ui.components.telegram.SolarCategoryIconMapper
+import com.example.ui.icons.SolarIcon
 import com.example.ui.theme.LocalMetaTheme
 
 @Composable
@@ -94,19 +97,39 @@ fun CategoryCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Category Name aligned to left
-            Text(
-                text = category.name,
-                color = theme.textPrimary,
-                fontFamily = theme.fontCategoryHeader,
-                fontSize = theme.scaledSp(15f),
-                fontWeight = if (category.isAllFlagsSpecial || theme.config.fonts.boldCategoryHeaders) FontWeight.Bold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .testTag("category_title_${category.id}")
-            )
+            val showIcons = LocalUiGovernance.current.showCategoryIcons
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f, fill = false)
+            ) {
+                if (showIcons) {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(theme.accent.copy(alpha = 0.13f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        SolarIcon(
+                            icon = SolarCategoryIconMapper.forFlagCategory(category.name),
+                            contentDescription = null,
+                            tint = theme.accent,
+                            size = 17.dp
+                        )
+                    }
+                }
+                Text(
+                    text = category.name,
+                    color = theme.textPrimary,
+                    fontFamily = theme.fontCategoryHeader,
+                    fontSize = theme.scaledSp(15f),
+                    fontWeight = if (category.isAllFlagsSpecial || theme.config.fonts.boldCategoryHeaders) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("category_title_${category.id}")
+                )
+            }
 
             Spacer(modifier = Modifier.width(12.dp))
 
@@ -251,18 +274,39 @@ fun CategoryHeaderCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                text = category.name,
-                color = theme.textPrimary,
-                fontFamily = theme.fontCategoryHeader,
-                fontSize = theme.scaledSp(15f),
-                fontWeight = if (category.isAllFlagsSpecial || theme.config.fonts.boldCategoryHeaders) FontWeight.Bold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .testTag("category_title_${category.id}")
-            )
+            val showIcons = LocalUiGovernance.current.showCategoryIcons
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f, fill = false)
+            ) {
+                if (showIcons) {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(theme.accent.copy(alpha = 0.13f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        SolarIcon(
+                            icon = SolarCategoryIconMapper.forFlagCategory(category.name),
+                            contentDescription = null,
+                            tint = theme.accent,
+                            size = 17.dp
+                        )
+                    }
+                }
+                Text(
+                    text = category.name,
+                    color = theme.textPrimary,
+                    fontFamily = theme.fontCategoryHeader,
+                    fontSize = theme.scaledSp(15f),
+                    fontWeight = if (category.isAllFlagsSpecial || theme.config.fonts.boldCategoryHeaders) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("category_title_${category.id}")
+                )
+            }
 
             Spacer(modifier = Modifier.width(12.dp))
 

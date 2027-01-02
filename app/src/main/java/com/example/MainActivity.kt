@@ -75,6 +75,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         com.example.data.perf.DisplayRefreshController.applyOptimalRefreshRate(this)
         com.example.data.theme.AppUiPresetController.ensureInitialized(this)
+        com.example.data.ui.UiPreferencesRepository.ensureInitialized(this)
         handleIncomingIntent(intent)
 
         setContent {

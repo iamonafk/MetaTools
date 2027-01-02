@@ -82,18 +82,19 @@ import com.example.ui.components.preset.PresetSectionLabel
 import com.example.ui.components.preset.PresetStatCard
 import com.example.ui.components.preset.PresetSurfaceCard
 import com.example.ui.components.preset.PresetThemeDecorations
+import com.example.ui.icons.SolarBoldIcons
 import com.example.ui.theme.LocalMetaTheme
 import com.example.viewmodel.MetaToolsViewModel
 import java.io.File
 import java.util.Locale
 
 private val AVATAR_ICON_PRESETS: List<Pair<String, ImageVector>> = listOf(
-    "User" to Icons.Default.Person,
-    "Explorer" to Icons.Default.Explore,
-    "Builder" to Icons.Default.Build,
-    "Code" to Icons.Default.Code,
-    "Layers" to Icons.Default.Layers,
-    "Shield" to Icons.Default.Security
+    "User" to SolarBoldIcons.User,
+    "Explorer" to SolarBoldIcons.Compass,
+    "Builder" to SolarBoldIcons.Sliders,
+    "Code" to SolarBoldIcons.CodeBrackets,
+    "Layers" to SolarBoldIcons.Layers,
+    "Shield" to SolarBoldIcons.ShieldCheck
 )
 
 @Composable
@@ -165,9 +166,9 @@ fun ProfileScreen(
     val showProfileCard = matches(profile.displayName, profile.username, "profile", "avatar", "edit")
     val showStatsSection = matches("activity", "statistics", "backups", "flags", "mapping", "tools", "stats")
     val prefItems = listOf(
-        Triple("Appearance & Theme", "Customize colors, fonts & backgrounds", Icons.Default.Palette),
-        Triple("Active UI Preset", "${preset.displayName} • ${if (theme.isLightSurface) "Light" else "Dark"}", Icons.Default.ViewCarousel),
-        Triple("Display & Visual Preferences", "Manage layout density, borders & contrast", Icons.Default.Tune)
+        Triple("Appearance & Theme", "Customize colors, fonts & backgrounds", SolarBoldIcons.Palette),
+        Triple("Active UI Preset", "${preset.displayName} • ${if (theme.isLightSurface) "Light" else "Dark"}", SolarBoldIcons.Layers),
+        Triple("Display & Visual Preferences", "Manage layout density, borders & contrast", SolarBoldIcons.Sliders)
     ).filter { (t, s, _) -> matches(t, s, "preferences", "theme", "preset", "display", "appearance") }
     val showAbout = matches("about", "metatools", "version", versionName, "instagram metaconfig workspace")
 

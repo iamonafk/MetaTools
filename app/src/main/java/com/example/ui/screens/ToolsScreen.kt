@@ -97,6 +97,7 @@ import com.example.R
 import com.example.data.MappingChangelogEngine
 import com.example.data.tools.AdvancedToolCatalog
 import com.example.data.tools.AdvancedToolsStore
+import com.example.ui.screens.flagsdesign.FlagsDesignRootScreen
 import com.example.model.AdvancedToolId
 import com.example.model.ChangelogExportFormat
 import com.example.model.CompareMode
@@ -150,6 +151,7 @@ fun ToolsScreen(
     var showFeatureRegistry by rememberSaveable { mutableStateOf(false) }
     var showBackupChangelogs by rememberSaveable { mutableStateOf(false) }
     var showQrScanner by rememberSaveable { mutableStateOf(false) }
+    var showFlagsDesign by rememberSaveable { mutableStateOf(false) }
     var activePdfDocToolKey by rememberSaveable { mutableStateOf<String?>(null) }
     val activePdfDocTool = remember(activePdfDocToolKey) {
         activePdfDocToolKey?.let { key -> PdfDocToolId.entries.find { it.key == key } }
@@ -159,61 +161,56 @@ fun ToolsScreen(
         activeAdvancedToolKey?.let { key -> AdvancedToolId.entries.find { it.key == key } }
     }
     val hubContext = LocalContext.current
+    val uiGov by com.example.data.ui.UiPreferencesRepository.state.collectAsStateWithLifecycle()
+    var pendingDisabledTool by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    val launchAdvancedSafely: (AdvancedToolId) -> Unit = { toolId ->
+        if (toolId.key in uiGov.disabledToolKeys) {
+            pendingDisabledTool = toolId.title to {
+                com.example.data.ui.UiPreferencesRepository.setToolEnabled(toolId.key, true, hubContext)
+                AdvancedToolsStore.markToolOpened(hubContext, toolId)
+                activeAdvancedToolKey = toolId.key
+            }
+        } else {
+            AdvancedToolsStore.markToolOpened(hubContext, toolId)
+            activeAdvancedToolKey = toolId.key
+        }
+    }
+    val launchPdfSafely: (PdfDocToolId) -> Unit = { toolId ->
+        if (toolId.key in uiGov.disabledToolKeys) {
+            pendingDisabledTool = toolId.title to {
+                com.example.data.ui.UiPreferencesRepository.setToolEnabled(toolId.key, true, hubContext)
+                activePdfDocToolKey = toolId.key
+            }
+        } else {
+            activePdfDocToolKey = toolId.key
+        }
+    }
     val pendingFilePayload by com.example.data.filemanager.MetaToolsFileRouter.pendingPayload.collectAsStateWithLifecycle()
 
     LaunchedEffect(pendingFilePayload?.requestId) {
         val payload = pendingFilePayload ?: return@LaunchedEffect
         when (payload.action) {
             com.example.model.FmCrossToolAction.JSON_VIEWER,
-            com.example.model.FmCrossToolAction.JSON_TREE -> {
-                AdvancedToolsStore.markToolOpened(hubContext, AdvancedToolId.JSON_VIEWER_PRO)
-                activeAdvancedToolKey = AdvancedToolId.JSON_VIEWER_PRO.key
-            }
-            com.example.model.FmCrossToolAction.JSON_FORMATTER -> {
-                AdvancedToolsStore.markToolOpened(hubContext, AdvancedToolId.JSON_FORMATTER)
-                activeAdvancedToolKey = AdvancedToolId.JSON_FORMATTER.key
-            }
-            com.example.model.FmCrossToolAction.JSON_VALIDATOR -> {
-                AdvancedToolsStore.markToolOpened(hubContext, AdvancedToolId.JSON_VALIDATOR_PRO)
-                activeAdvancedToolKey = AdvancedToolId.JSON_VALIDATOR_PRO.key
-            }
-            com.example.model.FmCrossToolAction.JSON_COMPARE -> {
-                AdvancedToolsStore.markToolOpened(hubContext, AdvancedToolId.JSON_COMPARE)
-                activeAdvancedToolKey = AdvancedToolId.JSON_COMPARE.key
-            }
-            com.example.model.FmCrossToolAction.XML_VIEWER -> {
-                AdvancedToolsStore.markToolOpened(hubContext, AdvancedToolId.XML_VIEWER)
-                activeAdvancedToolKey = AdvancedToolId.XML_VIEWER.key
-            }
-            com.example.model.FmCrossToolAction.XML_TO_JSON -> {
-                AdvancedToolsStore.markToolOpened(hubContext, AdvancedToolId.XML_TO_JSON)
-                activeAdvancedToolKey = AdvancedToolId.XML_TO_JSON.key
-            }
-            com.example.model.FmCrossToolAction.MARKDOWN_EDITOR -> {
-                AdvancedToolsStore.markToolOpened(hubContext, AdvancedToolId.MARKDOWN_EDITOR)
-                activeAdvancedToolKey = AdvancedToolId.MARKDOWN_EDITOR.key
-            }
-            com.example.model.FmCrossToolAction.TXT_MANAGER -> {
-                activePdfDocToolKey = PdfDocToolId.TXT_MANAGER.key
-            }
-            com.example.model.FmCrossToolAction.DOC_CONVERTER -> {
-                activePdfDocToolKey = PdfDocToolId.DOC_FORMAT_CONVERTER.key
-            }
-            com.example.model.FmCrossToolAction.WORD_TO_PDF -> {
-                activePdfDocToolKey = PdfDocToolId.WORD_TO_PDF.key
-            }
-            com.example.model.FmCrossToolAction.IMAGE_TO_PDF -> {
-                activePdfDocToolKey = PdfDocToolId.IMAGE_TO_PDF.key
-            }
-            com.example.model.FmCrossToolAction.PDF_READER -> activePdfDocToolKey = PdfDocToolId.PDF_READER_PRO.key
-            com.example.model.FmCrossToolAction.PDF_EDITOR -> activePdfDocToolKey = PdfDocToolId.PDF_EDITOR.key
-            com.example.model.FmCrossToolAction.PDF_COMPRESS -> activePdfDocToolKey = PdfDocToolId.PDF_COMPRESSOR.key
-            com.example.model.FmCrossToolAction.PDF_MERGE -> activePdfDocToolKey = PdfDocToolId.PDF_MERGER.key
-            com.example.model.FmCrossToolAction.PDF_SPLIT -> activePdfDocToolKey = PdfDocToolId.PDF_SPLITTER.key
-            com.example.model.FmCrossToolAction.PDF_EXTRACT_TEXT -> activePdfDocToolKey = PdfDocToolId.PDF_TEXT_EXTRACTOR.key
-            com.example.model.FmCrossToolAction.PDF_OCR -> activePdfDocToolKey = PdfDocToolId.PDF_OCR_SCANNER.key
-            com.example.model.FmCrossToolAction.PDF_METADATA -> activePdfDocToolKey = PdfDocToolId.PDF_METADATA_EDITOR.key
-            com.example.model.FmCrossToolAction.PDF_COMPARE -> activePdfDocToolKey = PdfDocToolId.PDF_COMPARE.key
+            com.example.model.FmCrossToolAction.JSON_TREE -> launchAdvancedSafely(AdvancedToolId.JSON_VIEWER_PRO)
+            com.example.model.FmCrossToolAction.JSON_FORMATTER -> launchAdvancedSafely(AdvancedToolId.JSON_FORMATTER)
+            com.example.model.FmCrossToolAction.JSON_VALIDATOR -> launchAdvancedSafely(AdvancedToolId.JSON_VALIDATOR_PRO)
+            com.example.model.FmCrossToolAction.JSON_COMPARE -> launchAdvancedSafely(AdvancedToolId.JSON_COMPARE)
+            com.example.model.FmCrossToolAction.XML_VIEWER -> launchAdvancedSafely(AdvancedToolId.XML_VIEWER)
+            com.example.model.FmCrossToolAction.XML_TO_JSON -> launchAdvancedSafely(AdvancedToolId.XML_TO_JSON)
+            com.example.model.FmCrossToolAction.MARKDOWN_EDITOR -> launchAdvancedSafely(AdvancedToolId.MARKDOWN_EDITOR)
+            com.example.model.FmCrossToolAction.TXT_MANAGER -> launchPdfSafely(PdfDocToolId.TXT_MANAGER)
+            com.example.model.FmCrossToolAction.DOC_CONVERTER -> launchPdfSafely(PdfDocToolId.DOC_FORMAT_CONVERTER)
+            com.example.model.FmCrossToolAction.WORD_TO_PDF -> launchPdfSafely(PdfDocToolId.WORD_TO_PDF)
+            com.example.model.FmCrossToolAction.IMAGE_TO_PDF -> launchPdfSafely(PdfDocToolId.IMAGE_TO_PDF)
+            com.example.model.FmCrossToolAction.PDF_READER -> launchPdfSafely(PdfDocToolId.PDF_READER_PRO)
+            com.example.model.FmCrossToolAction.PDF_EDITOR -> launchPdfSafely(PdfDocToolId.PDF_EDITOR)
+            com.example.model.FmCrossToolAction.PDF_COMPRESS -> launchPdfSafely(PdfDocToolId.PDF_COMPRESSOR)
+            com.example.model.FmCrossToolAction.PDF_MERGE -> launchPdfSafely(PdfDocToolId.PDF_MERGER)
+            com.example.model.FmCrossToolAction.PDF_SPLIT -> launchPdfSafely(PdfDocToolId.PDF_SPLITTER)
+            com.example.model.FmCrossToolAction.PDF_EXTRACT_TEXT -> launchPdfSafely(PdfDocToolId.PDF_TEXT_EXTRACTOR)
+            com.example.model.FmCrossToolAction.PDF_OCR -> launchPdfSafely(PdfDocToolId.PDF_OCR_SCANNER)
+            com.example.model.FmCrossToolAction.PDF_METADATA -> launchPdfSafely(PdfDocToolId.PDF_METADATA_EDITOR)
+            com.example.model.FmCrossToolAction.PDF_COMPARE -> launchPdfSafely(PdfDocToolId.PDF_COMPARE)
             com.example.model.FmCrossToolAction.BACKUP_CHANGELOGS -> {
                 showBackupChangelogs = true
             }
@@ -252,6 +249,13 @@ fun ToolsScreen(
                 activeAdvancedToolKey = AdvancedToolId.QR_CODE_GENERATOR.key
             },
             modifier = modifier
+        )
+        return
+    }
+
+    if (showFlagsDesign) {
+        FlagsDesignRootScreen(
+            onBack = { showFlagsDesign = false }
         )
         return
     }
@@ -386,6 +390,25 @@ fun ToolsScreen(
     }
 
     if (!showCompareAnalyzer) {
+        pendingDisabledTool?.let { (toolTitle, enableAndOpen) ->
+            AlertDialog(
+                onDismissRequest = { pendingDisabledTool = null },
+                title = { Text("Tool Disabled") },
+                text = { Text("$toolTitle is currently disabled in Settings → Tools Management. Enable and open it now? Your saved data was preserved.") },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            pendingDisabledTool = null
+                            enableAndOpen()
+                        },
+                        modifier = Modifier.testTag("tool_disabled_enable_open")
+                    ) { Text("Enable & Open") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingDisabledTool = null }) { Text("Cancel") }
+                }
+            )
+        }
         ToolsCategorizedHub(
             viewModel = viewModel,
             operationProgress = operationProgress,
@@ -394,14 +417,18 @@ fun ToolsScreen(
             onSearchQueryChange = onSearchQueryChange,
             onCloseSearch = onCloseSearch,
             onOpenCompareAnalyzer = { showCompareAnalyzer = true },
-            onOpenAdvancedTool = { toolId ->
-                AdvancedToolsStore.markToolOpened(hubContext, toolId)
-                activeAdvancedToolKey = toolId.key
-            },
+            onOpenAdvancedTool = { toolId -> launchAdvancedSafely(toolId) },
             onOpenFeatureRegistry = { showFeatureRegistry = true },
             onOpenBackupChangelogs = { showBackupChangelogs = true },
             onOpenQrScanner = { showQrScanner = true },
-            onOpenPdfDocTool = { toolId -> activePdfDocToolKey = toolId.key },
+            onOpenFlagsDesign = {
+                if ("flags_design" in uiGov.disabledToolKeys) {
+                    pendingDisabledTool = "Flags Design" to { showFlagsDesign = true }
+                } else {
+                    showFlagsDesign = true
+                }
+            },
+            onOpenPdfDocTool = { toolId -> launchPdfSafely(toolId) },
             modifier = modifier
         )
         return
@@ -1100,6 +1127,7 @@ private fun ToolsCategorizedHub(
     onOpenFeatureRegistry: () -> Unit,
     onOpenBackupChangelogs: () -> Unit,
     onOpenQrScanner: () -> Unit,
+    onOpenFlagsDesign: () -> Unit,
     onOpenPdfDocTool: (PdfDocToolId) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1255,6 +1283,16 @@ private fun ToolsCategorizedHub(
                         accentBorder = true,
                         testTag = "card_open_backup_changelogs",
                         onClick = onOpenBackupChangelogs
+                    ),
+                    ToolHubEntry(
+                        id = "flags_design",
+                        title = "Flags Design",
+                        subtitle = "Professional photo editor & graphic studio with gallery, multi-layer overlays, 34 mask shapes, 12 border styles, text, brush, and PNG/JPG/WebP/PDF export",
+                        keywords = "flags design photo editor graphic studio instagram metaconfig announcement poster canvas layers mask border brush text templates",
+                        icon = Icons.Default.AutoFixHigh,
+                        accentBorder = true,
+                        testTag = "card_open_flags_design",
+                        onClick = onOpenFlagsDesign
                     )
                 )
             ),
@@ -1385,8 +1423,32 @@ private fun ToolsCategorizedHub(
         searchQuery.trim().lowercase().replace('_', ' ')
     }
 
-    val visibleCategories = remember(baseCategories, prefs.hiddenCategoryIds) {
-        baseCategories.filter { it.id !in prefs.hiddenCategoryIds }
+    val uiGov = com.example.data.ui.LocalUiGovernance.current
+    val visibleCategories = remember(
+        baseCategories,
+        prefs.hiddenCategoryIds,
+        uiGov.hiddenToolCategoryKeys,
+        uiGov.disabledToolKeys,
+        uiGov.hiddenPdfCategoryKeys,
+        uiGov.categorySortAlphabetical
+    ) {
+        val base = baseCategories
+            .filter { it.id !in prefs.hiddenCategoryIds && it.id !in uiGov.hiddenToolCategoryKeys }
+            .mapNotNull { cat ->
+                val activeEntries = cat.entries.filter { e ->
+                    if (e.id in uiGov.disabledToolKeys) return@filter false
+                    if (cat.id == "pdf_documents") {
+                        val pdfTool = PdfDocToolId.entries.find { it.key == e.id }
+                        if (pdfTool != null && pdfTool.group.name in uiGov.hiddenPdfCategoryKeys) return@filter false
+                    }
+                    true
+                }
+                if (activeEntries.isEmpty() && uiGov.disabledToolKeys.isNotEmpty()) null
+                else cat.copy(entries = activeEntries)
+            }
+        if (uiGov.categorySortAlphabetical) {
+            base.sortedBy { it.title.lowercase() }
+        } else base
     }
 
     val filteredCategories = remember(visibleCategories, normalizedQuery, sortMode, prefs.favoriteToolKeys, prefs.recentToolTimestamps) {

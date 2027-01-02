@@ -45,14 +45,18 @@ import com.example.data.filemanager.MetaToolsFileRouter
 import com.example.model.FmCategory
 import com.example.model.FmCrossToolAction
 import com.example.model.FmItem
+import com.example.ui.components.telegram.TelegramCompactPopupMenu
+import com.example.ui.components.telegram.TelegramPopupDivider
+import com.example.ui.components.telegram.TelegramPopupMenuItem
 import com.example.ui.icons.SolarBoldIcons
 import com.example.ui.icons.SolarIcon
 import com.example.ui.theme.LocalMetaTheme
 import com.example.viewmodel.FmClipboardOp
 
 /**
- * Dynamic context-aware three-dot menu rendered identically across List, Grid, Compact,
- * Detailed, Thumbnail, Search, and Recent rows. Only functional actions are shown.
+ * Compact, Telegram-inspired context-aware three-dot popup menu rendered identically across
+ * List, Grid, Compact, Detailed, Thumbnail, Search, and Recent rows.
+ * Limits initial visible height to ~6–7 compact rows while scrolling smoothly for remaining actions.
  */
 @Composable
 fun FileContextMenuDropdown(
@@ -85,270 +89,317 @@ fun FileContextMenuDropdown(
     onDelete: () -> Unit,
     showMutationActions: Boolean = true
 ) {
-    val theme = LocalMetaTheme.current
     val clipboard = LocalClipboardManager.current
     val isBackupOrMapping = remember(item) { FileManagerFormatIntelligence.isBackupOrMappingFile(item) }
-    val primaryColor = theme.textPrimary
-    val accent = theme.accent
 
-    DropdownMenu(
+    TelegramCompactPopupMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        containerColor = theme.surface
+        width = 244.dp,
+        maxHeight = 324.dp
     ) {
         if (isInTrash) {
-            DropdownMenuItem(
-                text = { Text("Restore to Original Path", color = accent, fontWeight = FontWeight.SemiBold) },
-                leadingIcon = { SolarIcon(SolarBoldIcons.Restore, null, accent, 18.dp) },
+            TelegramPopupMenuItem(
+                text = "Restore to Original Path",
+                icon = SolarBoldIcons.Restore,
+                highlightAccent = true,
                 onClick = { onDismiss(); onRestore() }
             )
-            DropdownMenuItem(
-                text = { Text("Inspect & Details") },
-                leadingIcon = { SolarIcon(SolarBoldIcons.InfoCircle, null, primaryColor, 18.dp) },
+            TelegramPopupMenuItem(
+                text = "Inspect & Details",
+                icon = SolarBoldIcons.InfoCircle,
                 onClick = { onDismiss(); onInspect() }
             )
-            DropdownMenuItem(
-                text = { Text("Delete Permanently", color = theme.errorColor) },
-                leadingIcon = { SolarIcon(SolarBoldIcons.Trash, null, theme.errorColor, 18.dp) },
+            TelegramPopupDivider()
+            TelegramPopupMenuItem(
+                text = "Delete Permanently",
+                icon = SolarBoldIcons.Trash,
+                isDestructive = true,
                 onClick = { onDismiss(); onDelete() }
             )
-            return@DropdownMenu
+            return@TelegramCompactPopupMenu
         }
 
         if (item.isDirectory) {
-            DropdownMenuItem(
-                text = { Text("Open Folder", fontWeight = FontWeight.SemiBold) },
-                leadingIcon = { SolarIcon(SolarBoldIcons.FolderOpen, null, accent, 18.dp) },
+            TelegramPopupMenuItem(
+                text = "Open Folder",
+                icon = SolarBoldIcons.FolderOpen,
+                highlightAccent = true,
                 onClick = { onDismiss(); onOpen() }
             )
             if (showMutationActions) {
+                TelegramPopupMenuItem(
+                    text = "Rename",
+                    icon = SolarBoldIcons.Edit,
+                    onClick = { onDismiss(); onRename() }
+                )
+                TelegramPopupMenuItem(
+                    text = "Copy",
+                    icon = SolarBoldIcons.Copy,
+                    onClick = { onDismiss(); onCopy() }
+                )
+                TelegramPopupMenuItem(
+                    text = "Move / Cut",
+                    icon = SolarBoldIcons.MoveFolder,
+                    onClick = { onDismiss(); onMove() }
+                )
                 if (!item.isSafUri) {
-                    DropdownMenuItem(
-                        text = { Text("Calculate Folder Size") },
-                        leadingIcon = { SolarIcon(SolarBoldIcons.ChartBar, null, primaryColor, 18.dp) },
+                    TelegramPopupMenuItem(
+                        text = "Calculate Folder Size",
+                        icon = SolarBoldIcons.ChartBar,
                         onClick = { onDismiss(); onCalculateFolderSize() }
                     )
                 }
-                DropdownMenuItem(
-                    text = { Text("Create Home Shortcut") },
-                    leadingIcon = { SolarIcon(SolarBoldIcons.OpenExternal, null, primaryColor, 18.dp) },
+                TelegramPopupMenuItem(
+                    text = "Compress to ZIP",
+                    icon = SolarBoldIcons.Archive,
+                    onClick = { onDismiss(); onCompressZip() }
+                )
+                TelegramPopupMenuItem(
+                    text = "Create Home Shortcut",
+                    icon = SolarBoldIcons.OpenExternal,
                     onClick = { onDismiss(); onCreateShortcut() }
                 )
-                DropdownMenuItem(
-                    text = { Text("Compress to ZIP") },
-                    leadingIcon = { SolarIcon(SolarBoldIcons.Archive, null, primaryColor, 18.dp) },
-                    onClick = { onDismiss(); onCompressZip() }
+                TelegramPopupDivider()
+                TelegramPopupMenuItem(
+                    text = if (isPinned) "Unpin from Dashboard" else "Pin to Dashboard",
+                    icon = SolarBoldIcons.Pin,
+                    onClick = { onDismiss(); onTogglePin() }
+                )
+                TelegramPopupMenuItem(
+                    text = if (isFavorite) "Remove Favorite" else "Add Favorite",
+                    icon = SolarBoldIcons.Star,
+                    onClick = { onDismiss(); onToggleFavorite() }
+                )
+                TelegramPopupMenuItem(
+                    text = "Notes / Version Label",
+                    icon = SolarBoldIcons.Bookmark,
+                    onClick = { onDismiss(); onEditNote() }
+                )
+                TelegramPopupDivider()
+                TelegramPopupMenuItem(
+                    text = "Delete",
+                    icon = SolarBoldIcons.Trash,
+                    isDestructive = true,
+                    onClick = { onDismiss(); onDelete() }
                 )
             }
-        } else {
-            // File-type-specific top actions
-            when {
-                item.category == FmCategory.JSON -> {
-                    DropdownMenuItem(
-                        text = { Text("Open in JSON Viewer Pro", color = accent, fontWeight = FontWeight.SemiBold) },
-                        leadingIcon = { SolarIcon(SolarBoldIcons.CodeBrackets, null, accent, 18.dp) },
-                        onClick = { onDismiss(); onLaunchCrossTool(FmCrossToolAction.JSON_VIEWER, item) }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Format / Beautify JSON") },
-                        leadingIcon = { SolarIcon(SolarBoldIcons.Sparkle, null, primaryColor, 18.dp) },
-                        onClick = { onDismiss(); onLaunchCrossTool(FmCrossToolAction.JSON_FORMATTER, item) }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Validate JSON") },
-                        leadingIcon = { SolarIcon(SolarBoldIcons.ShieldCheck, null, primaryColor, 18.dp) },
-                        onClick = { onDismiss(); onLaunchCrossTool(FmCrossToolAction.JSON_VALIDATOR, item) }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Compare JSON") },
-                        leadingIcon = { SolarIcon(SolarBoldIcons.Layers, null, primaryColor, 18.dp) },
-                        onClick = { onDismiss(); onLaunchCrossTool(FmCrossToolAction.JSON_COMPARE, item) }
-                    )
-                    if (isBackupOrMapping) {
-                        DropdownMenuItem(
-                            text = { Text("Analyze Flags in MetaTools") },
-                            leadingIcon = { SolarIcon(SolarBoldIcons.ChartBar, null, accent, 18.dp) },
-                            onClick = { onDismiss(); onLaunchCrossTool(FmCrossToolAction.FLAG_ANALYSIS, item) }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Open in Backup Merge Tool") },
-                            leadingIcon = { SolarIcon(SolarBoldIcons.Backup, null, primaryColor, 18.dp) },
-                            onClick = { onDismiss(); onLaunchCrossTool(FmCrossToolAction.BACKUP_MERGE, item) }
-                        )
-                    }
-                    HorizontalDivider()
-                }
-                item.category == FmCategory.PDF -> {
-                    DropdownMenuItem(
-                        text = { Text("Open in PDF Reader Pro", color = accent, fontWeight = FontWeight.SemiBold) },
-                        leadingIcon = { SolarIcon(SolarBoldIcons.Pdf, null, accent, 18.dp) },
-                        onClick = { onDismiss(); onLaunchCrossTool(FmCrossToolAction.PDF_READER, item) }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Edit / Annotate PDF") },
-                        leadingIcon = { SolarIcon(SolarBoldIcons.Edit, null, primaryColor, 18.dp) },
-                        onClick = { onDismiss(); onLaunchCrossTool(FmCrossToolAction.PDF_EDITOR, item) }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Compress PDF") },
-                        leadingIcon = { SolarIcon(SolarBoldIcons.Layers, null, primaryColor, 18.dp) },
-                        onClick = { onDismiss(); onLaunchCrossTool(FmCrossToolAction.PDF_COMPRESS, item) }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Extract Text") },
-                        leadingIcon = { SolarIcon(SolarBoldIcons.Document, null, primaryColor, 18.dp) },
-                        onClick = { onDismiss(); onLaunchCrossTool(FmCrossToolAction.PDF_EXTRACT_TEXT, item) }
-                    )
-                    HorizontalDivider()
-                }
-                item.category == FmCategory.XML -> {
-                    DropdownMenuItem(
-                        text = { Text("Open in XML Viewer", color = accent, fontWeight = FontWeight.SemiBold) },
-                        leadingIcon = { SolarIcon(SolarBoldIcons.CodeBrackets, null, accent, 18.dp) },
-                        onClick = { onDismiss(); onLaunchCrossTool(FmCrossToolAction.XML_VIEWER, item) }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Convert XML to JSON") },
-                        leadingIcon = { SolarIcon(SolarBoldIcons.Sparkle, null, primaryColor, 18.dp) },
-                        onClick = { onDismiss(); onLaunchCrossTool(FmCrossToolAction.XML_TO_JSON, item) }
-                    )
-                    HorizontalDivider()
-                }
-                item.category == FmCategory.BACKUPS || isBackupOrMapping -> {
-                    if (item.extension == "json") {
-                        DropdownMenuItem(
-                            text = { Text("Open in JSON Viewer Pro", color = accent, fontWeight = FontWeight.SemiBold) },
-                            leadingIcon = { SolarIcon(SolarBoldIcons.CodeBrackets, null, accent, 18.dp) },
-                            onClick = { onDismiss(); onLaunchCrossTool(FmCrossToolAction.JSON_VIEWER, item) }
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text("Open in iBackup Converter", fontWeight = FontWeight.SemiBold) },
-                        leadingIcon = { SolarIcon(SolarBoldIcons.Backup, null, accent, 18.dp) },
-                        onClick = { onDismiss(); onLaunchCrossTool(FmCrossToolAction.IBACKUP_CONVERTER, item) }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Flag Analysis") },
-                        leadingIcon = { SolarIcon(SolarBoldIcons.ChartBar, null, primaryColor, 18.dp) },
+            return@TelegramCompactPopupMenu
+        }
+
+        // Priority 1: File-type-specific MetaTools actions at the top
+        when {
+            item.category == FmCategory.JSON -> {
+                TelegramPopupMenuItem(
+                    text = "Open in JSON Viewer Pro",
+                    icon = SolarBoldIcons.CodeBrackets,
+                    highlightAccent = true,
+                    onClick = { onDismiss(); onLaunchCrossTool(FmCrossToolAction.JSON_VIEWER, item) }
+                )
+                if (isBackupOrMapping) {
+                    TelegramPopupMenuItem(
+                        text = "Analyze Flags",
+                        icon = SolarBoldIcons.ChartBar,
                         onClick = { onDismiss(); onLaunchCrossTool(FmCrossToolAction.FLAG_ANALYSIS, item) }
                     )
-                    DropdownMenuItem(
-                        text = { Text("Mapping Comparator") },
-                        leadingIcon = { SolarIcon(SolarBoldIcons.Layers, null, primaryColor, 18.dp) },
-                        onClick = { onDismiss(); onLaunchCrossTool(FmCrossToolAction.MAPPING_COMPARATOR, item) }
+                    TelegramPopupMenuItem(
+                        text = "Open in Backup Merge",
+                        icon = SolarBoldIcons.Backup,
+                        onClick = { onDismiss(); onLaunchCrossTool(FmCrossToolAction.BACKUP_MERGE, item) }
                     )
-                    HorizontalDivider()
                 }
-                item.category == FmCategory.ARCHIVES && showMutationActions -> {
-                    DropdownMenuItem(
-                        text = { Text("Browse Archive Contents", color = accent, fontWeight = FontWeight.SemiBold) },
-                        leadingIcon = { SolarIcon(SolarBoldIcons.Archive, null, accent, 18.dp) },
-                        onClick = { onDismiss(); onInspectArchive() }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Extract Safely") },
-                        leadingIcon = { SolarIcon(SolarBoldIcons.FolderOpen, null, primaryColor, 18.dp) },
-                        onClick = { onDismiss(); onExtractArchive() }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Verify Integrity") },
-                        leadingIcon = { SolarIcon(SolarBoldIcons.ShieldCheck, null, primaryColor, 18.dp) },
-                        onClick = { onDismiss(); onVerifyArchive() }
-                    )
-                    HorizontalDivider()
-                }
-                item.category == FmCategory.APK -> {
-                    DropdownMenuItem(
-                        text = { Text("Inspect APK Info", color = accent, fontWeight = FontWeight.SemiBold) },
-                        leadingIcon = { SolarIcon(SolarBoldIcons.ApkBox, null, accent, 18.dp) },
-                        onClick = { onDismiss(); onInspect() }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Open with Android Installer…") },
-                        leadingIcon = { SolarIcon(SolarBoldIcons.OpenExternal, null, primaryColor, 18.dp) },
-                        onClick = { onDismiss(); onSystemOpenWith() }
-                    )
-                    HorizontalDivider()
-                }
+                TelegramPopupMenuItem(
+                    text = "Format / Beautify JSON",
+                    icon = SolarBoldIcons.Sparkle,
+                    onClick = { onDismiss(); onLaunchCrossTool(FmCrossToolAction.JSON_FORMATTER, item) }
+                )
+                TelegramPopupMenuItem(
+                    text = "Validate JSON",
+                    icon = SolarBoldIcons.ShieldCheck,
+                    onClick = { onDismiss(); onLaunchCrossTool(FmCrossToolAction.JSON_VALIDATOR, item) }
+                )
+                TelegramPopupMenuItem(
+                    text = "Compare JSON",
+                    icon = SolarBoldIcons.Layers,
+                    onClick = { onDismiss(); onLaunchCrossTool(FmCrossToolAction.JSON_COMPARE, item) }
+                )
+                TelegramPopupDivider()
             }
-
-            DropdownMenuItem(
-                text = { Text("Open With…") },
-                leadingIcon = { SolarIcon(SolarBoldIcons.OpenExternal, null, primaryColor, 18.dp) },
-                onClick = { onDismiss(); onOpenWithDialog() }
-            )
-            DropdownMenuItem(
-                text = { Text("Inspect & Checksums") },
-                leadingIcon = { SolarIcon(SolarBoldIcons.InfoCircle, null, primaryColor, 18.dp) },
-                onClick = { onDismiss(); onInspect() }
-            )
-            DropdownMenuItem(
-                text = { Text("Copy Path") },
-                leadingIcon = { SolarIcon(SolarBoldIcons.HashFingerprint, null, primaryColor, 18.dp) },
-                onClick = {
-                    clipboard.setText(AnnotatedString(item.pathOrUri))
-                    onDismiss()
+            item.category == FmCategory.PDF -> {
+                TelegramPopupMenuItem(
+                    text = "Open in PDF Reader Pro",
+                    icon = SolarBoldIcons.Pdf,
+                    highlightAccent = true,
+                    onClick = { onDismiss(); onLaunchCrossTool(FmCrossToolAction.PDF_READER, item) }
+                )
+                TelegramPopupMenuItem(
+                    text = "Edit / Annotate PDF",
+                    icon = SolarBoldIcons.Edit,
+                    onClick = { onDismiss(); onLaunchCrossTool(FmCrossToolAction.PDF_EDITOR, item) }
+                )
+                TelegramPopupMenuItem(
+                    text = "Compress PDF",
+                    icon = SolarBoldIcons.Layers,
+                    onClick = { onDismiss(); onLaunchCrossTool(FmCrossToolAction.PDF_COMPRESS, item) }
+                )
+                TelegramPopupMenuItem(
+                    text = "Extract Text",
+                    icon = SolarBoldIcons.Document,
+                    onClick = { onDismiss(); onLaunchCrossTool(FmCrossToolAction.PDF_EXTRACT_TEXT, item) }
+                )
+                TelegramPopupDivider()
+            }
+            item.category == FmCategory.XML -> {
+                TelegramPopupMenuItem(
+                    text = "Open in XML Viewer",
+                    icon = SolarBoldIcons.CodeBrackets,
+                    highlightAccent = true,
+                    onClick = { onDismiss(); onLaunchCrossTool(FmCrossToolAction.XML_VIEWER, item) }
+                )
+                TelegramPopupMenuItem(
+                    text = "Convert XML to JSON",
+                    icon = SolarBoldIcons.Sparkle,
+                    onClick = { onDismiss(); onLaunchCrossTool(FmCrossToolAction.XML_TO_JSON, item) }
+                )
+                TelegramPopupDivider()
+            }
+            item.category == FmCategory.BACKUPS || isBackupOrMapping -> {
+                if (item.extension == "json") {
+                    TelegramPopupMenuItem(
+                        text = "Open in JSON Viewer Pro",
+                        icon = SolarBoldIcons.CodeBrackets,
+                        highlightAccent = true,
+                        onClick = { onDismiss(); onLaunchCrossTool(FmCrossToolAction.JSON_VIEWER, item) }
+                    )
                 }
-            )
+                TelegramPopupMenuItem(
+                    text = "iBackup Converter",
+                    icon = SolarBoldIcons.Backup,
+                    highlightAccent = item.extension != "json",
+                    onClick = { onDismiss(); onLaunchCrossTool(FmCrossToolAction.IBACKUP_CONVERTER, item) }
+                )
+                TelegramPopupMenuItem(
+                    text = "Flag Analysis",
+                    icon = SolarBoldIcons.ChartBar,
+                    onClick = { onDismiss(); onLaunchCrossTool(FmCrossToolAction.FLAG_ANALYSIS, item) }
+                )
+                TelegramPopupMenuItem(
+                    text = "Mapping Comparator",
+                    icon = SolarBoldIcons.Layers,
+                    onClick = { onDismiss(); onLaunchCrossTool(FmCrossToolAction.MAPPING_COMPARATOR, item) }
+                )
+                TelegramPopupDivider()
+            }
+            item.category == FmCategory.ARCHIVES && showMutationActions -> {
+                TelegramPopupMenuItem(
+                    text = "Browse Archive Contents",
+                    icon = SolarBoldIcons.Archive,
+                    highlightAccent = true,
+                    onClick = { onDismiss(); onInspectArchive() }
+                )
+                TelegramPopupMenuItem(
+                    text = "Extract Safely",
+                    icon = SolarBoldIcons.FolderOpen,
+                    onClick = { onDismiss(); onExtractArchive() }
+                )
+                TelegramPopupMenuItem(
+                    text = "Verify Integrity",
+                    icon = SolarBoldIcons.ShieldCheck,
+                    onClick = { onDismiss(); onVerifyArchive() }
+                )
+                TelegramPopupDivider()
+            }
+            item.category == FmCategory.APK -> {
+                TelegramPopupMenuItem(
+                    text = "Inspect APK Info",
+                    icon = SolarBoldIcons.ApkBox,
+                    highlightAccent = true,
+                    onClick = { onDismiss(); onInspect() }
+                )
+                TelegramPopupMenuItem(
+                    text = "Open with Android Installer…",
+                    icon = SolarBoldIcons.OpenExternal,
+                    onClick = { onDismiss(); onSystemOpenWith() }
+                )
+                TelegramPopupDivider()
+            }
         }
 
+        // Priority 2: Most-used everyday actions visible immediately
+        TelegramPopupMenuItem(
+            text = "Open With…",
+            icon = SolarBoldIcons.OpenExternal,
+            onClick = { onDismiss(); onOpenWithDialog() }
+        )
+        TelegramPopupMenuItem(
+            text = "Share",
+            icon = SolarBoldIcons.Share,
+            onClick = { onDismiss(); onShare() }
+        )
         if (showMutationActions) {
-            HorizontalDivider()
-            DropdownMenuItem(
-                text = { Text("Rename") },
-                leadingIcon = { SolarIcon(SolarBoldIcons.Edit, null, primaryColor, 18.dp) },
-                onClick = { onDismiss(); onRename() }
-            )
-            DropdownMenuItem(
-                text = { Text("Copy") },
-                leadingIcon = { SolarIcon(SolarBoldIcons.Copy, null, primaryColor, 18.dp) },
+            TelegramPopupMenuItem(
+                text = "Copy",
+                icon = SolarBoldIcons.Copy,
                 onClick = { onDismiss(); onCopy() }
             )
-            DropdownMenuItem(
-                text = { Text("Move / Cut") },
-                leadingIcon = { SolarIcon(SolarBoldIcons.MoveFolder, null, primaryColor, 18.dp) },
+            TelegramPopupMenuItem(
+                text = "Move / Cut",
+                icon = SolarBoldIcons.MoveFolder,
                 onClick = { onDismiss(); onMove() }
             )
-            if (!item.isDirectory) {
-                DropdownMenuItem(
-                    text = { Text("Duplicate") },
-                    leadingIcon = { SolarIcon(SolarBoldIcons.DocumentAdd, null, primaryColor, 18.dp) },
-                    onClick = { onDismiss(); onDuplicate() }
-                )
-                DropdownMenuItem(
-                    text = { Text("Compress to ZIP") },
-                    leadingIcon = { SolarIcon(SolarBoldIcons.Archive, null, primaryColor, 18.dp) },
-                    onClick = { onDismiss(); onCompressZip() }
-                )
+            TelegramPopupMenuItem(
+                text = "Rename",
+                icon = SolarBoldIcons.Edit,
+                onClick = { onDismiss(); onRename() }
+            )
+        }
+        TelegramPopupMenuItem(
+            text = "Inspect & Checksums",
+            icon = SolarBoldIcons.InfoCircle,
+            onClick = { onDismiss(); onInspect() }
+        )
+
+        // Priority 3: Secondary actions smoothly accessible via internal popup scroll
+        TelegramPopupDivider()
+        TelegramPopupMenuItem(
+            text = "Copy Path",
+            icon = SolarBoldIcons.HashFingerprint,
+            onClick = {
+                clipboard.setText(AnnotatedString(item.pathOrUri))
+                onDismiss()
             }
-            DropdownMenuItem(
-                text = { Text(if (isPinned) "Unpin from Dashboard" else "Pin to Dashboard") },
-                leadingIcon = { SolarIcon(SolarBoldIcons.Pin, null, primaryColor, 18.dp) },
+        )
+        if (showMutationActions) {
+            TelegramPopupMenuItem(
+                text = "Duplicate",
+                icon = SolarBoldIcons.DocumentAdd,
+                onClick = { onDismiss(); onDuplicate() }
+            )
+            TelegramPopupMenuItem(
+                text = "Compress to ZIP",
+                icon = SolarBoldIcons.Archive,
+                onClick = { onDismiss(); onCompressZip() }
+            )
+            TelegramPopupMenuItem(
+                text = if (isPinned) "Unpin from Dashboard" else "Pin to Dashboard",
+                icon = SolarBoldIcons.Pin,
                 onClick = { onDismiss(); onTogglePin() }
             )
-            DropdownMenuItem(
-                text = { Text(if (isFavorite) "Remove Favorite" else "Add Favorite") },
-                leadingIcon = { SolarIcon(SolarBoldIcons.Star, null, primaryColor, 18.dp) },
+            TelegramPopupMenuItem(
+                text = if (isFavorite) "Remove Favorite" else "Add Favorite",
+                icon = SolarBoldIcons.Star,
                 onClick = { onDismiss(); onToggleFavorite() }
             )
-            DropdownMenuItem(
-                text = { Text("Notes / Version Label") },
-                leadingIcon = { SolarIcon(SolarBoldIcons.Bookmark, null, primaryColor, 18.dp) },
+            TelegramPopupMenuItem(
+                text = "Notes / Version Label",
+                icon = SolarBoldIcons.Bookmark,
                 onClick = { onDismiss(); onEditNote() }
             )
-        }
-        if (!item.isDirectory) {
-            HorizontalDivider()
-            DropdownMenuItem(
-                text = { Text("Share") },
-                leadingIcon = { SolarIcon(SolarBoldIcons.Share, null, primaryColor, 18.dp) },
-                onClick = { onDismiss(); onShare() }
-            )
-        }
-        if (showMutationActions) {
-            DropdownMenuItem(
-                text = { Text("Delete", color = theme.errorColor) },
-                leadingIcon = { SolarIcon(SolarBoldIcons.Trash, null, theme.errorColor, 18.dp) },
+            TelegramPopupDivider()
+            TelegramPopupMenuItem(
+                text = "Delete",
+                icon = SolarBoldIcons.Trash,
+                isDestructive = true,
                 onClick = { onDismiss(); onDelete() }
             )
         }

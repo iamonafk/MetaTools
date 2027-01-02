@@ -622,11 +622,14 @@ fun MetaToolsTheme(
         }
     }
 
+    val uiGov by com.example.data.ui.UiPreferencesRepository.state.collectAsStateWithLifecycle()
+
     CompositionLocalProvider(
         LocalMetaTheme provides resolved,
         LocalAppUiPreset provides activePreset,
         LocalAppUiPresetSpec provides presetSpec,
-        LocalThemeAppearanceMode provides appearanceMode
+        LocalThemeAppearanceMode provides appearanceMode,
+        com.example.data.ui.LocalUiGovernance provides uiGov
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

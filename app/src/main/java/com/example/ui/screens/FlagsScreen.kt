@@ -1292,6 +1292,13 @@ private fun StudioCategoriesBrowserView(
     modifier: Modifier = Modifier
 ) {
     val theme = LocalMetaTheme.current
+    val uiGov = com.example.data.ui.LocalUiGovernance.current
+    val displayedCategories = remember(categories, uiGov.hiddenFlagCategoryIds, uiGov.categorySortAlphabetical) {
+        val filtered = categories.filter { it.name !in uiGov.hiddenFlagCategoryIds }
+        if (uiGov.categorySortAlphabetical) {
+            filtered.sortedBy { it.name.lowercase(java.util.Locale.ROOT) }
+        } else filtered
+    }
     val scope = rememberCoroutineScope()
     val showToTop by remember { derivedStateOf { listState.firstVisibleItemIndex > 4 } }
 
@@ -1337,7 +1344,17 @@ private fun StudioCategoriesBrowserView(
                 }
             }
 
-            categories.forEach { category ->
+            if (uiGov.hiddenFlagCategoryIds.isNotEmpty()) {
+                item(key = "hidden_categories_notice") {
+                    Text(
+                        text = "${uiGov.hiddenFlagCategoryIds.size} flag categor${if (uiGov.hiddenFlagCategoryIds.size == 1) "y" else "ies"} hidden via Settings → Categories Management (data preserved).",
+                        color = theme.textTertiary,
+                        fontSize = theme.scaledSp(11f),
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                    )
+                }
+            }
+            displayedCategories.forEach { category ->
                 val isExpanded = expandedCategoryIds.contains(category.id)
                 val allFlags = categoryFlagsMap[category.id]
 
